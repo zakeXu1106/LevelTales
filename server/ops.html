@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>绘本管理 · 小芽英语</title>
+<link rel="stylesheet" href="/ops.css">
+<header><strong>小芽英语</strong><span>绘本管理</span><button id="logout" hidden>退出会话</button></header>
+<main>
+  <p role="status" id="status"></p>
+  <form id="login"><h1>运营登录</h1><label>运营人员短期令牌<input required type="password" name="token" autocomplete="off"></label><button>进入管理台</button></form>
+  <section id="editor" hidden>
+    <h1>目录编辑</h1>
+    <form id="category"><h2>添加分类</h2><label>分类名称<input name="name" required maxlength="100"></label><button>保存分类</button></form>
+    <form id="license"><h2>登记授权</h2><label>权利人<input name="holder" required maxlength="120"></label><label>授权来源或存档编号<input name="source" required maxlength="256"></label>
+      <label>地区（两位代码，以逗号分隔；全球填 *）<input name="regions" required></label>
+      <label>生效日（UTC）<input required name="starts" type="date"></label><label>到期日（UTC，当日零时失效）<input required name="ends" type="date"></label>
+      <label><input name="narrate" type="checkbox">允许合成旁白</label><label><input name="adapt" type="checkbox">允许改编</label><button>保存授权</button>
+    </form>
+    <form id="template"><h2 id="editTitle">新建绘本草稿</h2><label>书名<input name="title" required maxlength="160"></label>
+      <label>授权编号<input name="licenseId" required></label><label>分类<select name="categoryId"></select></label>
+      <label>语言<select name="language"><option value="en">英语</option><option value="zh-Hans">简体中文</option></select></label>
+      <label>月龄<select name="ageBand"><option>0-23</option><option>24-47</option><option>48-71</option><option>72+</option></select></label>
+      <label>分页正文（每行一页）<textarea name="pages" rows="7" required></textarea></label>
+      <button>保存草稿</button><button type="button" id="resetEdit">重新建书</button>
+    </form>
+  </section>
+  <section id="catalog" hidden><h1>模板与审核</h1><button id="loadCatalog">刷新版本</button><div id="books"></div><button id="moreBooks" hidden>更多版本</button></section>
+  <section id="operations" hidden><h1>任务与删除回执</h1><nav><button id="jobs">近期任务</button><button id="deletions">删除请求</button><button id="audit">运营日志</button></nav><div id="records"></div></section>
+</main><script src="/ops.js" defer></script>
+</html>

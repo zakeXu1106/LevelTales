@@ -10,11 +10,13 @@ struct LevelTalesApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                switch launchRoute {
-                case .welcome:
-                    WelcomeView()
-                case .unsupported:
-                    UnsupportedDeviceView()
+                if ProcessInfo.processInfo.arguments.contains("--legacy-launch") {
+                    switch launchRoute {
+                    case .welcome: WelcomeView()
+                    case .unsupported: UnsupportedDeviceView()
+                    }
+                } else {
+                    FamilyHome(modelAvailable: launchRoute == .welcome)
                 }
             }
             .onChange(of: scenePhase) { _, phase in

@@ -1,0 +1,147 @@
+import Combine
+import Foundation
+import SwiftData
+
+enum LibraryError: LocalizedError {
+    case unavailable, invalidBook, immutableVersion
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: "家庭书库暂时无法打开。请检查设备可用空间并重新打开 App。"
+        case .invalidBook: "这本绘本的文字、语言或版本信息不完整。"
+        case .immutableVersion: "此版本已经确认，请为修改后的文字建立新版本。"
+        }
+    }
+}
+
+@MainActor
+final class LibraryStore: ObservableObject {
+    private let container: ModelContainer?
+    @Published private(set) var books: [LibraryBook] = []
+    @Published private(set) var visits: [ReadingVisit] = []
+    @Published private(set) var tasks: [LibraryPlanItem] = []
+    @Published private(set) var family: LibraryFamily?
+    @Published var message: String?
+    private var context: ModelContext? { container?.mainContext }
+    var ageMonths: Int? { family?.months(on: Date()) }
+
+    init(inMemory: Bool = false) {
+        do {
+            let schema = Schema([LibraryFamily.self, LibraryBook.self, ReadingVisit.self, LibraryPlanItem.self])
+            let configuration = ModelConfiguration("FamilyLibrary", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+            container = try ModelContainer(for: schema, configurations: [configuration])
+        } catch {
+            container = nil
+            message = LibraryError.unavailable.localizedDescription
+            return
+        }
+        do {
+            guard let context else { throw LibraryError.unavailable }
+            let families = try context.fetch(FetchDescriptor<LibraryFamily>())
+            if families.isEmpty { context.insert(LibraryFamily()) }
+            let versions = Set(try context.fetch(FetchDescriptor<LibraryBook>()).map(\.versionID))
+            for item in LibraryTemplate.originals where !versions.contains(item.versionID) {
+                context.insert(item.makeBook())
+            }
+            try commit(context)
+        } catch { message = error.localizedDescription }
+    }
+
+    private func commit(_ context: ModelContext) throws {
+        do { try context.save() } catch { context.rollback(); throw error }
+        message = nil
+        books = try context.fetch(FetchDescriptor<LibraryBook>(sortBy: [SortDescriptor(\.title)]))
+        visits = try context.fetch(FetchDescriptor<ReadingVisit>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
+        tasks = try context.fetch(FetchDescriptor<LibraryPlanItem>(sortBy: [SortDescriptor(\.addedAt)]))
+        family = try context.fetch(FetchDescriptor<LibraryFamily>()).first
+    }
+
+    private func write(_ change: (ModelContext) -> Void) {
+        guard let context else { message = LibraryError.unavailable.localizedDescription; return }
+        change(context)
+        do { try commit(context) } catch { message = error.localizedDescription }
+    }
+
+    func saveProfile(name: String, age: Int?, on date: Date = .now) {
+        guard let family, age.map({ (0...240).contains($0) }) ?? true else { return }
+        write { _ in
+            family.nickname = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            family.referenceAge = age
+            family.referenceMonth = age == nil ? nil : date
+        }
+    }
+
+    func publishApproved(bookID: UUID, versionID: UUID, title: String, language: String,
+                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil) throws {
+        guard let context else { throw LibraryError.unavailable }
+        guard ["en-US", "zh-CN"].contains(language), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              minAgeMonths >= 0, maxAgeMonths >= minAgeMonths, !pages.isEmpty,
+              pages.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        else { throw LibraryError.invalidBook }
+        if let existing = books.first(where: { $0.versionID == versionID }) {
+            guard !existing.featured, existing.id == bookID, existing.title == title, existing.pages == pages,
+                  existing.language == language, existing.minAgeMonths == minAgeMonths, existing.maxAgeMonths == maxAgeMonths
+            else { throw LibraryError.immutableVersion }
+            for book in books where book.id == bookID && book.versionID != versionID { book.shelvedAt = nil }
+            existing.shelvedAt = existing.shelvedAt ?? Date()
+            existing.preferredVoiceID = preferredVoiceID
+        } else {
+            guard !books.contains(where: { $0.id == bookID && $0.featured }) else { throw LibraryError.immutableVersion }
+            let previousPosition = books.first(where: { $0.id == bookID && $0.shelvedAt != nil })?.shelvedAt
+            for book in books where book.id == bookID { book.shelvedAt = nil }
+            let book = LibraryBook(id: bookID, versionID: versionID, title: title, language: language,
+                minAgeMonths: minAgeMonths, maxAgeMonths: maxAgeMonths, pages: pages, category: "家庭创作",
+                art: "storybook", source: "本机家庭创作 · 家长已确认此版本", featured: false, shelvedAt: previousPosition ?? Date())
+            book.preferredVoiceID = preferredVoiceID
+            context.insert(book)
+        }
+        try commit(context)
+    }
+
+    func toggleShelf(_ book: LibraryBook) {
+        write { _ in
+            let adding = book.shelvedAt == nil
+            for current in books where current.id == book.id { current.shelvedAt = nil }
+            if adding { book.shelvedAt = .now }
+        }
+    }
+
+    func plan(_ book: LibraryBook, scope: String? = nil, on date: Date = .now) {
+        guard let family, !tasks.contains(where: { $0.profileID == family.profileID && $0.remoteScope == scope && $0.versionID == book.versionID &&
+            Calendar.current.isDate($0.day, inSameDayAs: date) }) else { return }
+        let task = LibraryPlanItem(profileID: family.profileID, versionID: book.versionID, date: date)
+        task.remoteScope = scope
+        task.remoteBookID = scope == nil ? nil : book.id
+        write { $0.insert(task) }
+    }
+
+    func open(_ book: LibraryBook, scope: String? = nil, on date: Date = .now) -> ReadingVisit? {
+        guard let family else { return nil }
+        if let existing = visits.first(where: { $0.profileID == family.profileID && $0.remoteScope == scope && $0.versionID == book.versionID && $0.finishedAt == nil }) {
+            return existing
+        }
+        let visit = ReadingVisit(profileID: family.profileID, versionID: book.versionID, date: date)
+        visit.remoteScope = scope
+        visit.remoteBookID = scope == nil ? nil : book.id
+        visit.pageCount = book.pages.count
+        write { $0.insert(visit) }
+        return visits.first { $0.id == visit.id }
+    }
+
+    func checkpoint(_ visit: ReadingVisit, page: Int, position: Double, elapsed: Double,
+                    finish: Bool = false, on date: Date = .now) {
+        let count = visit.pageCount > 0 ? visit.pageCount : books.first(where: { $0.versionID == visit.versionID })?.pages.count ?? 0
+        guard visit.finishedAt == nil, (0..<count).contains(page) else { return }
+        write { _ in
+            visit.page = page
+            visit.position = position.isFinite ? max(0, position) : 0
+            visit.activeSeconds += elapsed.isFinite ? max(0, elapsed) : 0
+            visit.updatedAt = date
+            if finish && page == count - 1 {
+                visit.finishedAt = date
+                for task in tasks where task.profileID == visit.profileID && task.remoteScope == visit.remoteScope && task.versionID == visit.versionID &&
+                    Calendar.current.isDate(task.day, inSameDayAs: date) { task.finishedAt = date }
+            }
+        }
+    }
+}

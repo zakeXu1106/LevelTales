@@ -11,6 +11,33 @@
 		A10000000000000000000003 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WelcomeView.swift */; };
 		A10000000000000000000004 /* UnsupportedDeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* UnsupportedDeviceView.swift */; };
 		A10000000000000000000005 /* LaunchRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* LaunchRouteTests.swift */; };
+		F4D5FD66E8D2CCC1B7BF1AAC /* FamilyHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BD9FA568D17C9B31A33FF2B /* FamilyHome.swift */; };
+		9CE53552BFFBBEB381BCDB0A /* ParentAccessLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB53A9D0AAA50DBCE7D4388E /* ParentAccessLink.swift */; };
+		F4E23E787DF0B3CB2341AB8D /* ParentSessionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9136879577404A15AFC5A6BA /* ParentSessionPolicy.swift */; };
+		0F93199C6843EF3325F17AF0 /* LibraryCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE68C8E45A1B4D11C9CFC546 /* LibraryCatalogTests.swift */; };
+		A0EA4835699FE0CF2567F76A /* LibraryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA08AB19A5B299DB1BFA6D8D /* LibraryStoreTests.swift */; };
+		0B2816D5B6C43EB515C61EFE /* ParentSessionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB79F1D5761471B2E0B4799 /* ParentSessionPolicyTests.swift */; };
+		0E0E7349AFA4A1C716007358 /* StoryWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C2AA0C8E32E3C3F762781A /* StoryWorkspaceTests.swift */; };
+		8831200259F8EF9CE0F4B581 /* OnDeviceStoryProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D462F986FC828986F0FAEEDF /* OnDeviceStoryProvider.swift */; };
+		DFA1A4E9289E28CF270191B7 /* StoryDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD26304DC64903F5EA6D30B3 /* StoryDraft.swift */; };
+		75ADF1D7C644FCA9343F8158 /* StoryDraftStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F396275A7D5CF41B75AD5DD9 /* StoryDraftStorage.swift */; };
+		4C9E6156B102EA01C701F745 /* StoryStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA59A401A408D887DAC8EA8 /* StoryStudioView.swift */; };
+		5FB78ECED6AFEE24C33A2282 /* StoryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1411B6DC1A8CD8363F25C19C /* StoryWorkspace.swift */; };
+		E2C7C52A14C1B134825BD040 /* BookAudioSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5872FC27150D1921AEA7C4BA /* BookAudioSetup.swift */; };
+		85FAB9230D8A376925E98E48 /* FamilyPageAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5166300EBFFE97BBF6D76D7 /* FamilyPageAudio.swift */; };
+		E6F921FA5EC275D7BE612D18 /* FamilySignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9345357A5C3436D7F29EA0FA /* FamilySignInView.swift */; };
+		D099DF82C8B1F60E040ECDB4 /* FamilyVoiceClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1CD550C412B734602196BD /* FamilyVoiceClient.swift */; };
+		AA12B8E5568C4687735CDDD5 /* FamilyVoiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BAD90018D8D0B0D195B2C70 /* FamilyVoiceView.swift */; };
+		715FF1954BB28C8DC2998162 /* VoiceEnrollmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF025187DBD48EC0D2B820F6 /* VoiceEnrollmentView.swift */; };
+		89BB28EF33F5536E303C4A23 /* VoicePCM.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FABCE5E799860022C494374 /* VoicePCM.swift */; };
+		54F43903232A05A38EE1A402 /* LibraryIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98697E113B6E95381085D655 /* LibraryIllustration.swift */; };
+		DCB50B135086BF8B0AB55B17 /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 481C34E73772BFB4E80A108B /* LibraryModels.swift */; };
+		274F1F386E70EE60A3960BC9 /* LibraryReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B424B7ADA9A72F48502045CB /* LibraryReaderView.swift */; };
+		C6A25AAC353792B45238BD33 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E28593FC2C8F76D5AFDD7025 /* LibraryStore.swift */; };
+		4CA5A305E36879AEEDCD73F7 /* LibraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ABFD6705E03F1E522B8183D /* LibraryViews.swift */; };
+		6C9822ED5756944A32717C60 /* OnlineBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2434A5CC2825B71B64C7FDC2 /* OnlineBook.swift */; };
+		3BBED2178B0629E1371B6771 /* OnlineLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A686FFF9214237F6416A86B /* OnlineLibraryView.swift */; };
+		B10000000000000000000001 = {isa = PBXBuildFile; fileRef = B10000000000000000000002; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,6 +58,33 @@
 		A20000000000000000000005 /* LaunchRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchRouteTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000006 /* LevelTales.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LevelTales.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000007 /* LevelTalesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LevelTalesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8BD9FA568D17C9B31A33FF2B /* FamilyHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyHome.swift; sourceTree = "<group>"; };
+		AB53A9D0AAA50DBCE7D4388E /* ParentAccessLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentAccessLink.swift; sourceTree = "<group>"; };
+		9136879577404A15AFC5A6BA /* ParentSessionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentSessionPolicy.swift; sourceTree = "<group>"; };
+		EE68C8E45A1B4D11C9CFC546 /* LibraryCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCatalogTests.swift; sourceTree = "<group>"; };
+		AA08AB19A5B299DB1BFA6D8D /* LibraryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStoreTests.swift; sourceTree = "<group>"; };
+		AEB79F1D5761471B2E0B4799 /* ParentSessionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentSessionPolicyTests.swift; sourceTree = "<group>"; };
+		31C2AA0C8E32E3C3F762781A /* StoryWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryWorkspaceTests.swift; sourceTree = "<group>"; };
+		D462F986FC828986F0FAEEDF /* OnDeviceStoryProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceStoryProvider.swift; sourceTree = "<group>"; };
+		FD26304DC64903F5EA6D30B3 /* StoryDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryDraft.swift; sourceTree = "<group>"; };
+		F396275A7D5CF41B75AD5DD9 /* StoryDraftStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryDraftStorage.swift; sourceTree = "<group>"; };
+		6CA59A401A408D887DAC8EA8 /* StoryStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryStudioView.swift; sourceTree = "<group>"; };
+		1411B6DC1A8CD8363F25C19C /* StoryWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryWorkspace.swift; sourceTree = "<group>"; };
+		5872FC27150D1921AEA7C4BA /* BookAudioSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookAudioSetup.swift; sourceTree = "<group>"; };
+		A5166300EBFFE97BBF6D76D7 /* FamilyPageAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyPageAudio.swift; sourceTree = "<group>"; };
+		9345357A5C3436D7F29EA0FA /* FamilySignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilySignInView.swift; sourceTree = "<group>"; };
+		5C1CD550C412B734602196BD /* FamilyVoiceClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyVoiceClient.swift; sourceTree = "<group>"; };
+		7BAD90018D8D0B0D195B2C70 /* FamilyVoiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyVoiceView.swift; sourceTree = "<group>"; };
+		CF025187DBD48EC0D2B820F6 /* VoiceEnrollmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEnrollmentView.swift; sourceTree = "<group>"; };
+		7FABCE5E799860022C494374 /* VoicePCM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePCM.swift; sourceTree = "<group>"; };
+		98697E113B6E95381085D655 /* LibraryIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryIllustration.swift; sourceTree = "<group>"; };
+		481C34E73772BFB4E80A108B /* LibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
+		B424B7ADA9A72F48502045CB /* LibraryReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryReaderView.swift; sourceTree = "<group>"; };
+		E28593FC2C8F76D5AFDD7025 /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
+		2ABFD6705E03F1E522B8183D /* LibraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViews.swift; sourceTree = "<group>"; };
+		2434A5CC2825B71B64C7FDC2 /* OnlineBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineBook.swift; sourceTree = "<group>"; };
+		6A686FFF9214237F6416A86B /* OnlineLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineLibraryView.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = text.json; path = seed/blacklist.json; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -40,6 +94,7 @@
 				A60000000000000000000002 /* LevelTales */,
 				A60000000000000000000006 /* LevelTalesTests */,
 				A60000000000000000000007 /* Products */,
+				B10000000000000000000002 /* blacklist.json */,
 			);
 			sourceTree = "<group>";
 		};
@@ -55,6 +110,9 @@
 		A60000000000000000000003 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				9136879577404A15AFC5A6BA /* ParentSessionPolicy.swift */,
+				AB53A9D0AAA50DBCE7D4388E /* ParentAccessLink.swift */,
+				8BD9FA568D17C9B31A33FF2B /* FamilyHome.swift */,
 				A20000000000000000000001 /* LevelTalesApp.swift */,
 				A20000000000000000000002 /* LaunchRoute.swift */,
 			);
@@ -63,7 +121,12 @@
 		};
 		A60000000000000000000004 /* Features */ = {
 			isa = PBXGroup;
-			children = (A60000000000000000000005 /* Onboarding */,);
+			children = (
+				BE7B10820128104513AB84E0 /* Library */,
+				4F5D14F25C4A62C2BAB24C89 /* FamilyVoice */,
+				6827A365B97775A1003F943C /* Creation */,
+				A60000000000000000000005 /* Onboarding */,
+			);
 			path = Features;
 			sourceTree = "<group>";
 		};
@@ -78,7 +141,13 @@
 		};
 		A60000000000000000000006 /* LevelTalesTests */ = {
 			isa = PBXGroup;
-			children = (A20000000000000000000005 /* LaunchRouteTests.swift */,);
+			children = (
+				31C2AA0C8E32E3C3F762781A /* StoryWorkspaceTests.swift */,
+				AEB79F1D5761471B2E0B4799 /* ParentSessionPolicyTests.swift */,
+				AA08AB19A5B299DB1BFA6D8D /* LibraryStoreTests.swift */,
+				EE68C8E45A1B4D11C9CFC546 /* LibraryCatalogTests.swift */,
+				A20000000000000000000005 /* LaunchRouteTests.swift */,
+			);
 			path = LevelTalesTests;
 			sourceTree = "<group>";
 		};
@@ -89,6 +158,46 @@
 				A20000000000000000000007 /* LevelTalesTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		6827A365B97775A1003F943C /* Creation */ = {
+			isa = PBXGroup;
+			children = (
+				1411B6DC1A8CD8363F25C19C /* StoryWorkspace.swift */,
+				6CA59A401A408D887DAC8EA8 /* StoryStudioView.swift */,
+				F396275A7D5CF41B75AD5DD9 /* StoryDraftStorage.swift */,
+				FD26304DC64903F5EA6D30B3 /* StoryDraft.swift */,
+				D462F986FC828986F0FAEEDF /* OnDeviceStoryProvider.swift */,
+			);
+			path = Creation;
+			sourceTree = "<group>";
+		};
+		4F5D14F25C4A62C2BAB24C89 /* FamilyVoice */ = {
+			isa = PBXGroup;
+			children = (
+				7FABCE5E799860022C494374 /* VoicePCM.swift */,
+				CF025187DBD48EC0D2B820F6 /* VoiceEnrollmentView.swift */,
+				7BAD90018D8D0B0D195B2C70 /* FamilyVoiceView.swift */,
+				5C1CD550C412B734602196BD /* FamilyVoiceClient.swift */,
+				9345357A5C3436D7F29EA0FA /* FamilySignInView.swift */,
+				A5166300EBFFE97BBF6D76D7 /* FamilyPageAudio.swift */,
+				5872FC27150D1921AEA7C4BA /* BookAudioSetup.swift */,
+			);
+			path = FamilyVoice;
+			sourceTree = "<group>";
+		};
+		BE7B10820128104513AB84E0 /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				6A686FFF9214237F6416A86B /* OnlineLibraryView.swift */,
+				2434A5CC2825B71B64C7FDC2 /* OnlineBook.swift */,
+				2ABFD6705E03F1E522B8183D /* LibraryViews.swift */,
+				E28593FC2C8F76D5AFDD7025 /* LibraryStore.swift */,
+				B424B7ADA9A72F48502045CB /* LibraryReaderView.swift */,
+				481C34E73772BFB4E80A108B /* LibraryModels.swift */,
+				98697E113B6E95381085D655 /* LibraryIllustration.swift */,
+			);
+			path = Library;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -118,7 +227,8 @@
 				A70000000000000000000006 /* Resources */,
 			);
 			buildRules = ();
-			dependencies = (A30000000000000000000002 /* PBXTargetDependency */,);
+			dependencies = (A30000000000000000000002 /* PBXTargetDependency */,
+			);
 			name = LevelTalesTests;
 			productName = LevelTalesTests;
 			productReference = A20000000000000000000007 /* LevelTalesTests.xctest */;
@@ -162,6 +272,28 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3BBED2178B0629E1371B6771 /* OnlineLibraryView.swift in Sources */,
+				6C9822ED5756944A32717C60 /* OnlineBook.swift in Sources */,
+				4CA5A305E36879AEEDCD73F7 /* LibraryViews.swift in Sources */,
+				C6A25AAC353792B45238BD33 /* LibraryStore.swift in Sources */,
+				274F1F386E70EE60A3960BC9 /* LibraryReaderView.swift in Sources */,
+				DCB50B135086BF8B0AB55B17 /* LibraryModels.swift in Sources */,
+				54F43903232A05A38EE1A402 /* LibraryIllustration.swift in Sources */,
+				89BB28EF33F5536E303C4A23 /* VoicePCM.swift in Sources */,
+				715FF1954BB28C8DC2998162 /* VoiceEnrollmentView.swift in Sources */,
+				AA12B8E5568C4687735CDDD5 /* FamilyVoiceView.swift in Sources */,
+				D099DF82C8B1F60E040ECDB4 /* FamilyVoiceClient.swift in Sources */,
+				E6F921FA5EC275D7BE612D18 /* FamilySignInView.swift in Sources */,
+				85FAB9230D8A376925E98E48 /* FamilyPageAudio.swift in Sources */,
+				E2C7C52A14C1B134825BD040 /* BookAudioSetup.swift in Sources */,
+				5FB78ECED6AFEE24C33A2282 /* StoryWorkspace.swift in Sources */,
+				4C9E6156B102EA01C701F745 /* StoryStudioView.swift in Sources */,
+				75ADF1D7C644FCA9343F8158 /* StoryDraftStorage.swift in Sources */,
+				DFA1A4E9289E28CF270191B7 /* StoryDraft.swift in Sources */,
+				8831200259F8EF9CE0F4B581 /* OnDeviceStoryProvider.swift in Sources */,
+				F4E23E787DF0B3CB2341AB8D /* ParentSessionPolicy.swift in Sources */,
+				9CE53552BFFBBEB381BCDB0A /* ParentAccessLink.swift in Sources */,
+				F4D5FD66E8D2CCC1B7BF1AAC /* FamilyHome.swift in Sources */,
 				A10000000000000000000001 /* LevelTalesApp.swift in Sources */,
 				A10000000000000000000002 /* LaunchRoute.swift in Sources */,
 				A10000000000000000000003 /* WelcomeView.swift in Sources */,
@@ -172,7 +304,13 @@
 		A70000000000000000000002 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A10000000000000000000005 /* LaunchRouteTests.swift in Sources */,);
+			files = (
+				0E0E7349AFA4A1C716007358 /* StoryWorkspaceTests.swift in Sources */,
+				0B2816D5B6C43EB515C61EFE /* ParentSessionPolicyTests.swift in Sources */,
+				A0EA4835699FE0CF2567F76A /* LibraryStoreTests.swift in Sources */,
+				0F93199C6843EF3325F17AF0 /* LibraryCatalogTests.swift in Sources */,
+				A10000000000000000000005 /* LaunchRouteTests.swift in Sources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -231,11 +369,13 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
+				INFOPLIST_FILE = LevelTales/App/DebugNetworking.plist;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "经您本人授权后，录制成年家庭成员的声音，用于家庭绘本旁白。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -245,11 +385,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "经您本人授权后，录制成年家庭成员的声音，用于家庭绘本旁白。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -284,19 +425,22 @@
 /* Begin XCConfigurationList section */
 		A90000000000000000000001 /* Project build configurations */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (A80000000000000000000001 /* Debug */, A80000000000000000000002 /* Release */,);
+			buildConfigurations = (A80000000000000000000001 /* Debug */, A80000000000000000000002 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		A90000000000000000000002 /* LevelTales build configurations */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (A80000000000000000000003 /* Debug */, A80000000000000000000004 /* Release */,);
+			buildConfigurations = (A80000000000000000000003 /* Debug */, A80000000000000000000004 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		A90000000000000000000003 /* LevelTalesTests build configurations */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (A80000000000000000000005 /* Debug */, A80000000000000000000006 /* Release */,);
+			buildConfigurations = (A80000000000000000000005 /* Debug */, A80000000000000000000006 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

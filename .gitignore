@@ -19,3 +19,8 @@ Package.resolved
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# Local family service runtime
+__pycache__/
+*.py[cod]
+.leveltales-local/
