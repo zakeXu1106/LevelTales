@@ -630,12 +630,12 @@ private struct LearningWordCard: View {
 }
 
 @MainActor
-private enum LearningReadingDefinition {
+enum LearningReadingDefinition {
     private static let preferenceKey = "learning.generatedDefinitions"
 
     static func clear() { UserDefaults.standard.removeObject(forKey: preferenceKey) }
 
-    static func lookup(_ word: String) async -> String? {
+    fileprivate static func lookup(_ word: String) async -> String? {
         guard word.range(of: #"^[a-z]{2,24}$"#, options: .regularExpression) != nil,
               !LearningCatalog.shared.properNouns.contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) else {
             return nil
