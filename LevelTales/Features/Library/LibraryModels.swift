@@ -75,6 +75,8 @@ final class ReadingVisit {
     var pageCount = 0
     var page: Int
     var position: Double
+    var narrationEdition: String?
+    var growthDailySecondsData: Data?
     var activeSeconds: Double
     var startedAt: Date
     var updatedAt: Date

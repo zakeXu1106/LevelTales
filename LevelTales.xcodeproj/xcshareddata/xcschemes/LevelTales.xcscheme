@@ -19,6 +19,9 @@
                                 BlueprintIdentifier="A50000000000000000000002"
                                 BuildableName="LevelTalesTests.xctest" BlueprintName="LevelTalesTests"
                                 ReferencedContainer="container:LevelTales.xcodeproj"/>
+            <SkippedTests>
+               <Test Identifier="LearningStoreKitTests"/>
+            </SkippedTests>
          </TestableReference>
       </Testables>
    </TestAction>

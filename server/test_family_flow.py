@@ -70,36 +70,37 @@ class FamilyFlowTests(unittest.TestCase):
                 return data, response.getheader("Content-Range")
             return json.loads(data) if data else None
 
-    def upload_fixture(self, purpose, seconds, challenge=None):
+    def upload_fixture(self, purpose, seconds, challenge=None, owner=None):
         body = {"purpose": purpose, "audioBase64": base64.b64encode(fixture_recording(seconds)).decode()}
         if challenge:
             body["challengeId"] = challenge
-        return self.request(self.owner, "POST", "/v1/uploads", 201, body=body)["assetId"]
+        return self.request(owner or self.owner, "POST", "/v1/uploads", 201, body=body)["assetId"]
 
-    def enroll(self):
+    def enroll(self, label="测试家人", owner=None):
+        owner = owner or self.owner
         challenge_path = "/v1/voice-consents/challenges"
         self.request(self.child, "POST", challenge_path, 403, body={})
-        challenge = self.request(self.owner, "POST", challenge_path, 201, body={})
+        challenge = self.request(owner, "POST", challenge_path, 201, body={})
         self.assertEqual(challenge["mode"], "fixture")
         challenge_id = challenge["challengeId"]
-        consent = self.request(self.owner, "POST", "/v1/voice-consents", 201, body={
-            "challengeId": challenge_id, "challengeAssetId": self.upload_fixture("challenge", 2, challenge_id),
-            "statementAssetId": self.upload_fixture("statement", 3, challenge_id),
+        consent = self.request(owner, "POST", "/v1/voice-consents", 201, body={
+            "challengeId": challenge_id, "challengeAssetId": self.upload_fixture("challenge", 2, challenge_id, owner),
+            "statementAssetId": self.upload_fixture("statement", 3, challenge_id, owner),
             "statementVersion": challenge["statementVersion"], "selfConfirmed": True,
         })
-        voice = self.request(self.owner, "POST", "/v1/voices", 202, body={
-            "consentId": consent["consentId"], "sampleAssetId": self.upload_fixture("sample", 12),
-            "label": "测试家人", "selfConfirmed": True,
+        voice = self.request(owner, "POST", "/v1/voices", 202, body={
+            "consentId": consent["consentId"], "sampleAssetId": self.upload_fixture("sample", 12, owner=owner),
+            "label": label, "selfConfirmed": True,
         })
         self.cli("worker", "--once")
-        self.assertEqual(self.request(self.owner, "GET", "/v1/jobs/" + voice["jobId"], 200)["status"], "succeeded")
+        self.assertEqual(self.request(owner, "GET", "/v1/jobs/" + voice["jobId"], 200)["status"], "succeeded")
         path = "/v1/voices/" + voice["voiceId"]
         self.request(self.parent, "POST", path + "/preview", 404, body={})
-        self.request(self.owner, "POST", path + "/activate", 409, body={"previewConfirmed": True})
-        preview = self.request(self.owner, "POST", path + "/preview", 200, body={})
-        audio, _ = self.request(self.owner, "GET", preview["audioUrl"], 200)
+        self.request(owner, "POST", path + "/activate", 409, body={"previewConfirmed": True})
+        preview = self.request(owner, "POST", path + "/preview", 200, body={})
+        audio, _ = self.request(owner, "GET", preview["audioUrl"], 200)
         self.assertTrue(audio.startswith(b"RIFF"))
-        self.request(self.owner, "POST", path + "/activate", 200, body={"previewConfirmed": True})
+        self.request(owner, "POST", path + "/activate", 200, body={"previewConfirmed": True})
         return consent["consentId"], voice["voiceRevisionId"]
 
     def render_approved_book(self, book, revision, language):
@@ -171,3 +172,77 @@ class FamilyFlowTests(unittest.TestCase):
         self.assertEqual((report["kind"], report["status"]), ("deletion", "succeeded"))
         self.assertEqual(list(self.media.glob("*.wav")), [])
         self.assertEqual(len(self.request(self.child, "GET", "/v1/shelf", 200)["items"]), 2)
+
+
+    def test_two_narrations_of_same_version_only_list_active_family_editions(self):
+        first_consent, first_voice = self.enroll("测试旁白一")
+        _, second_voice = self.enroll("测试旁白二")
+        book = next(item for item in self.request(self.parent, "GET", "/v1/catalog", 200)["items"]
+                    if item["title"] == "Pip and the Little Seed")
+        path = "/v1/versions/" + book["versionId"] + "/editions"
+        self.assertEqual(self.request(self.child, "GET", path, 200)["items"], [])
+        _, first_manifest = self.render_approved_book(book, first_voice, "en-US")
+        second = self.request(self.parent, "POST", path, 202, body={
+            "voiceRevisionId": second_voice, "locale": "en-US", "speed": 1,
+        })
+        self.assertEqual(len(self.request(self.child, "GET", path, 200)["items"]), 1)
+        self.cli("worker", "--once")
+        voices = self.request(self.child, "GET", path, 200)["items"]
+        self.assertEqual({item["label"] for item in voices}, {"测试旁白一", "测试旁白二"})
+        self.assertEqual(self.request(self.outsider, "GET", path, 200)["items"], [])
+
+        self.request(self.owner, "POST", f"/v1/voice-consents/{first_consent}/revoke", 202, body={})
+        self.request(self.child, "GET", first_manifest, 409)
+        self.assertEqual(self.request(self.child, "GET", path, 200)["items"],
+                         [{"editionId": second["editionId"], "label": "测试旁白二"}])
+        manifest = self.request(self.child, "GET", f'/v1/editions/{second["editionId"]}/manifest', 200)
+        for page in manifest["pages"]:
+            self.read_page(page)
+
+
+    def test_mixed_cast_requires_each_owner_then_can_revoke_one_page_grant(self):
+        other_owner = self.cli("provision", "--role", "adult", "--family", self.parent["familyId"],
+                               "--verified-adult")
+        _, primary = self.enroll("测试旁白一")
+        _, character = self.enroll("测试旁白二", owner=other_owner)
+        book = next(item for item in self.request(self.parent, "GET", "/v1/catalog", 200)["items"]
+                    if item["title"] == "Pip and the Little Seed")
+        _, single_manifest = self.render_approved_book(book, primary, "en-US")
+        version = "/v1/versions/" + book["versionId"]
+        mixed = {"voiceRevisionId": primary, "pageVoiceRevisionIds": {"2": character}, "locale": "en-US"}
+        result = self.request(self.parent, "POST", version + "/editions", 409, body=mixed)
+        self.assertEqual(result["code"], "cast_grant_required")
+        grants = self.request(self.parent, "POST", version + "/cast-grants", 200, body=mixed)["items"]
+        self.assertEqual([(item["pageNo"], item["status"]) for item in grants],
+                         [(1, "pending"), (2, "pending"), (3, "pending")])
+        self.assertEqual(self.request(self.child, "GET", "/v1/cast-grants", 403)["code"],
+                         "adult_verification_required")
+        primary_inbox = self.request(self.owner, "GET", "/v1/cast-grants", 200)["items"]
+        character_inbox = self.request(other_owner, "GET", "/v1/cast-grants", 200)["items"]
+        self.assertEqual({item["pageNo"] for item in primary_inbox}, {1, 3})
+        self.assertEqual([item["pageNo"] for item in character_inbox], [2])
+        self.assertEqual(character_inbox[0]["text"], book["pages"][1]["text"])
+        character_grant = "/v1/cast-grants/" + character_inbox[0]["grantId"]
+        self.request(self.parent, "POST", character_grant + "/approve", 404, body={})
+        self.request(self.owner, "POST", character_grant + "/approve", 404, body={})
+        for item in primary_inbox:
+            self.request(self.owner, "POST", "/v1/cast-grants/" + item["grantId"] + "/approve", 200, body={})
+        self.request(self.parent, "POST", version + "/editions", 409, body=mixed)
+        self.request(other_owner, "POST", character_grant + "/approve", 200, body={})
+
+        edition = self.request(self.parent, "POST", version + "/editions", 202, body=mixed)
+        self.cli("worker", "--once")
+        manifest_url = "/v1/editions/" + edition["editionId"] + "/manifest"
+        pages = self.request(self.child, "GET", manifest_url, 200)["pages"]
+        for page in pages:
+            self.read_page(page)
+        items = self.request(self.child, "GET", version + "/editions", 200)["items"]
+        listed = next(item for item in items if item["editionId"] == edition["editionId"])
+        self.assertEqual(listed["castLabels"], ["测试旁白一", "测试旁白二"])
+        self.request(other_owner, "POST", character_grant + "/revoke", 200, body={})
+        self.request(self.child, "GET", manifest_url, 409)
+        self.request(self.child, "GET", pages[0]["audioUrl"], 409, headers={"Range": "bytes=44-99"})
+        self.request(self.child, "GET", single_manifest, 200)
+        self.assertNotIn(edition["editionId"], {
+            item["editionId"] for item in self.request(self.child, "GET", version + "/editions", 200)["items"]
+        })

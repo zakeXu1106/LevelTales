@@ -171,4 +171,94 @@ final class StoryWorkspaceTests: XCTestCase {
             XCTAssertThrowsError(try StorySafety.checkText(StoryText(title: "Seed", pages: Array(repeating: invalid, count: 3)), brief: brief))
         }
     }
+
+    func testLearningFocusInvalidatesOldRevisionAndMustAppearInStory() throws {
+        var draft = StoryDraft(age: StoryAgeBand(months: 26))
+        var brief = draft.brief
+        brief.theme = "Breakfast at home"
+        draft.updateBrief(brief)
+        draft.updateOutline("The rabbit sets out a bowl.\nThe rabbit shares breakfast.")
+        let initialVersion = draft.versionID
+        let focus = StoryLearningFocus(id: "cup", title: "Breakfast", guidance: "Practice a polite request.", english: "a cup")
+        brief.learningFocus = focus
+        draft.updateBrief(brief)
+        XCTAssertNotEqual(draft.versionID, initialVersion)
+        XCTAssertTrue(draft.outline.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(StoryDraft.self, from: JSONEncoder().encode(draft)), draft)
+        XCTAssertFalse(focus.matches(["I see a cupcake."]))
+        let count = brief.length.pageCount(for: try XCTUnwrap(brief.age))
+        let missing = StoryText(title: "Breakfast", pages: Array(repeating: "I see a bowl.", count: count))
+        XCTAssertThrowsError(try StorySafety.checkText(missing, brief: brief)) {
+            XCTAssertEqual($0 as? StoryIssue, .learningFocusMissing)
+        }
+        let ready = StoryText(title: "Breakfast", pages: Array(repeating: "I see a cup.", count: count))
+        XCTAssertNoThrow(try StorySafety.checkText(ready, brief: brief))
+    }
+
+    func testLegacyBriefDecodesWithoutLearningFocus() throws {
+        let brief = try JSONDecoder().decode(StoryBrief.self, from: Data(
+            #"{"theme":"The Garden","language":"en-US","length":"short","character":"rabbit"}"#.utf8
+        ))
+        XCTAssertEqual(brief.theme, "The Garden")
+        XCTAssertNil(brief.learningFocus)
+    }
+
+    func testIllustrationsRequireExactAssetReviewBeforePublishing() throws {
+        var draft = StoryDraft(age: StoryAgeBand(months: 26))
+        var brief = draft.brief
+        brief.theme = "A little garden"
+        draft.updateBrief(brief)
+        draft.updateText(StoryText(title: "A Garden", pages: ["A flower grows.", "A rabbit is here.", "The rabbit smiles."]))
+        let version = draft.versionID
+        draft.recordSafety(for: version)
+
+        let candidate = StoryIllustrationCandidate(id: UUID(), page: 0, scene: .garden, reviewed: true)
+        draft.stageIllustration(candidate, for: version)
+        XCTAssertEqual(draft.illustrations?.first?.reviewed, false)
+        XCTAssertThrowsError(try draft.approve(version)) {
+            XCTAssertEqual($0 as? StoryIssue, .illustrationReviewRequired)
+        }
+
+        draft.reviewIllustration(page: 0, id: candidate.id)
+        XCTAssertTrue(draft.canPublishIllustrations)
+
+        let replacement = StoryIllustrationCandidate(id: UUID(), page: 0, scene: .meadow, reviewed: false)
+        draft.stageIllustration(replacement, for: version)
+        draft.reviewIllustration(page: 0, id: candidate.id)
+        XCTAssertFalse(draft.canPublishIllustrations)
+        draft.reviewIllustration(page: 0, id: replacement.id)
+        XCTAssertEqual(try JSONDecoder().decode(StoryDraft.self, from: JSONEncoder().encode(draft)), draft)
+        try draft.approve(version)
+
+        draft.discardIllustration(page: 0)
+        XCTAssertEqual(draft.illustrations?.first?.id, replacement.id)
+        XCTAssertTrue(draft.isApproved)
+        let publishedText = draft.text
+        draft.startIllustratedRevision()
+        XCTAssertNotEqual(draft.versionID, version)
+        XCTAssertEqual(draft.text, publishedText)
+        XCTAssertTrue(draft.hasPassedSafety)
+        XCTAssertFalse(draft.isApproved)
+        XCTAssertNil(draft.illustrations)
+    }
+
+    func testTextRevisionCannotReusePreviousIllustrationsOrReviews() {
+        var draft = StoryDraft(age: StoryAgeBand(months: 26))
+        draft.updateText(StoryText(title: "A Garden", pages: ["A flower grows.", "The sun is bright.", "The rabbit smiles."]))
+        let initial = draft.versionID
+        draft.recordSafety(for: initial)
+
+        let candidate = StoryIllustrationCandidate(id: UUID(), page: 0, scene: .garden, reviewed: false)
+        draft.stageIllustration(candidate, for: initial)
+        draft.reviewIllustration(page: 0, id: candidate.id)
+        draft.updateText(StoryText(title: "A Beach", pages: ["A wave comes.", "The sun is bright.", "The rabbit smiles."]))
+        let revised = draft.versionID
+        draft.recordSafety(for: revised)
+
+        draft.stageIllustration(candidate, for: initial)
+        draft.reviewIllustration(page: 0, id: candidate.id)
+        XCTAssertNotEqual(initial, revised)
+        XCTAssertNil(draft.illustrations)
+        XCTAssertEqual(StoryIllustrationScene.suggestion(for: "A wave comes."), .coast)
+    }
 }

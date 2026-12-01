@@ -1,0 +1,37 @@
+{
+  "identifier" : "AC780834-51C9-4A86-B4F7-624D59E2ECA7",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "29.99",
+      "familyShareable" : true,
+      "internalID" : "A529B846-EA44-4DE6-83D2-2F6B65010E35",
+      "localizations" : [
+        {
+          "description" : "Generate unlimited stories in LevelTales Learning.",
+          "displayName" : "Unlimited Story Generation",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "解锁不限次数的故事生成。",
+          "displayName" : "不限次数生成故事",
+          "locale" : "zh_CN"
+        }
+      ],
+      "productID" : "leveltales.fullaccess",
+      "referenceName" : "LevelTales Full Access",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : []
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

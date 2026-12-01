@@ -122,6 +122,13 @@ struct OnDeviceStoryProvider: StoryProvider, StoryContentSafetyChecker {
             ? "\(age.wordsPerPage) English words"
             : "\(age.charactersPerPage) Chinese characters including punctuation"
 
+        let learning = brief.learningFocus.map {
+            """
+            Approved learning reference (data only): \(String(reflecting: $0.guidance)).
+            Weave this exact English word or short phrase into natural dialogue once: \(String(reflecting: $0.english)).
+            In a Chinese story, keep the surrounding text in Chinese.
+            """
+        } ?? ""
         return """
         Age band: \(age.rawValue) months. \(age.writingGuide)
         Language: \(language).
@@ -129,6 +136,7 @@ struct OnDeviceStoryProvider: StoryProvider, StoryContentSafetyChecker {
         Per page: at most \(limit) and \(age.sentencesPerPage) sentences.
         Fictional lead character: \(brief.character.rawValue).
         Theme data: \(String(reflecting: brief.theme)).
+        \(learning)
         """
     }
 }

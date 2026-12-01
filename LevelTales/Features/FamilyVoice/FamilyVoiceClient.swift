@@ -27,6 +27,29 @@ struct FamilyVoice: Decodable, Identifiable {
     let deletionJobId: String?
 }
 
+struct CastGrant: Decodable, Identifiable {
+    var id: String { grantId }
+    let grantId: String
+    let versionId: String
+    let pageNo: Int
+    let voiceRevisionId: String
+    let label: String
+    let status: String
+    let title: String?
+    let text: String?
+
+    var statusLabel: String {
+        switch status {
+        case "approved": "本人已同意"
+        case "revoked": "已撤回或拒绝"
+        case "pending": "等待本人确认"
+        default: "授权不可用"
+        }
+    }
+}
+
+private struct CastGrantList: Decodable { let items: [CastGrant] }
+
 struct VoiceJob: Decodable {
     let jobId: String
     let kind: String
@@ -189,6 +212,7 @@ final class FamilyVoiceClient: ObservableObject {
                 "edition_invalidated": "此版本的旁白已停用。",
                 "consent_inactive": "声音授权已失效。",
                 "voice_inactive": "这个家庭声音当前已停用。",
+                "cast_grant_required": "角色授权未齐全或已撤回，请重新查询。",
                 "content_safety_rejected": "内容未通过安全检查，请修改绘本。",
                 "version_conflict": "服务器已有更新版本，请重新核对文字。"
             ]
@@ -237,6 +261,28 @@ final class FamilyVoiceClient: ObservableObject {
         return UserDefaults.standard.string(forKey: referenceKey(book, version))
     }
 
+    struct Narration: Decodable, Identifiable {
+        let editionId: String
+        let label: String
+        var id: String { editionId }
+    }
+
+    func narrations(for book: VoiceBook) async throws -> [Narration] {
+        guard connected else { return [] }
+        let version: String
+        if book.isTemplate {
+            version = book.versionID.uuidString.lowercased()
+        } else {
+            let key = "xiaoya.family.book|" + scope + "|" + book.id.uuidString
+            guard let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
+                  saved["localRevision"] == book.versionID.uuidString.lowercased(),
+                  let remote = saved["versionId"] else { return [] }
+            version = remote
+        }
+        struct Editions: Decodable { let items: [Narration] }
+        return try await decode(Editions.self, "/versions/" + version + "/editions").items
+    }
+
     func approvedVersion(for book: VoiceBook) async throws -> String {
         let language = book.locale.hasPrefix("en") ? "en" : "zh-Hans"
         let ageBand: String
@@ -281,6 +327,24 @@ final class FamilyVoiceClient: ObservableObject {
         _ = try await object("/versions/" + id + "/approvals", "POST",
                              ["contentHash": hash, "decision": "approved"], key: "approve-" + local)
         return id
+    }
+
+    func requestCastGrants(version: String, narrator: String, overrides: [String: String]) async throws -> [CastGrant] {
+        let (bytes, _) = try await data("/versions/" + version + "/cast-grants", method: "POST", body: [
+            "voiceRevisionId": narrator,
+            "pageVoiceRevisionIds": overrides,
+        ])
+        return try JSONDecoder().decode(CastGrantList.self, from: bytes).items
+    }
+
+    func myCastGrants() async throws -> [CastGrant] {
+        try await decode(CastGrantList.self, "/cast-grants").items
+    }
+
+    func respondToCastGrant(_ grant: CastGrant, approve: Bool) async throws {
+        let action = approve ? "approve" : "revoke"
+        _ = try await object("/cast-grants/" + grant.id + "/" + action, "POST", [:])
+        if !approve { editionChange = UUID() }
     }
 
     func pending(for book: VoiceBook) -> [String: String]? {

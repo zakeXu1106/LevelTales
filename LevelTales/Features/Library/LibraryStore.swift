@@ -128,14 +128,51 @@ final class LibraryStore: ObservableObject {
         return visits.first { $0.id == visit.id }
     }
 
+    private static let growthDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private func growthDailySeconds(for visit: ReadingVisit) -> [String: Double] {
+        guard let data = visit.growthDailySecondsData else { return [:] }
+        return (try? JSONDecoder().decode([String: Double].self, from: data)) ?? [:]
+    }
+
+    func growthEvents(scope: String?) -> [LearningGrowthEvent] {
+        guard let profileID = family?.profileID else { return [] }
+        return visits.flatMap { visit -> [LearningGrowthEvent] in
+            guard visit.profileID == profileID, visit.remoteScope == nil || visit.remoteScope == scope else { return [] }
+            var events = growthDailySeconds(for: visit).compactMap { day, seconds -> LearningGrowthEvent? in
+                guard seconds.isFinite, seconds > 0, let date = Self.growthDayFormatter.date(from: day) else { return nil }
+                return LearningGrowthEvent(date: date, kind: .sharedReadingSeconds(seconds))
+            }
+            if let completed = visit.finishedAt {
+                events.append(LearningGrowthEvent(date: completed, kind: .sharedBookCompleted))
+            }
+            return events
+        }
+    }
+
     func checkpoint(_ visit: ReadingVisit, page: Int, position: Double, elapsed: Double,
-                    finish: Bool = false, on date: Date = .now) {
+                    narrationEdition: String? = nil, finish: Bool = false, on date: Date = .now) {
         let count = visit.pageCount > 0 ? visit.pageCount : books.first(where: { $0.versionID == visit.versionID })?.pages.count ?? 0
         guard visit.finishedAt == nil, (0..<count).contains(page) else { return }
         write { _ in
             visit.page = page
             visit.position = position.isFinite ? max(0, position) : 0
-            visit.activeSeconds += elapsed.isFinite ? max(0, elapsed) : 0
+            visit.narrationEdition = narrationEdition
+            let seconds = elapsed.isFinite ? max(0, elapsed) : 0
+            visit.activeSeconds += seconds
+            if seconds > 0 {
+                var days = growthDailySeconds(for: visit)
+                let day = Self.growthDayFormatter.string(from: date)
+                days[day, default: 0] += seconds
+                if let data = try? JSONEncoder().encode(days) { visit.growthDailySecondsData = data }
+            }
             visit.updatedAt = date
             if finish && page == count - 1 {
                 visit.finishedAt = date

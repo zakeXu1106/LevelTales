@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StoryStudioView: View {
     @ObservedObject var store: LibraryStore
+    @ObservedObject var learning: LearningStore
     @ObservedObject private var voices = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
     @State private var workspace: StoryWorkspace?
@@ -55,13 +56,24 @@ struct StoryStudioView: View {
                                 if let book = store.books.first(where: { $0.versionID == studio.draft.versionID }) {
                                     NavigationLink("查看绘本及生成旁白") { LibraryDetailView(store: store, book: book) }
                                 }
+                                Button("新建插画版本") { studio.edit { $0.startIllustratedRevision() } }
                             } else if studio.draft.hasPassedSafety {
                                 Button("确认当前版本并加入书架") { reviewVersion = studio.draft.versionID }
+                                    .disabled(!studio.draft.canPublishIllustrations)
+                                if !studio.draft.canPublishIllustrations {
+                                    Text("请先确认或移除尚未审核的 AI 场景。")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
                             } else {
                                 Button("检查正文与适龄性") { run(.safety, in: studio) }
                             }
                         }
                         .disabled(studio.running != nil)
+                        if studio.draft.hasPassedSafety, let scope = activeArtworkScope {
+                            StoryArtworkEditor(studio: studio, scope: scope)
+                                .id(scope)
+                                .disabled(studio.running != nil)
+                        }
                     }
                     if let stage = studio.running {
                         Section {
@@ -88,6 +100,11 @@ struct StoryStudioView: View {
         .navigationTitle("创作家庭绘本")
         .task { if workspace == nil { load() } }
         .onDisappear { pause() }
+        .onChange(of: activeArtworkScope) { old, _ in
+            if let old, let workspace, !workspace.drafts.contains(where: { $0.versionID == old.version }) {
+                StoryIllustrationStore.removeUnpublishedRevision(in: old)
+            }
+        }
         .onChange(of: phase) { _, new in if new == .background { pause() } }
         .confirmationDialog("已读过每一页，确认孩子可以阅读此版本？", isPresented: Binding(
             get: { reviewVersion != nil }, set: { if !$0 { reviewVersion = nil } }
@@ -95,6 +112,11 @@ struct StoryStudioView: View {
             Button("确认加入书架") { publish(version) }
             Button("继续审阅", role: .cancel) {}
         }
+    }
+
+    private var activeArtworkScope: StoryIllustrationStore.Scope? {
+        guard let profile = store.family?.profileID, let draft = workspace?.draft else { return nil }
+        return StoryIllustrationStore.Scope(profile: profile, book: draft.bookID, version: draft.versionID)
     }
 
     private func brief(_ studio: StoryWorkspace) -> some View {
@@ -112,6 +134,29 @@ struct StoryStudioView: View {
             }
             Picker("主角", selection: setting(\.character, studio)) {
                 ForEach(StoryCharacter.allCases) { Text($0.label).tag($0) }
+            }
+            Picker("今日学习内容", selection: Binding(
+                get: { studio.draft.brief.learningFocus?.id },
+                set: { id in
+                    studio.edit { draft in
+                        var brief = draft.brief
+                        brief.learningFocus = learning.storyLearningFocuses.first { $0.id == id }
+                        draft.updateBrief(brief)
+                    }
+                }
+            )) {
+                Text("不加入").tag(nil as String?)
+                ForEach(learning.storyLearningFocuses) { focus in
+                    Text(focus.title).tag(Optional(focus.id))
+                }
+                if let saved = studio.draft.brief.learningFocus,
+                   !learning.storyLearningFocuses.contains(where: { $0.id == saved.id }) {
+                    Text(saved.title + "（草稿已保留）").tag(Optional(saved.id))
+                }
+            }
+            if learning.storyLearningFocuses.isEmpty, studio.draft.brief.learningFocus == nil {
+                Text("在今日学习里安排一项活动，或读一篇分级故事，即可带入英语词句。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Picker("旁白偏好", selection: Binding(get: { studio.draft.preferredVoiceID }, set: { value in
                 studio.edit { $0.preferredVoiceID = value }
@@ -181,10 +226,14 @@ struct StoryStudioView: View {
 
     private func publish(_ version: UUID) {
         workspace?.approve(version: version) { draft in
-            guard let text = draft.text, let age = draft.brief.age else { throw StoryIssue.reviewRequired }
-            try store.publishApproved(bookID: draft.bookID, versionID: version, title: text.title,
-                language: draft.brief.language.rawValue, minAgeMonths: age.minimum, maxAgeMonths: age.maximum,
-                pages: text.pages, preferredVoiceID: draft.preferredVoiceID)
+            guard let text = draft.text, let age = draft.brief.age, let profile = store.family?.profileID else {
+                throw StoryIssue.reviewRequired
+            }
+            try StoryIllustrationStore.publish(draft, profile: profile) {
+                try store.publishApproved(bookID: draft.bookID, versionID: version, title: text.title,
+                    language: draft.brief.language.rawValue, minAgeMonths: age.minimum, maxAgeMonths: age.maximum,
+                    pages: text.pages, preferredVoiceID: draft.preferredVoiceID)
+            }
         }
         reviewVersion = nil
     }

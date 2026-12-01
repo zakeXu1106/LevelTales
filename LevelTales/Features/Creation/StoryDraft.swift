@@ -106,12 +106,33 @@ enum StoryCharacter: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+/// A snapshot of one curated learning target. It carries no learner identity or history.
+struct StoryLearningFocus: Codable, Equatable, Sendable, Identifiable {
+    let id: String
+    let title: String
+    let guidance: String
+    let english: String
+
+    func matches(_ pages: [String]) -> Bool {
+        let phrase = english.lowercased().split { !$0.isLetter }.map(String.init)
+        guard !phrase.isEmpty else { return false }
+        return pages.contains { page in
+            let words = page.lowercased().split { !$0.isLetter }.map(String.init)
+            guard words.count >= phrase.count else { return false }
+            return (0...(words.count - phrase.count)).contains { index in
+                words[index..<(index + phrase.count)].elementsEqual(phrase)
+            }
+        }
+    }
+}
+
 struct StoryBrief: Codable, Equatable, Sendable {
     var theme = ""
     var age: StoryAgeBand?
     var language: StoryLanguage = .english
     var length: StoryLength = .short
     var character: StoryCharacter = .rabbit
+    var learningFocus: StoryLearningFocus?
 }
 
 struct StoryText: Codable, Equatable, Sendable {
@@ -140,6 +161,53 @@ struct StorySafetyStamp: Codable, Equatable, Sendable {
     let policyVersion: Int
 }
 
+enum StoryIllustrationScene: String, Codable, CaseIterable, Identifiable, Sendable {
+    case garden, forest, coast, home, meadow, nightSky
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .garden: "花园"
+        case .forest: "树林"
+        case .coast: "海边"
+        case .home: "小屋"
+        case .meadow: "草地"
+        case .nightSky: "星空"
+        }
+    }
+
+    var backdrop: String {
+        switch self {
+        case .garden: "a little garden path with flowers and a blue sky"
+        case .forest: "an open woodland path with soft green trees and light"
+        case .coast: "a quiet beach, seashells, and calm distant waves"
+        case .home: "a cozy reading corner with a window and cushions"
+        case .meadow: "a peaceful meadow and rolling hills under soft clouds"
+        case .nightSky: "a quiet grassy hill beneath a moon and stars"
+        }
+    }
+
+    static func suggestion(for page: String) -> Self {
+        let normalized = page.lowercased()
+        let terms: [(Self, [String])] = [
+            (.nightSky, ["moon", "stars", "night", "星星", "月亮", "夜"]),
+            (.coast, ["beach", "ocean", "shore", "wave", "海边", "海浪", "贝壳"]),
+            (.garden, ["garden", "flower", "seed", "花园", "花", "种子"]),
+            (.forest, ["forest", "woods", "tree", "森林", "树林", "树"]),
+            (.home, ["home", "window", "room", "kitchen", "家", "屋", "房", "窗"]),
+        ]
+        return terms.first { pair in pair.1.contains { normalized.contains($0) } }?.0 ?? .meadow
+    }
+}
+
+struct StoryIllustrationCandidate: Codable, Equatable, Sendable {
+    let id: UUID
+    let page: Int
+    let scene: StoryIllustrationScene
+    var reviewed: Bool
+}
+
 struct StoryDraft: Codable, Equatable, Sendable {
     let bookID: UUID
     private(set) var versionID = UUID()
@@ -149,6 +217,7 @@ struct StoryDraft: Codable, Equatable, Sendable {
     private(set) var text: StoryText?
     private(set) var safety: StorySafetyStamp?
     private(set) var approvedVersionID: UUID?
+    private(set) var illustrations: [StoryIllustrationCandidate]?
     var preferredVoiceID: String?
     var pending: StoryOperation?
 
@@ -189,10 +258,42 @@ struct StoryDraft: Codable, Equatable, Sendable {
         safety = StorySafetyStamp(versionID: checkedVersion, policyVersion: StorySafetyStamp.policy)
     }
 
+    var canPublishIllustrations: Bool { illustrations?.allSatisfy(\.reviewed) ?? true }
+
+    mutating func startIllustratedRevision() {
+        guard isApproved, text != nil else { return }
+        revise()
+        // The manuscript is unchanged. The new artwork and the new version still need review.
+        recordSafety(for: versionID)
+    }
+
+    mutating func stageIllustration(_ candidate: StoryIllustrationCandidate, for version: UUID) {
+        guard versionID == version, !isApproved, hasPassedSafety,
+              let pages = text?.pages, pages.indices.contains(candidate.page) else { return }
+        var item = candidate
+        item.reviewed = false
+        var items = illustrations ?? []
+        items.removeAll { $0.page == item.page }
+        items.append(item)
+        illustrations = items
+    }
+
+    mutating func reviewIllustration(page: Int, id: UUID) {
+        guard !isApproved, hasPassedSafety,
+              let index = illustrations?.firstIndex(where: { $0.page == page && $0.id == id }) else { return }
+        illustrations?[index].reviewed = true
+    }
+
+    mutating func discardIllustration(page: Int) {
+        guard !isApproved else { return }
+        illustrations?.removeAll { $0.page == page }
+    }
+
     mutating func approve(_ checkedVersion: UUID) throws {
         guard hasPassedSafety, versionID == checkedVersion else {
             throw StoryIssue.reviewRequired
         }
+        guard canPublishIllustrations else { throw StoryIssue.illustrationReviewRequired }
         approvedVersionID = checkedVersion
     }
 
@@ -201,6 +302,7 @@ struct StoryDraft: Codable, Equatable, Sendable {
         revision += 1
         safety = nil
         approvedVersionID = nil
+        illustrations = nil
         pending = nil
     }
 }
@@ -216,7 +318,9 @@ enum StoryIssue: LocalizedError, Equatable, Sendable {
     case invalidLanguage
     case tooLong(page: Int)
     case reviewRequired
+    case illustrationReviewRequired
     case unavailable
+    case learningFocusMissing
     case unsupportedLanguage
 
     var errorDescription: String? {
@@ -231,7 +335,9 @@ enum StoryIssue: LocalizedError, Equatable, Sendable {
         case .invalidLanguage: "请使用表单中选择的故事语言。"
         case .tooLong(let page): "第 \(page) 页超过该月龄的篇幅上限，请缩短句子。"
         case .reviewRequired: "请先完成当前版本的安全检查与家长确认。"
+        case .illustrationReviewRequired: "请逐页确认 AI 场景，或移除未通过的图片。"
         case .unavailable: "设备端故事模型尚不可用。草稿已保留，你可以返回阅读精选绘本。"
+        case .learningFocusMissing: "正文还没有用到选定的学习短语。请修改正文或重新生成。"
         case .unsupportedLanguage: "设备端模型当前不支持所选语言。可以改用另一种语言。"
         }
     }
@@ -264,6 +370,11 @@ enum StorySafety {
             throw StoryIssue.themeRequired
         }
         try checkContent(brief.theme)
+        if let focus = brief.learningFocus {
+            guard (1...80).contains(focus.title.count), (1...160).contains(focus.guidance.count),
+                  (1...40).contains(focus.english.count) else { throw StoryIssue.invalidStructure }
+            try checkContent([focus.title, focus.guidance, focus.english].joined(separator: " "))
+        }
     }
 
     static func checkOutline(_ outline: String) throws {
@@ -287,6 +398,9 @@ enum StorySafety {
         try checkContent(title)
         try checkLanguage(title, language: brief.language)
         try checkContent(text.pages.joined(separator: "\n"))
+        if let focus = brief.learningFocus, !focus.matches(text.pages) {
+            throw StoryIssue.learningFocusMissing
+        }
         for (offset, page) in text.pages.enumerated() {
             try checkLanguage(page, language: brief.language)
             let trimmed = page.trimmingCharacters(in: .whitespacesAndNewlines)

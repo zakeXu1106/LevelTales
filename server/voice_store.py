@@ -70,6 +70,22 @@ CREATE TABLE IF NOT EXISTS voice_edition (
 );
 CREATE INDEX IF NOT EXISTS voice_editions_version ON voice_edition(version_id);
 CREATE INDEX IF NOT EXISTS voice_editions_revision ON voice_edition(voice_revision_id);
+CREATE TABLE IF NOT EXISTS voice_cast_grant (
+    id TEXT PRIMARY KEY, family_id TEXT NOT NULL, version_id TEXT NOT NULL,
+    content_hash TEXT NOT NULL, page_no INTEGER NOT NULL,
+    voice_revision_id TEXT NOT NULL REFERENCES voice_revision(id), consent_epoch INTEGER NOT NULL,
+    owner_member_id TEXT NOT NULL, created_at INTEGER NOT NULL, approved_at INTEGER, revoked_at INTEGER,
+    UNIQUE (family_id, version_id, page_no, voice_revision_id, consent_epoch)
+);
+CREATE INDEX IF NOT EXISTS voice_cast_grants_owner ON voice_cast_grant(family_id, owner_member_id, created_at);
+CREATE TABLE IF NOT EXISTS voice_edition_cast (
+    edition_id TEXT NOT NULL REFERENCES voice_edition(id), page_no INTEGER NOT NULL,
+    voice_revision_id TEXT NOT NULL REFERENCES voice_revision(id), consent_epoch INTEGER NOT NULL,
+    grant_id TEXT NOT NULL REFERENCES voice_cast_grant(id),
+    PRIMARY KEY(edition_id, page_no)
+);
+CREATE INDEX IF NOT EXISTS voice_edition_cast_revision ON voice_edition_cast(voice_revision_id, edition_id);
+CREATE INDEX IF NOT EXISTS voice_edition_cast_grant ON voice_edition_cast(grant_id, edition_id);
 CREATE TABLE IF NOT EXISTS voice_page_track (
     edition_id TEXT NOT NULL REFERENCES voice_edition(id), page_no INTEGER NOT NULL,
     text_hash TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES voice_media(id),
@@ -150,6 +166,11 @@ def _restore_tombstones(db, path):
                 if consent is not None:
                     actor = {"family": consent["family_id"], "member": consent["subject_member_id"]}
                     revoke_consent(db, actor, consent, record=False)
+            elif kind == "cast_grant":
+                grant = one(db, "SELECT * FROM voice_cast_grant WHERE id=?", (target,))
+                if grant is not None:
+                    actor = {"family": grant["family_id"], "member": grant["owner_member_id"]}
+                    revoke_cast_grant(db, actor, grant, record=False)
             elif kind == "source":
                 asset = one(db, "SELECT * FROM voice_media WHERE id=? AND kind='sample'", (target,))
                 if asset:
@@ -404,6 +425,21 @@ def _block_version(db, version_id):
         invalidate_edition(db, edition, actor)
 
 
+def revoke_cast_grant(db, actor, grant, *, record=True):
+    if record:
+        _record_tombstone(db, "cast_grant", grant["id"])
+    if grant["revoked_at"] is not None:
+        return
+    db.execute("UPDATE voice_cast_grant SET revoked_at=? WHERE id=?", (now(), grant["id"]))
+    editions = db.execute(
+        """SELECT e.* FROM voice_edition e JOIN voice_edition_cast c ON c.edition_id=e.id
+           WHERE c.grant_id=?""", (grant["id"],),
+    ).fetchall()
+    for edition in editions:
+        invalidate_edition(db, edition, actor)
+    audit(db, actor, "cast_grant_revoked", grant["id"])
+
+
 def revoke_consent(db, actor, consent, action="consent_revoked", *, record=True):
     if record:
         _record_tombstone(db, "consent", consent["id"])
@@ -416,13 +452,19 @@ def revoke_consent(db, actor, consent, action="consent_revoked", *, record=True)
                ("media", consent["statement_asset_id"], None)]
     if row is not None:
         db.execute("UPDATE voice_revision SET state='deleting' WHERE id=?", (row["id"],))
+        db.execute("UPDATE voice_cast_grant SET revoked_at=? WHERE voice_revision_id=? AND revoked_at IS NULL",
+                   (now(), row["id"]))
         cancel_work(db, "clone", row["id"])
         entries.extend([("media", row["source_asset_id"], None),
                         ("media", row["preview_asset_id"], None),
                         ("provider", row["voice_id"], consent["id"])])
     job_id = deletion_queued(db, actor, consent["id"], entries)
     if row is not None:
-        editions = db.execute("SELECT * FROM voice_edition WHERE voice_revision_id=?", (row["id"],)).fetchall()
+        editions = db.execute(
+            """SELECT * FROM voice_edition WHERE voice_revision_id=? OR id IN (
+                   SELECT edition_id FROM voice_edition_cast WHERE voice_revision_id=?
+               )""", (row["id"], row["id"]),
+        ).fetchall()
         for edition in editions:
             invalidate_edition(db, edition, actor, job_id)
     db.execute(

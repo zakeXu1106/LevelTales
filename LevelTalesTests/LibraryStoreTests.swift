@@ -67,4 +67,31 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(family.months(on: following, calendar: calendar))
         XCTAssertEqual(family.profileID, id)
     }
+
+    @MainActor
+    func testGrowthReadingKeepsDailyDurationsAndFamilyScope() async throws {
+        let store = LibraryStore(inMemory: true)
+        let book = try XCTUnwrap(store.books.first)
+        let firstDay = Date(timeIntervalSince1970: 1_800_000_000)
+        let secondDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: firstDay))
+        let local = try XCTUnwrap(store.open(book, on: firstDay))
+        let other = try XCTUnwrap(store.open(book, scope: "family-B", on: firstDay))
+        local.activeSeconds = 90 // Legacy duration has no day-level provenance.
+        store.checkpoint(local, page: 0, position: 0, elapsed: 10, on: firstDay)
+        store.checkpoint(local, page: book.pages.count - 1, position: 0, elapsed: 20, finish: true, on: secondDay)
+        store.checkpoint(other, page: 0, position: 0, elapsed: 40, on: secondDay)
+        func seconds(_ scope: String?) -> [Double] {
+            store.growthEvents(scope: scope).compactMap {
+                if case .sharedReadingSeconds(let seconds) = $0.kind { return seconds }
+                return nil
+            }.sorted()
+        }
+        XCTAssertEqual(seconds(nil), [10, 20])
+        XCTAssertEqual(seconds("family-A"), [10, 20])
+        XCTAssertEqual(seconds("family-B"), [10, 20, 40])
+        XCTAssertTrue(store.growthEvents(scope: nil).contains {
+            if case .sharedBookCompleted = $0.kind { return $0.date == secondDay }
+            return false
+        })
+    }
 }

@@ -30,7 +30,10 @@ struct FamilyVoiceView: View {
                         }
                     }
                     if client.voices.isEmpty { Text("家庭中还没有音色。") }
-                    if client.canManageVoices { NavigationLink("添加我的声音") { VoiceEnrollmentView() } }
+                    if client.canManageVoices {
+                        NavigationLink("添加我的声音") { VoiceEnrollmentView() }
+                        NavigationLink("我的角色用音授权") { CastGrantReviewView() }
+                    }
                 }
                 if !pendingConsents.isEmpty {
                     Section("已授权、尚未建立音色") {

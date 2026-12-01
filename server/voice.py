@@ -12,9 +12,11 @@ from .voice_store import (
     CHALLENGE_SECONDS, CONSENT_SECONDS, MAX_TOTAL_ATTEMPTS, MAX_UPLOAD_BYTES,
     LEASE_SECONDS, MAX_ATTEMPTS, MODE, PREVIEW_TEXT, SAMPLE_SECONDS, STATEMENT, STATEMENT_VERSION, audit, check_consent,
     create_job, deletion_queued, digest, find_job, install, invalidate_versions,
-    member_actor, now, one, read_media, revision, revoke_consent, revoke_member,
+    member_actor, now, one, read_media, revision, revoke_cast_grant, revoke_consent, revoke_member,
     reconcile_media_files, remove_object, stable_digest, store_media, uid,
 )
+
+CAST_CACHE_PREFIX = "cast-v1:"
 
 
 def require_adult(actor, roles=("parent", "adult")):
@@ -274,6 +276,159 @@ def active_revision(db, revision_id, family_id, consent_epoch=None):
     return row
 
 
+def _edition_request_cast(db, actor, version_id, body):
+    require_adult(actor, ("parent",))
+    if one(db, "SELECT 1 FROM voice_blocked_version WHERE version_id=?", (version_id,)):
+        raise APIError(409, "edition_invalidated")
+    version = check_version(db, actor, version_id, require_approval=True, for_audio=True)
+    pages = db.execute(
+        "SELECT page_no,text FROM book_page WHERE version_id=? ORDER BY page_no", (version_id,)
+    ).fetchall()
+    if not pages:
+        raise APIError(409, "edition_empty")
+    overrides = body.get("pageVoiceRevisionIds", {})
+    page_keys = {str(page["page_no"]) for page in pages}
+    if not isinstance(overrides, dict) or not overrides.keys() <= page_keys or any(
+        not isinstance(value, str) or not 1 <= len(value) <= 128 for value in overrides.values()
+    ):
+        raise APIError(422, "invalid_page_voice_revisions")
+    default = active_revision(db, body.get("voiceRevisionId"), actor["family"])
+    selected = {default["id"]: default}
+    cast = {}
+    for page in pages:
+        page_no = page["page_no"]
+        revision_id = overrides.get(str(page_no), default["id"])
+        if revision_id not in selected:
+            selected[revision_id] = active_revision(db, revision_id, actor["family"])
+        cast[page_no] = selected[revision_id]
+    return version, pages, cast
+
+
+def _mixed(cast):
+    return len({entry["id"] for entry in cast.values()}) > 1
+
+
+def _grant_args(version, page_no, voice):
+    return voice["family_id"], version["id"], page_no, voice["id"], voice["epoch"]
+
+
+def _find_grant(db, version, page_no, voice):
+    return one(db, """SELECT * FROM voice_cast_grant WHERE family_id=? AND version_id=?
+                      AND page_no=? AND voice_revision_id=? AND consent_epoch=?""",
+               _grant_args(version, page_no, voice))
+
+
+def _grant_response(grant, version, page, label):
+    status = "revoked" if grant["revoked_at"] is not None else (
+        "approved" if grant["approved_at"] is not None else "pending"
+    )
+    return {
+        "grantId": grant["id"], "versionId": grant["version_id"], "pageNo": grant["page_no"],
+        "voiceRevisionId": grant["voice_revision_id"], "label": label, "status": status,
+        "title": version["title"], "text": page["text"],
+    }
+
+
+def request_cast_grants(db, actor, version_id, body):
+    version, pages, cast = _edition_request_cast(db, actor, version_id, body)
+    items = []
+    if _mixed(cast):
+        for page in pages:
+            page_no = page["page_no"]
+            voice = cast[page_no]
+            grant = _find_grant(db, version, page_no, voice)
+            if grant is None:
+                grant_id = uid()
+                db.execute("""
+                    INSERT INTO voice_cast_grant(id,family_id,version_id,page_no,voice_revision_id,
+                        consent_epoch,content_hash,owner_member_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)
+                    """, (grant_id, *_grant_args(version, page_no, voice), version["content_hash"],
+                          voice["owner_member_id"], now()))
+                grant = _find_grant(db, version, page_no, voice)
+                audit(db, actor, "cast_grant_requested", grant_id)
+            items.append(_grant_response(grant, version, page, voice["label"]))
+    return 200, {"items": items, "mode": MODE}
+
+
+def _owner_grant_context(db, actor, grant):
+    version = check_version(db, actor, grant["version_id"], require_approval=True, for_audio=True)
+    page = one(db, "SELECT text FROM book_page WHERE version_id=? AND page_no=?",
+               (grant["version_id"], grant["page_no"]))
+    voice = revision(db, "r.id", grant["voice_revision_id"])
+    if page is None or version["content_hash"] != grant["content_hash"] or voice is None:
+        raise APIError(404, "not_found")
+    return version, page, voice
+
+
+def list_own_cast_grants(db, actor):
+    require_adult(actor)
+    grants = db.execute("""
+        SELECT * FROM voice_cast_grant WHERE family_id=? AND owner_member_id=?
+        ORDER BY (revoked_at IS NOT NULL), (approved_at IS NOT NULL), rowid DESC
+        """, (actor["family"], actor["member"])).fetchall()
+    items = []
+    for grant in grants:
+        try:
+            version, page, voice = _owner_grant_context(db, actor, grant)
+        except APIError:
+            continue
+        items.append(_grant_response(grant, version, page, voice["label"]))
+    return 200, {"items": items, "mode": MODE}
+
+
+def act_on_cast_grant(db, actor, grant_id, action):
+    require_adult(actor)
+    grant = one(db, "SELECT * FROM voice_cast_grant WHERE id=? AND family_id=? AND owner_member_id=?",
+                (grant_id, actor["family"], actor["member"]))
+    if grant is None:
+        raise APIError(404, "not_found")
+    if action == "revoke":
+        revoke_cast_grant(db, actor, grant)
+        return 200, {"grantId": grant_id, "status": "revoked"}
+    version, page, voice = _owner_grant_context(db, actor, grant)
+    active_revision(db, grant["voice_revision_id"], actor["family"], grant["consent_epoch"])
+    if grant["revoked_at"] is not None:
+        raise APIError(409, "cast_grant_revoked")
+    if grant["approved_at"] is None:
+        db.execute("UPDATE voice_cast_grant SET approved_at=? WHERE id=?", (now(), grant_id))
+        audit(db, actor, "cast_grant_approved", grant_id)
+        grant = one(db, "SELECT * FROM voice_cast_grant WHERE id=?", (grant_id,))
+    return 200, _grant_response(grant, version, page, voice["label"])
+
+
+def _require_cast_grant(grant, version_hash, voice):
+    if (grant is None or grant["approved_at"] is None or grant["revoked_at"] is not None
+            or grant["content_hash"] != version_hash or grant["owner_member_id"] != voice["owner_member_id"]):
+        raise APIError(409, "cast_grant_required")
+    return grant["id"]
+
+
+def _authorized_cast(db, edition):
+    rows = db.execute("""
+        SELECT * FROM voice_edition_cast WHERE edition_id=? ORDER BY page_no
+        """, (edition["id"],)).fetchall()
+    is_mixed = edition["cache_key"].startswith(CAST_CACHE_PREFIX)
+    if not is_mixed and not rows:
+        default = active_revision(db, edition["voice_revision_id"], edition["family_id"], edition["consent_epoch"])
+        return {None: default}
+    if not is_mixed or [row["page_no"] for row in rows] != list(range(1, edition["page_count"] + 1)):
+        raise APIError(409, "edition_invalidated")
+    validated = {}
+    cast = {}
+    for row in rows:
+        key = (row["voice_revision_id"], row["consent_epoch"])
+        if key not in validated:
+            validated[key] = active_revision(db, key[0], edition["family_id"], key[1])
+        voice = validated[key]
+        grant = one(db, """
+            SELECT * FROM voice_cast_grant WHERE id=? AND family_id=? AND version_id=?
+            AND page_no=? AND voice_revision_id=? AND consent_epoch=?
+            """, (row["grant_id"], edition["family_id"], edition["version_id"], row["page_no"], *key))
+        _require_cast_grant(grant, edition["content_hash"], voice)
+        cast[row["page_no"]] = voice
+    return cast
+
+
 def edition_access(db, actor, edition_id, *, ready=False):
     row = one(db, "SELECT * FROM voice_edition WHERE id=? AND family_id=?", (edition_id, actor["family"]))
     if row is None:
@@ -283,10 +438,10 @@ def edition_access(db, actor, edition_id, *, ready=False):
     version = check_version(db, actor, row["version_id"], require_approval=True, for_audio=True)
     if row["state"] == "invalidated" or version["content_hash"] != row["content_hash"]:
         raise APIError(409, "edition_invalidated")
-    active = active_revision(db, row["voice_revision_id"], row["family_id"], row["consent_epoch"])
+    cast = _authorized_cast(db, row)
     if ready and row["state"] != "ready":
         raise APIError(409, "edition_not_ready")
-    return row, active
+    return row, cast
 
 
 def edition_result(row, job):
@@ -294,11 +449,7 @@ def edition_result(row, job):
 
 
 def enqueue_edition(db, actor, version_id, body):
-    require_adult(actor, ("parent",))
-    if one(db, "SELECT 1 FROM voice_blocked_version WHERE version_id=?", (version_id,)):
-        raise APIError(409, "edition_invalidated")
-    version = check_version(db, actor, version_id, require_approval=True, for_audio=True)
-    active = active_revision(db, body.get("voiceRevisionId"), actor["family"])
+    version, pages, cast = _edition_request_cast(db, actor, version_id, body)
     locale = normalized_locale(body.get("locale", version["language"]))
     if locale is None or locale != normalized_locale(version["language"]):
         raise APIError(422, "invalid_audio_locale")
@@ -306,14 +457,18 @@ def enqueue_edition(db, actor, version_id, body):
     if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not math.isfinite(speed) or speed not in (0.8, 1, 1.2):
         raise APIError(422, "invalid_audio_speed")
     speed = float(speed)
-    pages = db.execute(
-        "SELECT page_no,text FROM book_page WHERE version_id=? ORDER BY page_no", (version_id,)
-    ).fetchall()
-    if not pages:
-        raise APIError(409, "edition_empty")
     page_digests = [(page["page_no"], digest(page["text"])) for page in pages]
-    cache_key = stable_digest([actor["family"], version_id, version["content_hash"], page_digests,
-                               active["id"], active["epoch"], locale, speed, "fixture-1", "pcm16-wav"])
+    active = next(iter(cast.values()))
+    mixed = _mixed(cast)
+    cache_parts = [actor["family"], version_id, version["content_hash"], page_digests,
+                   active["id"], active["epoch"], locale, speed, "fixture-1", "pcm16-wav"]
+    bindings = []
+    if mixed:
+        for page_no, voice in cast.items():
+            grant_id = _require_cast_grant(_find_grant(db, version, page_no, voice), version["content_hash"], voice)
+            bindings.append((page_no, voice["id"], voice["epoch"], grant_id))
+        cache_parts.append(bindings)
+    cache_key = (CAST_CACHE_PREFIX if mixed else "") + stable_digest(cache_parts)
     cached = one(db, "SELECT * FROM voice_edition WHERE cache_key=?", (cache_key,))
     if cached is not None:
         edition_access(db, actor, cached["id"])
@@ -327,9 +482,34 @@ def enqueue_edition(db, actor, version_id, body):
         (edition_id, cache_key, actor["family"], version_id, version["content_hash"],
          active["id"], active["epoch"], locale, speed, len(pages)),
     )
+    db.executemany("INSERT INTO voice_edition_cast VALUES (?,?,?,?,?)",
+                   [(edition_id, *binding) for binding in bindings])
     job_id = create_job(db, actor, "edition", edition_id, len(pages))
     audit(db, actor, "edition_requested", edition_id)
     return 202, {"editionId": edition_id, "jobId": job_id, "status": "pending", "mode": MODE}
+
+
+def list_editions(db, actor, version_id):
+    check_version(db, actor, version_id)
+    if actor["family"] is None:
+        raise APIError(404, "not_found")
+    rows = db.execute("""
+        SELECT id FROM voice_edition
+        WHERE family_id=? AND version_id=? AND state='ready'
+        ORDER BY rowid DESC
+    """, (actor["family"], version_id))
+    items = []
+    for row in rows:
+        try:
+            _, cast = edition_access(db, actor, row["id"], ready=True)
+        except APIError:
+            continue
+        labels = list({voice["id"]: voice["label"] for voice in cast.values()}.values())
+        item = {"editionId": row["id"], "label": " · ".join(labels)}
+        if len(labels) > 1:
+            item["castLabels"] = labels
+        items.append(item)
+    return 200, {"items": items, "mode": MODE}
 
 
 def manifest(db, actor, edition_id):
@@ -477,8 +657,18 @@ def handle(db, actor, method, path, body):
             return list_voices(db, actor)
         if count in (2, 3):
             return voice_action(db, actor, parts[1], method, parts[2] if count == 3 else None, body)
-    if area == "versions" and method == "POST" and count == 3 and parts[2] == "editions":
-        return enqueue_edition(db, actor, parts[1], body)
+    if area == "cast-grants":
+        if method == "GET" and count == 1:
+            return list_own_cast_grants(db, actor)
+        if method == "POST" and count == 3 and parts[2] in ("approve", "revoke"):
+            return act_on_cast_grant(db, actor, parts[1], parts[2])
+    if area == "versions" and method == "POST" and count == 3 and parts[2] == "cast-grants":
+        return request_cast_grants(db, actor, parts[1], body)
+    if area == "versions" and count == 3 and parts[2] == "editions":
+        if method == "POST":
+            return enqueue_edition(db, actor, parts[1], body)
+        if method == "GET":
+            return list_editions(db, actor, parts[1])
     if area == "editions" and method == "GET":
         if count == 3 and parts[2] == "manifest":
             return manifest(db, actor, parts[1])
@@ -601,14 +791,14 @@ def _edition_inputs(db, job):
     _owned(db, job)
     actor = member_actor(db, job["family_id"], job["member_id"])
     require_adult(actor, ("parent",))
-    edition, active = edition_access(db, actor, job["target_id"])
-    return actor, edition, active
+    edition, cast = edition_access(db, actor, job["target_id"])
+    return actor, edition, cast
 
 
 def _edition(db, job, provider, root):
     while True:
         with write_transaction(db):
-            actor, edition, active = _edition_inputs(db, job)
+            actor, edition, cast = _edition_inputs(db, job)
             page = one(db, """SELECT p.page_no,p.text FROM book_page p
                 WHERE p.version_id=? AND NOT EXISTS (SELECT 1 FROM voice_page_track t
                 WHERE t.edition_id=? AND t.page_no=p.page_no) ORDER BY p.page_no LIMIT 1""",
@@ -621,11 +811,14 @@ def _edition(db, job, provider, root):
                 db.execute("UPDATE voice_edition SET state='ready' WHERE id=?", (edition["id"],))
                 _finish(db, job)
                 return
+            voice = cast.get(page["page_no"], cast.get(None))
+            if voice is None:
+                raise APIError(409, "edition_invalidated")
             db.execute("UPDATE voice_edition SET state='rendering' WHERE id=?", (edition["id"],))
             db.execute("UPDATE voice_job SET stage='rendering' WHERE id=?", (job["id"],))
 
         # Revocation, cancellation and other readers remain available during synthesis.
-        audio = provider.synthesize(active["speaker_ref"], page["text"], edition["locale"], edition["speed"])
+        audio = provider.synthesize(voice["speaker_ref"], page["text"], edition["locale"], edition["speed"])
         duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
         with write_transaction(db):
             _edition_inputs(db, job)

@@ -208,6 +208,76 @@ class VoiceWorkerTests(TestCase):
             self.assertEqual(restored.execute("SELECT state FROM voice_revision").fetchone()[0], "deleted")
         self.assertEqual(list(self.media.iterdir()), [])
 
+    def prepare_mixed_edition(self):
+        first_owner = self.owner
+        self.activate()
+        first_voice = self.v["voiceRevisionId"]
+        with self.db:
+            self.owner = core.provision(self.db, role="adult", family=self.parent["familyId"], adult=True)
+        self.activate()
+        second_voice = self.v["voiceRevisionId"]
+        self.approve()
+        settings = {"voiceRevisionId": first_voice, "pageVoiceRevisionIds": {"2": second_voice}}
+        grant_path = f"/versions/{self.book['versionId']}/cast-grants"
+        grants = self.call(self.parent, "POST", grant_path, settings)["items"]
+        for grant in grants:
+            owner = self.owner if grant["pageNo"] == 2 else first_owner
+            self.call(owner, "POST", f"/cast-grants/{grant['grantId']}/approve")
+        secondary_grant = next(grant["grantId"] for grant in grants if grant["pageNo"] == 2)
+        return self.call(self.parent, "POST", self.edition_path, settings), secondary_grant, [first_voice, second_voice]
+
+    def test_role_withdrawal_during_render_blocks_late_write_and_purges_prior_pages(self):
+        mixed, grant_id, cast = self.prepare_mixed_edition()
+        test = self
+        seen = []
+
+        class RevokeSecondaryRole(FakeProvider):
+            def synthesize(self, profile, *args):
+                seen.append(profile)
+                if len(seen) == 2:
+                    with closing(core.connect(test.path)) as second:
+                        app.dispatch(second, "POST", f"/v1/cast-grants/{grant_id}/revoke", {},
+                                     bearer=test.owner["token"])
+                return super().synthesize(profile, *args)
+
+        self.run_worker(RevokeSecondaryRole())
+        refs = [voice.revision(self.db, "r.id", voice_id)["speaker_ref"] for voice_id in cast]
+        self.assertEqual(seen, refs)
+        job = self.call(self.parent, "GET", "/jobs/" + mixed["jobId"])
+        self.assertEqual((job["status"], job["completed"]), ("cancelled", 1))
+        self.denied(self.child, "GET", f"/editions/{mixed['editionId']}/pages/1/audio")
+        self.assertEqual(self.call(self.owner, "GET", self.voice_path)["status"], "active")
+        asset = self.db.execute("""
+            SELECT m.object_key,m.deleted_at FROM voice_page_track t JOIN voice_media m ON m.id=t.asset_id
+            WHERE t.edition_id=? AND t.page_no=1
+            """, (mixed["editionId"],)).fetchone()
+        self.assertIsNotNone(asset["deleted_at"])
+        self.assertFalse((self.media / asset["object_key"]).exists())
+
+    def test_restored_database_does_not_resurrect_withdrawn_role(self):
+        mixed, grant_id, _ = self.prepare_mixed_edition()
+        self.run_worker()
+        path = f"/editions/{mixed['editionId']}/pages/1/audio"
+        self.assertTrue(self.call(self.child, "GET", path).startswith(b"RIFF"))
+        saved = self.root / "restored-cast.sqlite3"
+        with closing(core.connect(saved)) as snapshot:
+            self.db.backup(snapshot)
+        self.call(self.owner, "POST", f"/cast-grants/{grant_id}/revoke")
+        with closing(core.connect(saved)) as restored:
+            app.install(restored)
+            with self.assertRaises(core.APIError) as error:
+                app.dispatch(restored, "GET", "/v1" + path, {}, bearer=self.child["token"])
+            self.assertEqual(error.exception.code, "edition_invalidated")
+            voice.worker(restored, max_jobs=30)
+            assets = restored.execute("""
+                SELECT object_key,deleted_at FROM voice_page_track t JOIN voice_media m ON m.id=t.asset_id
+                WHERE t.edition_id=?
+                """, (mixed["editionId"],)).fetchall()
+            self.assertEqual(len(assets), 3)
+            for asset in assets:
+                self.assertIsNotNone(asset["deleted_at"])
+                self.assertFalse((self.media / asset["object_key"]).exists())
+
     def test_deleting_sample_before_clone_prevents_subsequent_processing(self):
         self.submit_voice()
         self.denied(self.parent, "DELETE", "/assets/" + self.source)

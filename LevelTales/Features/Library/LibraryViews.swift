@@ -39,7 +39,8 @@ struct LibraryView: View {
                     LibraryDetailView(store: store, book: book)
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        LibraryIllustration(style: book.art, page: 2)
+                        StoryPageArtwork(profileID: store.family?.profileID, bookID: book.id,
+                                         versionID: book.versionID, page: 0, fallbackStyle: book.art)
                         Text(book.title).font(.system(.title3, design: .serif, weight: .semibold))
                         Text("\(book.category) · \(book.languageLabel) · \(book.pages.count) 页").font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -65,7 +66,8 @@ struct LibraryDetailView: View {
     var body: some View {
         List {
             Section {
-                LibraryIllustration(style: book.art, page: 2)
+                StoryPageArtwork(profileID: scope == nil ? store.family?.profileID : nil, bookID: book.id,
+                                 versionID: book.versionID, page: 0, fallbackStyle: book.art)
                 Text(book.title).font(.system(.title, design: .serif, weight: .bold))
                 Text("\(book.languageLabel) · \(book.ageLabel) · \(book.pages.count) 页")
                 Label(book.source, systemImage: "checkmark.seal")
@@ -73,8 +75,9 @@ struct LibraryDetailView: View {
             }
             Section {
                 NavigationLink { LibraryReaderView(store: store, book: book, scope: scope, canNarrate: canNarrate) } label: {
-                    Label("打开绘本", systemImage: "book")
+                    Label("打开绘本", systemImage: "book.fill")
                 }
+                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
                 if let scope {
                     if client.isParentSession {
                         ParentAccessLink("管理家庭云书架", systemImage: "bookmark") {
@@ -85,6 +88,7 @@ struct LibraryDetailView: View {
                     Button { store.toggleShelf(book) } label: {
                         Label(book.shelvedAt == nil ? "加入家庭书架" : "移出家庭书架", systemImage: book.shelvedAt == nil ? "bookmark" : "bookmark.fill")
                     }
+                    .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
                 }
                 ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
                 if canNarrate && (scope == nil || client.isParentSession) {
