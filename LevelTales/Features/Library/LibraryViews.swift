@@ -212,6 +212,9 @@ struct ProfileView: View {
             Section("本机宝宝档案") {
                 TextField("昵称（选填）", text: $name)
                 TextField("当前月龄（选填）", text: $months).keyboardType(.numberPad)
+                if let band = store.learningAgeBand {
+                    LabeledContent("学习年龄段", value: band.title)
+                }
                 Text("月龄按整月自动更新，也可以在创作时仅为本篇选择年龄。").font(.footnote)
                 if !valid { Text("请输入 0 至 240 之间的整月数。").foregroundStyle(.red) }
             }

@@ -49,6 +49,7 @@ final class LibraryFamily {
     var nickname: String
     var referenceAge: Int?
     var referenceMonth: Date?
+    var onboardingAgeBand: Int?
 
     init() {
         key = "localFamily"
@@ -121,6 +122,13 @@ struct LibraryTemplate {
     let locale: String
     let pages: [String]
 
+    static let breakfast = LibraryTemplate(
+        id: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709903")!,
+        versionID: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709913")!,
+        title: "主人公的早餐", locale: "en-US",
+        pages: ["Here is a cup.", "Water, please. Here you are!", "We share our breakfast."]
+    )
+
     static let originals = [
         LibraryTemplate(
             id: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709901")!,
@@ -139,7 +147,10 @@ struct LibraryTemplate {
     ]
 
     func makeBook() -> LibraryBook {
-        LibraryBook(id: id, versionID: versionID, title: title, language: locale, minAgeMonths: 24,
-                    maxAgeMonths: 71, pages: pages, category: "自然观察", art: "garden", source: "小芽英语原创 · 家庭共读与旁白许可", featured: true)
+        let isAdventure = id == Self.breakfast.id
+        return LibraryBook(id: id, versionID: versionID, title: title, language: locale, minAgeMonths: isAdventure ? 0 : 24,
+                    maxAgeMonths: isAdventure ? Int.max : 71, pages: pages,
+                    category: isAdventure ? "英语冒险" : "自然观察",
+                    art: "garden", source: "小芽英语原创 · 家庭共读与旁白许可", featured: !isAdventure)
     }
 }

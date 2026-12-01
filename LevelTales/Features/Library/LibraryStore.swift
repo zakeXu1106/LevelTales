@@ -24,6 +24,22 @@ final class LibraryStore: ObservableObject {
     @Published var message: String?
     private var context: ModelContext? { container?.mainContext }
     var ageMonths: Int? { family?.months(on: Date()) }
+    var learningAgeBand: LearningAgeBand? {
+        if let ageMonths { return LearningAgeBand(months: ageMonths) }
+        return family?.onboardingAgeBand.flatMap(LearningAgeBand.init(rawValue:))
+    }
+
+    func saveAdventureProfile(name: String, ageBand: LearningAgeBand) {
+        guard let family else { return }
+        write { _ in
+            family.nickname = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            family.onboardingAgeBand = ageBand.rawValue
+            if let ageMonths, LearningAgeBand(months: ageMonths) != ageBand {
+                family.referenceAge = nil
+                family.referenceMonth = nil
+            }
+        }
+    }
 
     init(inMemory: Bool = false) {
         do {
@@ -40,7 +56,7 @@ final class LibraryStore: ObservableObject {
             let families = try context.fetch(FetchDescriptor<LibraryFamily>())
             if families.isEmpty { context.insert(LibraryFamily()) }
             let versions = Set(try context.fetch(FetchDescriptor<LibraryBook>()).map(\.versionID))
-            for item in LibraryTemplate.originals where !versions.contains(item.versionID) {
+            for item in LibraryTemplate.originals + [LibraryTemplate.breakfast] where !versions.contains(item.versionID) {
                 context.insert(item.makeBook())
             }
             try commit(context)
@@ -67,6 +83,7 @@ final class LibraryStore: ObservableObject {
         write { _ in
             family.nickname = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
             family.referenceAge = age
+            if let age { family.onboardingAgeBand = LearningAgeBand(months: age).rawValue }
             family.referenceMonth = age == nil ? nil : date
         }
     }

@@ -6,7 +6,7 @@ struct LearningCurriculumView: View {
     @State private var chosenBand: LearningAgeBand?
 
     private var profileBand: LearningAgeBand? {
-        library.ageMonths.map { LearningAgeBand(months: $0) }
+        library.learningAgeBand
     }
 
     private var selectedBand: LearningAgeBand? { chosenBand ?? profileBand }
@@ -78,8 +78,8 @@ struct DailyLearningView: View {
     }
 
     private var suggestedUnits: [LearningUnit] {
-        guard let months = library.ageMonths else { return [] }
-        return LearningCurriculum.suggestions(for: LearningAgeBand(months: months), on: day).filter {
+        guard let band = library.learningAgeBand else { return [] }
+        return LearningCurriculum.suggestions(for: band, on: day).filter {
             !store.plannedLearningUnitIDs.contains($0.id)
         }
     }
@@ -120,7 +120,7 @@ struct DailyLearningView: View {
                 }
             }
 
-            if library.ageMonths == nil {
+            if library.learningAgeBand == nil {
                 Section("按月龄推荐") {
                     Text("请家长在宝宝档案填写月龄，即可查看每日课程和亲子活动推荐。")
                         .foregroundStyle(.secondary)

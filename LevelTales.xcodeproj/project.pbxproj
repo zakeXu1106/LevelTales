@@ -76,6 +76,9 @@
 		D6A20A83F6CF4A8D022BC8D0 /* LearningGrowthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8951CF45F8D953ACAAF1B40C /* LearningGrowthView.swift */; };
 		DC624D4BBBCD8514B16234D3 /* StoryPageArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793204252F996639E92B8CEC /* StoryPageArtwork.swift */; };
 		DC7E71B7330EC304F7948330 /* LearningGrowthAnalyticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 847503317912A0C669A065D1 /* LearningGrowthAnalyticsTests.swift */; };
+		AE817D4E5D8656D0C58A7AF1 /* AdventureProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */; };
+		4268A9FDECB6294563E17F9C /* AdventureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */; };
+		0BC7325AD7111C2AB8070651 /* AdventureProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2191E3FF5DDBC64A7570FA /* AdventureProgressTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -161,6 +164,9 @@
 		8951CF45F8D953ACAAF1B40C /* LearningGrowthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningGrowthView.swift; sourceTree = "<group>"; };
 		793204252F996639E92B8CEC /* StoryPageArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryPageArtwork.swift; sourceTree = "<group>"; };
 		847503317912A0C669A065D1 /* LearningGrowthAnalyticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningGrowthAnalyticsTests.swift; sourceTree = "<group>"; };
+		77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureProgress.swift; sourceTree = "<group>"; };
+		1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureViews.swift; sourceTree = "<group>"; };
+		7C2191E3FF5DDBC64A7570FA /* AdventureProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureProgressTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -186,6 +192,8 @@
 		A60000000000000000000003 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */,
+				77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */,
 				D6FB2DBBF794170AA19EEF01 /* contractions.json */,
 				A33EB368C1BD0D65A05D13B4 /* patterns.json */,
 				DE6A8AA9FAE23ADE36409D6A /* placement.json */,
@@ -229,6 +237,7 @@
 		A60000000000000000000006 /* LevelTalesTests */ = {
 			isa = PBXGroup;
 			children = (
+				7C2191E3FF5DDBC64A7570FA /* AdventureProgressTests.swift */,
 				847503317912A0C669A065D1 /* LearningGrowthAnalyticsTests.swift */,
 				A9B94D837A961E57C8A75D04 /* LearningCatalogTests.swift */,
 				A737D2310FE848A06B5501E0 /* LearningPracticeTests.swift */,
@@ -394,6 +403,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4268A9FDECB6294563E17F9C /* AdventureViews.swift in Sources */,
+				AE817D4E5D8656D0C58A7AF1 /* AdventureProgress.swift in Sources */,
 				DC624D4BBBCD8514B16234D3 /* StoryPageArtwork.swift in Sources */,
 				D6A20A83F6CF4A8D022BC8D0 /* LearningGrowthView.swift in Sources */,
 				1442168DB9234FE9363A9C76 /* LearningGrowthAnalytics.swift in Sources */,
@@ -449,6 +460,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0BC7325AD7111C2AB8070651 /* AdventureProgressTests.swift in Sources */,
 				DC7E71B7330EC304F7948330 /* LearningGrowthAnalyticsTests.swift in Sources */,
 				6A4DB51205CB96519E00B411 /* LearningCatalogTests.swift in Sources */,
 				0BDCFF33064C172A182C5462 /* LearningPracticeTests.swift in Sources */,
@@ -520,14 +532,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = LevelTales/App/DebugNetworking.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用麦克风进行本机英语跟读。家庭绘本声音录制仅用于本人明确授权的成年家庭成员。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "在设备上识别英语跟读，比较文本后删除临时录音。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -537,14 +549,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = LevelTales/App/BackgroundAudio.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用麦克风进行本机英语跟读。家庭绘本声音录制仅用于本人明确授权的成年家庭成员。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "在设备上识别英语跟读，比较文本后删除临时录音。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

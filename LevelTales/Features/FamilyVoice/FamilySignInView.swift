@@ -48,6 +48,7 @@ private enum AppleFamilyIdentity {
 
 @MainActor
 struct FamilySignInView: View {
+    static var isConfigured: Bool { AppleFamilyIdentity.origin != nil }
     @ObservedObject private var family = FamilyVoiceClient.shared
     @State private var intent = "signIn"
     @State private var invitation = ""
