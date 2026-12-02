@@ -1,3 +1,5 @@
+import Foundation
+
 enum LaunchRoute: Equatable {
     case welcome
     case unsupported
@@ -15,5 +17,15 @@ enum LaunchRoute: Equatable {
         #endif
 
         return systemIsAvailable() ? .welcome : .unsupported
+    }
+}
+
+struct ProductScope {
+    static let current = Self(arguments: ProcessInfo.processInfo.arguments)
+
+    let learningEnabled: Bool
+
+    init(arguments: [String]) {
+        learningEnabled = arguments.contains("--enable-learning")
     }
 }

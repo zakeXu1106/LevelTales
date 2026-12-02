@@ -35,4 +35,8 @@ final class LaunchRouteTests: XCTestCase {
         XCTAssertEqual(LaunchRoute.resolve(arguments: arguments) { true }, .welcome)
         XCTAssertEqual(LaunchRoute.resolve(arguments: arguments) { false }, .unsupported)
     }
+    func testReadAlongIsDefaultAndLearningCanBeRestored() {
+        XCTAssertFalse(ProductScope(arguments: []).learningEnabled)
+        XCTAssertTrue(ProductScope(arguments: ["--enable-learning"]).learningEnabled)
+    }
 }

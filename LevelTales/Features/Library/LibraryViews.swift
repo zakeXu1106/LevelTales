@@ -90,7 +90,9 @@ struct LibraryDetailView: View {
                     }
                     .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
                 }
-                ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
+                if ProductScope.current.learningEnabled {
+                    ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
+                }
                 if canNarrate && (scope == nil || client.isParentSession) {
                     ParentAccessLink("家长生成有声版", systemImage: "waveform") {
                         BookAudioSetup(book: VoiceBook(id: book.id, versionID: book.versionID, title: book.title,
