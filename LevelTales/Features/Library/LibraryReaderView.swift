@@ -1,6 +1,8 @@
 import SwiftUI
 import AVFoundation
+import UIKit
 
+@MainActor
 struct LibraryReaderView: View {
     @ObservedObject var store: LibraryStore
     let book: LibraryBook
@@ -16,6 +18,10 @@ struct LibraryReaderView: View {
     @State private var playbackID: UUID?
     @State private var familyAudio = FamilyPageAudio()
     @State private var deviceAudio = DevicePageNarrator()
+    @State private var nowPlaying = BedtimeNowPlaying()
+    @State private var sleepPlayback = SleepPlaybackState()
+    @State private var audioDuration: Double?
+    @State private var speechIndex = 0
 
     @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
@@ -30,7 +36,7 @@ struct LibraryReaderView: View {
     @State private var retry = 0
 
     private var canRead: Bool {
-        book.pages.indices.contains(page) && (phase == .active || (sleepMode && playback != nil)) &&
+        book.pages.indices.contains(page) && (phase == .active || sleepMode) &&
             (scope == nil || (scope == client.libraryScope && verified == page))
     }
 
@@ -63,7 +69,7 @@ struct LibraryReaderView: View {
                     }
                     if canNarrate { narrationControls }
                     pageLayout {
-                        Button("上一页", systemImage: "arrow.left") { stopAudio(); turn(to: page - 1) }
+                        Button("上一页", systemImage: "arrow.left") { movePage(by: -1) }
                             .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
                             .disabled(page == 0)
                         if page + 1 == book.pages.count {
@@ -75,7 +81,7 @@ struct LibraryReaderView: View {
                             .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
                             .disabled(visit == nil)
                         } else {
-                            Button("下一页", systemImage: "arrow.right") { stopAudio(); turn(to: page + 1) }
+                            Button("下一页", systemImage: "arrow.right") { movePage(by: 1) }
                                 .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
                         }
                     }
@@ -105,22 +111,40 @@ struct LibraryReaderView: View {
             }
             position = 0
         }
-        .onDisappear { stopAudio(); save() }
+        .onDisappear { stopAudio(); nowPlaying.disconnect(); save() }
         .onChange(of: phase) { _, new in
             if new != .active && !sleepMode { stopAudio(); save(); verified = nil }
         }
         .onChange(of: client.generation) {
             stopAudio()
+            nowPlaying.disconnect()
+            sleepMode = false
             selectedEdition = nil
             narrations = []
             hasChosenNarration = false
             savedAudio = nil
             position = 0
+            audioDuration = nil
+            speechIndex = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
-            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                stopAudio()
-                save()
+            if let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               let event = AVAudioSession.InterruptionType(rawValue: raw) {
+                switch event {
+                case .began:
+                    sleepPlayback.interruptionBegan()
+                    pauseAudio()
+                case .ended:
+                    sleepPlayback.interruptionEnded()
+                    updateLockScreen(force: true)
+                @unknown default: break
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ==
+                AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                pauseAudio()
             }
         }
         .task(id: readKey) { await monitorAccessAndProgress() }
@@ -133,7 +157,7 @@ struct LibraryReaderView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var readKey: String {
-        "\(page)|\(retry)|\(phase == .active || sleepMode && playback != nil)|\(client.generation)|\(client.libraryScope ?? "")"
+        "\(page)|\(retry)|\(phase == .active || sleepMode)|\(client.generation)|\(client.libraryScope ?? "")"
     }
 
     private var narrationKey: String { "\(client.generation)|\(client.editionChange)|\(client.connected)" }
@@ -151,7 +175,10 @@ struct LibraryReaderView: View {
                     hasChosenNarration = true
                     selectedEdition = next
                     position = 0
+                    audioDuration = nil
+                    speechIndex = 0
                     savedAudio = nil
+                    updateLockScreen(force: true)
                 })) {
                     Text("设备朗读").tag(nil as String?)
                     ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
@@ -159,7 +186,11 @@ struct LibraryReaderView: View {
             }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
             Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
-                if sleepMode { stopAudio(); sleepMode = false }
+                if sleepMode {
+                    stopAudio()
+                    nowPlaying.disconnect()
+                    sleepMode = false
+                }
                 else {
                     stopAudio()
                     sleepMode = true
@@ -168,7 +199,7 @@ struct LibraryReaderView: View {
             }
             .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
             Button(playback == nil ? "播放旁白" : "暂停", systemImage: playback == nil ? "play.fill" : "pause.fill") {
-                if playback == nil { startAudio() } else { stopAudio() }
+                if playback == nil { startAudio() } else { pauseAudio() }
             }
             .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             if selectedEdition != nil {
@@ -201,6 +232,9 @@ struct LibraryReaderView: View {
                 stopAudio()
                 self.selectedEdition = nil
                 position = 0
+                audioDuration = nil
+                speechIndex = 0
+                updateLockScreen(force: true)
             }
         } catch is CancellationError {} catch {
             if selectedEdition != nil && !Task.isCancelled { audioError = error.localizedDescription }
@@ -208,18 +242,23 @@ struct LibraryReaderView: View {
     }
 
     private func startAudio() {
-        guard playback == nil, phase == .active, canRead else { return }
+        guard playback == nil, canNarrate, book.pages.indices.contains(page),
+              phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
+              canRead || sleepMode, sleepPlayback.start() else { return }
         let id = UUID()
         let edition = selectedEdition
         if edition == nil { savedAudio = nil }
         let background = sleepMode
         playbackID = id
         audioError = nil
+        if background && !nowPlaying.isConnected { connectLockScreen() }
         playback = Task {
             defer {
                 if playbackID == id {
                     playback = nil
                     playbackID = nil
+                    sleepPlayback.stop()
+                    updateLockScreen(force: true)
                     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
                 }
             }
@@ -235,35 +274,73 @@ struct LibraryReaderView: View {
                     }
                     let playingPage = page
                     if let edition {
-                        try await familyAudio.play(edition: edition, page: playingPage + 1, from: position) { seconds in
-                            if playbackID == id && page == playingPage { position = seconds }
+                        try await familyAudio.play(edition: edition, page: playingPage + 1, from: position) { duration in
+                            guard playbackID == id, page == playingPage else { return }
+                            audioDuration = duration
+                            updateLockScreen(force: true)
+                        } progress: { seconds in
+                            guard playbackID == id, page == playingPage else { return }
+                            position = seconds
+                            updateLockScreen()
                         }
                     } else {
-                        try await deviceAudio.speak(book.pages[playingPage], language: book.language)
+                        try await deviceAudio.speak(book.pages[playingPage], language: book.language,
+                                                    fromSpeechIndex: speechIndex) { offset in
+                            if playbackID == id && page == playingPage { speechIndex = offset }
+                        }
                     }
                     try Task.checkCancellation()
-                    position = 0
-                    guard background || autoFlip else { break }
-                    guard book.pages.indices.contains(playingPage + 1) else {
+                    switch sleepPlayback.pageEnd(completed: playingPage, current: page, pageCount: book.pages.count,
+                                                 advances: background || autoFlip) {
+                    case .ignore:
+                        return
+                    case .stop:
+                        position = 0
+                        speechIndex = 0
+                        return
+                    case .finish:
+                        position = 0
+                        speechIndex = 0
                         save(finish: true)
-                        break
+                        if background { nowPlaying.disconnect() }
+                        return
+                    case let .advance(next):
+                        turn(to: next)
                     }
-                    turn(to: playingPage + 1)
                 } while (phase == .active || background) && playbackID == id
             } catch is CancellationError {} catch {
                 if playbackID == id && !Task.isCancelled { audioError = error.localizedDescription }
             }
         }
+        updateLockScreen(force: true)
     }
 
-    private func stopAudio() {
-        guard playbackID != nil else { return }
+    private func pauseAudio() {
+        stopAudio(pause: true)
+        save()
+    }
+
+    private func stopAudio(pause: Bool = false, keepSession: Bool = false) {
+        if pause { sleepPlayback.pause() } else { sleepPlayback.stop() }
+        guard playbackID != nil else {
+            updateLockScreen(force: true)
+            return
+        }
         playbackID = nil
         playback?.cancel()
         playback = nil
         familyAudio.stop()
         deviceAudio.stop()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !keepSession { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        updateLockScreen(force: true)
+    }
+
+    private func movePage(by delta: Int) {
+        guard let next = SleepPlaybackState.adjacentPage(delta, current: page, pageCount: book.pages.count) else { return }
+        let continuing = sleepMode && playback != nil
+        stopAudio(pause: sleepMode, keepSession: continuing)
+        turn(to: next)
+        if continuing { startAudio() }
     }
 
     private func turn(to next: Int) {
@@ -273,12 +350,40 @@ struct LibraryReaderView: View {
         savedAudio = nil
         page = next
         position = 0
+        audioDuration = nil
+        speechIndex = 0
+        updateLockScreen(force: true)
         if let visit { store.checkpoint(visit, page: next, position: 0, elapsed: 0) }
+    }
+
+    private func connectLockScreen() {
+        let cover: UIImage?
+        if scope == nil, let profile = store.family?.profileID {
+            let artScope = StoryIllustrationStore.Scope(profile: profile, book: book.id, version: book.versionID)
+            cover = StoryIllustrationStore.approved(in: artScope)?.backgrounds
+                .first { $0.page == 0 && $0.reviewed }
+                .flatMap { StoryIllustrationStore.image($0, in: artScope) }
+        } else {
+            cover = nil
+        }
+        let artwork = cover ?? ImageRenderer(
+            content: LibraryIllustration(style: book.art, page: 0).frame(width: 340, height: 200)
+        ).uiImage
+        nowPlaying.connect(artwork: artwork, play: { startAudio() }, pause: { pauseAudio() },
+                           toggle: { if playback == nil { startAudio() } else { pauseAudio() } },
+                           previous: { movePage(by: -1) }, next: { movePage(by: 1) })
+    }
+
+    private func updateLockScreen(force: Bool = false) {
+        guard sleepMode else { return }
+        nowPlaying.update(title: book.title, page: page, pageCount: book.pages.count, elapsed: position,
+                          duration: audioDuration, playing: playback != nil && sleepPlayback.status == .playing,
+                          interrupted: sleepPlayback.interrupted, force: force)
     }
 
     @MainActor
     private func monitorAccessAndProgress() async {
-        guard phase == .active || sleepMode && playback != nil else { return }
+        guard phase == .active || sleepMode else { return }
         problem = nil
         do {
             repeat {
