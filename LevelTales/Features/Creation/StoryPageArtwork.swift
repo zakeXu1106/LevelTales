@@ -318,7 +318,11 @@ struct StoryPageArtwork: View {
     var body: some View {
         let key = PageKey(scope: scope, page: page)
         Group {
-            if let artwork, artwork.key == key {
+            if let entry = ReadAlongBook.title(versionID), entry.pages.indices.contains(page),
+               let url = ReadAlongBook.media(entry.pages[page].art), let art = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: art).resizable().aspectRatio(1.6, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+            } else if let artwork, artwork.key == key {
                 StorySceneArt(character: artwork.character, scene: artwork.scene, background: artwork.background)
             } else {
                 LibraryIllustration(style: fallbackStyle, page: page)

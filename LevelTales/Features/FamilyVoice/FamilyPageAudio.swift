@@ -17,6 +17,16 @@ final class FamilyPageAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     private var active: Piece?
+    var playbackRate: Float = 1 {
+        didSet { active?.player.rate = playbackRate }
+    }
+
+    var fadeDeadline: ContinuousClock.Instant?
+
+    func fadeOut(over seconds: Double) {
+        fadeDeadline = .now.advanced(by: .seconds(seconds))
+        active?.player.setVolume(0, fadeDuration: seconds)
+    }
     private var monitor: Task<Void, Never>?
 
     func play(edition: String, page: Int, from position: Double,
@@ -68,10 +78,18 @@ final class FamilyPageAudio: NSObject, AVAudioPlayerDelegate {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 stop()
                 player.delegate = self
+                player.enableRate = true
+                player.rate = playbackRate
                 active = Piece(id: id, player: player, continuation: continuation)
                 guard player.play() else {
                     settle(id, result: .failure(VoiceFailure("无法开始播放。")))
                     return
+                }
+                if let fadeDeadline {
+                    let remaining = ContinuousClock.now.duration(to: fadeDeadline).components
+                    let seconds = max(0, Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18)
+                    player.volume = Float(min(1, seconds / 5))
+                    player.setVolume(0, fadeDuration: seconds)
                 }
                 monitor = Task { [weak self, weak player] in
                     while !Task.isCancelled, self?.active?.id == id, let player {
@@ -127,6 +145,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private let speaker = AVSpeechSynthesizer()
+    var playbackRate: Float = 1
     private var pending: Speech?
 
     override init() {
@@ -146,7 +165,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         let base = range == nil ? 0 : requested
         let utterance = AVSpeechUtterance(string: suffix)
         utterance.voice = voice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * playbackRate
         let id = ObjectIdentifier(utterance)
         try Task.checkCancellation()
         try await withTaskCancellationHandler {

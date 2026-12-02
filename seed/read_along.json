@@ -1,0 +1,1322 @@
+[
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620001",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630001",
+    "title": "小兔借月光",
+    "language": "zh-CN",
+    "category": "睡前",
+    "ageBand": "0–3",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "小兔坐在窗边。",
+          "月亮升起来了。"
+        ],
+        "starts": [
+          0.0,
+          2.7355102040816326
+        ],
+        "audio": "1/1.m4a",
+        "art": "1/1.jpg"
+      },
+      {
+        "sentences": [
+          "窗台亮了一角。",
+          "小兔伸出爪子。"
+        ],
+        "starts": [
+          0.0,
+          2.546893424036281
+        ],
+        "audio": "1/2.m4a",
+        "art": "1/2.jpg"
+      },
+      {
+        "sentences": [
+          "风吹动窗帘。",
+          "影子轻轻摇。"
+        ],
+        "starts": [
+          0.0,
+          2.562222222222222
+        ],
+        "audio": "1/3.m4a",
+        "art": "1/3.jpg"
+      },
+      {
+        "sentences": [
+          "窗外有只蛾子。",
+          "它歇在叶背上。"
+        ],
+        "starts": [
+          0.0,
+          2.359546485260771
+        ],
+        "audio": "1/4.m4a",
+        "art": "1/4.jpg"
+      },
+      {
+        "sentences": [
+          "小兔抱来枕头。",
+          "枕头软软的。"
+        ],
+        "starts": [
+          0.0,
+          2.2659410430839
+        ],
+        "audio": "1/5.m4a",
+        "art": "1/5.jpg"
+      },
+      {
+        "sentences": [
+          "它拉好被子。",
+          "被角盖住脚尖。"
+        ],
+        "starts": [
+          0.0,
+          1.8708843537414965
+        ],
+        "audio": "1/6.m4a",
+        "art": "1/6.jpg"
+      },
+      {
+        "sentences": [
+          "门外传来脚步。",
+          "是妈妈来看它。"
+        ],
+        "starts": [
+          0.0,
+          2.3988208616780047
+        ],
+        "audio": "1/7.m4a",
+        "art": "1/7.jpg"
+      },
+      {
+        "sentences": [
+          "妈妈说晚安。",
+          "小兔笑了一下。"
+        ],
+        "starts": [
+          0.0,
+          1.8603628117913833
+        ],
+        "audio": "1/8.m4a",
+        "art": "1/8.jpg"
+      },
+      {
+        "sentences": [
+          "月光留在地板上。",
+          "小兔闭上眼睛。"
+        ],
+        "starts": [
+          0.0,
+          2.772517006802721
+        ],
+        "audio": "1/9.m4a",
+        "art": "1/9.jpg"
+      },
+      {
+        "sentences": [
+          "窗帘不摇了。",
+          "我们也休息吧。"
+        ],
+        "starts": [
+          0.0,
+          2.039909297052154
+        ],
+        "audio": "1/10.m4a",
+        "art": "1/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620002",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630002",
+    "title": "水珠排队",
+    "language": "zh-CN",
+    "category": "习惯",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "小禾从菜园回来。",
+          "指尖有一点泥。"
+        ],
+        "starts": [
+          0.0,
+          2.944172335600907
+        ],
+        "audio": "2/1.m4a",
+        "art": "2/1.jpg"
+      },
+      {
+        "sentences": [
+          "她把袖口往上卷。",
+          "小水珠排起队。"
+        ],
+        "starts": [
+          0.0,
+          2.9091156462585035
+        ],
+        "audio": "2/2.m4a",
+        "art": "2/2.jpg"
+      },
+      {
+        "sentences": [
+          "她先打湿双手。",
+          "水从指间滑下。"
+        ],
+        "starts": [
+          0.0,
+          2.561224489795918
+        ],
+        "audio": "2/3.m4a",
+        "art": "2/3.jpg"
+      },
+      {
+        "sentences": [
+          "肥皂挤了一小滴。",
+          "泡泡藏在掌心。"
+        ],
+        "starts": [
+          0.0,
+          2.5105215419501135
+        ],
+        "audio": "2/4.m4a",
+        "art": "2/4.jpg"
+      },
+      {
+        "sentences": [
+          "两只手掌互相搓。",
+          "泡泡变多了。"
+        ],
+        "starts": [
+          0.0,
+          3.072199546485261
+        ],
+        "audio": "2/5.m4a",
+        "art": "2/5.jpg"
+      },
+      {
+        "sentences": [
+          "她也搓搓手背。",
+          "拇指没有忘记。"
+        ],
+        "starts": [
+          0.0,
+          2.3982312925170066
+        ],
+        "audio": "2/6.m4a",
+        "art": "2/6.jpg"
+      },
+      {
+        "sentences": [
+          "手指交叉来回动。",
+          "指缝都洗到了。"
+        ],
+        "starts": [
+          0.0,
+          2.7940589569161
+        ],
+        "audio": "2/7.m4a",
+        "art": "2/7.jpg"
+      },
+      {
+        "sentences": [
+          "水把泡泡冲走。",
+          "小水珠又排起队。"
+        ],
+        "starts": [
+          0.0,
+          2.582403628117914
+        ],
+        "audio": "2/8.m4a",
+        "art": "2/8.jpg"
+      },
+      {
+        "sentences": [
+          "她关好水龙头。",
+          "拿毛巾擦干手。"
+        ],
+        "starts": [
+          0.0,
+          2.6830385487528345
+        ],
+        "audio": "2/9.m4a",
+        "art": "2/9.jpg"
+      },
+      {
+        "sentences": [
+          "桌上有一颗草莓。",
+          "她举起来闻了闻。"
+        ],
+        "starts": [
+          0.0,
+          2.7708390022675737
+        ],
+        "audio": "2/10.m4a",
+        "art": "2/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620003",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630003",
+    "title": "河狸的小桥",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "清晨的水面很平。",
+          "河狸找到一根树枝。"
+        ],
+        "starts": [
+          0.0,
+          3.013106575963719
+        ],
+        "audio": "3/1.m4a",
+        "art": "3/1.jpg"
+      },
+      {
+        "sentences": [
+          "小鸭站在浅水边。",
+          "它想去对岸找同伴。"
+        ],
+        "starts": [
+          0.0,
+          3.066077097505669
+        ],
+        "audio": "3/2.m4a",
+        "art": "3/2.jpg"
+      },
+      {
+        "sentences": [
+          "河狸把树枝横放。",
+          "树枝立刻漂走了。"
+        ],
+        "starts": [
+          0.0,
+          2.7710204081632654
+        ],
+        "audio": "3/3.m4a",
+        "art": "3/3.jpg"
+      },
+      {
+        "sentences": [
+          "它找来两块石头。",
+          "先把石头推到浅处。"
+        ],
+        "starts": [
+          0.0,
+          2.746485260770975
+        ],
+        "audio": "3/4.m4a",
+        "art": "3/4.jpg"
+      },
+      {
+        "sentences": [
+          "小鸭送来一根木条。",
+          "木条比树枝更直。"
+        ],
+        "starts": [
+          0.0,
+          3.1863945578231294
+        ],
+        "audio": "3/5.m4a",
+        "art": "3/5.jpg"
+      },
+      {
+        "sentences": [
+          "它们把木条放稳。",
+          "河狸用爪子试了试。"
+        ],
+        "starts": [
+          0.0,
+          2.683673469387755
+        ],
+        "audio": "3/6.m4a",
+        "art": "3/6.jpg"
+      },
+      {
+        "sentences": [
+          "小鸭慢慢踏上去。",
+          "木条轻轻晃了一下。"
+        ],
+        "starts": [
+          0.0,
+          2.791791383219955
+        ],
+        "audio": "3/7.m4a",
+        "art": "3/7.jpg"
+      },
+      {
+        "sentences": [
+          "河狸扶住木条。",
+          "小鸭走到了另一边。"
+        ],
+        "starts": [
+          0.0,
+          2.3676190476190477
+        ],
+        "audio": "3/8.m4a",
+        "art": "3/8.jpg"
+      },
+      {
+        "sentences": [
+          "对岸还有两只鸭子。",
+          "它们挥动小翅膀。"
+        ],
+        "starts": [
+          0.0,
+          2.8728798185941042
+        ],
+        "audio": "3/9.m4a",
+        "art": "3/9.jpg"
+      },
+      {
+        "sentences": [
+          "河狸在桥边坐下。",
+          "水从桥下轻轻流过。"
+        ],
+        "starts": [
+          0.0,
+          2.753469387755102
+        ],
+        "audio": "3/10.m4a",
+        "art": "3/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620004",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630004",
+    "title": "星星收进夜里",
+    "language": "zh-CN",
+    "category": "睡前",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "小杉把纸星挂在床头。",
+          "今晚有三颗。"
+        ],
+        "starts": [
+          0.0,
+          3.880907029478458
+        ],
+        "audio": "4/1.m4a",
+        "art": "4/1.jpg"
+      },
+      {
+        "sentences": [
+          "第一颗是黄色的。",
+          "它陪外婆煮过汤。"
+        ],
+        "starts": [
+          0.0,
+          2.5470748299319728
+        ],
+        "audio": "4/2.m4a",
+        "art": "4/2.jpg"
+      },
+      {
+        "sentences": [
+          "第二颗是蓝色的。",
+          "它在雨天跟过小伞。"
+        ],
+        "starts": [
+          0.0,
+          2.431020408163265
+        ],
+        "audio": "4/3.m4a",
+        "art": "4/3.jpg"
+      },
+      {
+        "sentences": [
+          "第三颗还没有颜色。",
+          "她想留给明天。"
+        ],
+        "starts": [
+          0.0,
+          2.961904761904762
+        ],
+        "audio": "4/4.m4a",
+        "art": "4/4.jpg"
+      },
+      {
+        "sentences": [
+          "她把蜡笔放回盒里。",
+          "只留下蓝色的盖子。"
+        ],
+        "starts": [
+          0.0,
+          2.9388208616780047
+        ],
+        "audio": "4/5.m4a",
+        "art": "4/5.jpg"
+      },
+      {
+        "sentences": [
+          "爸爸关了大灯。",
+          "床头灯像一盏小船灯。"
+        ],
+        "starts": [
+          0.0,
+          2.088934240362812
+        ],
+        "audio": "4/6.m4a",
+        "art": "4/6.jpg"
+      },
+      {
+        "sentences": [
+          "她吸了一口气。",
+          "手里的纸慢慢放松。"
+        ],
+        "starts": [
+          0.0,
+          2.1863038548752836
+        ],
+        "audio": "4/7.m4a",
+        "art": "4/7.jpg"
+      },
+      {
+        "sentences": [
+          "屋外响了一声猫叫。",
+          "然后又安静下来。"
+        ],
+        "starts": [
+          0.0,
+          2.905396825396825
+        ],
+        "audio": "4/8.m4a",
+        "art": "4/8.jpg"
+      },
+      {
+        "sentences": [
+          "小杉说，等明天再画吧。",
+          "黑夜也有自己的颜色。"
+        ],
+        "starts": [
+          0.0,
+          3.932925170068027
+        ],
+        "audio": "4/9.m4a",
+        "art": "4/9.jpg"
+      },
+      {
+        "sentences": [
+          "她躺好，把脚盖住。",
+          "星星留在床头陪她。"
+        ],
+        "starts": [
+          0.0,
+          3.086485260770975
+        ],
+        "audio": "4/10.m4a",
+        "art": "4/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620005",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630005",
+    "title": "小猫的红围巾",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "0–3",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "小猫有条红围巾。",
+          "今天风很大。"
+        ],
+        "starts": [
+          0.0,
+          2.9859863945578233
+        ],
+        "audio": "5/1.m4a",
+        "art": "5/1.jpg"
+      },
+      {
+        "sentences": [
+          "它绕一圈。",
+          "围巾露出一个小尾巴。"
+        ],
+        "starts": [
+          0.0,
+          1.7481179138321996
+        ],
+        "audio": "5/2.m4a",
+        "art": "5/2.jpg"
+      },
+      {
+        "sentences": [
+          "一只小狗过来。",
+          "它的耳朵被风吹倒了。"
+        ],
+        "starts": [
+          0.0,
+          2.0975963718820863
+        ],
+        "audio": "5/3.m4a",
+        "art": "5/3.jpg"
+      },
+      {
+        "sentences": [
+          "小猫摇摇围巾。",
+          "小狗贴近了一点。"
+        ],
+        "starts": [
+          0.0,
+          2.4127437641723355
+        ],
+        "audio": "5/4.m4a",
+        "art": "5/4.jpg"
+      },
+      {
+        "sentences": [
+          "一片叶子飞过。",
+          "它们一起看了看。"
+        ],
+        "starts": [
+          0.0,
+          2.1913378684807254
+        ],
+        "audio": "5/5.m4a",
+        "art": "5/5.jpg"
+      },
+      {
+        "sentences": [
+          "风小了一点。",
+          "两只脚印并排走。"
+        ],
+        "starts": [
+          0.0,
+          2.035736961451247
+        ],
+        "audio": "5/6.m4a",
+        "art": "5/6.jpg"
+      },
+      {
+        "sentences": [
+          "小狗听见鸟叫。",
+          "小猫也抬起头。"
+        ],
+        "starts": [
+          0.0,
+          2.7183673469387757
+        ],
+        "audio": "5/7.m4a",
+        "art": "5/7.jpg"
+      },
+      {
+        "sentences": [
+          "它们走到屋檐下。",
+          "那里挡住了风。"
+        ],
+        "starts": [
+          0.0,
+          2.576643990929705
+        ],
+        "audio": "5/8.m4a",
+        "art": "5/8.jpg"
+      },
+      {
+        "sentences": [
+          "小猫把围巾放松。",
+          "小狗打了个呵欠。"
+        ],
+        "starts": [
+          0.0,
+          2.871700680272109
+        ],
+        "audio": "5/9.m4a",
+        "art": "5/9.jpg"
+      },
+      {
+        "sentences": [
+          "两只小伙伴坐好。",
+          "一会儿就暖了。"
+        ],
+        "starts": [
+          0.0,
+          2.998004535147392
+        ],
+        "audio": "5/10.m4a",
+        "art": "5/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620006",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630006",
+    "title": "The Button Moon",
+    "language": "en-US",
+    "category": "Bedtime",
+    "ageBand": "0–3",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "A rabbit sits by the window.",
+          "The moon looks like a button."
+        ],
+        "starts": [
+          0.0,
+          2.271700680272109
+        ],
+        "audio": "6/1.m4a",
+        "art": "6/1.jpg"
+      },
+      {
+        "sentences": [
+          "One paw touches the glass.",
+          "The glass feels cool."
+        ],
+        "starts": [
+          0.0,
+          2.1496145124716555
+        ],
+        "audio": "6/2.m4a",
+        "art": "6/2.jpg"
+      },
+      {
+        "sentences": [
+          "A leaf taps the window.",
+          "Tap, tap, tap."
+        ],
+        "starts": [
+          0.0,
+          1.9662131519274377
+        ],
+        "audio": "6/3.m4a",
+        "art": "6/3.jpg"
+      },
+      {
+        "sentences": [
+          "The rabbit finds a soft sock.",
+          "It left one by the bed."
+        ],
+        "starts": [
+          0.0,
+          2.5439909297052155
+        ],
+        "audio": "6/4.m4a",
+        "art": "6/4.jpg"
+      },
+      {
+        "sentences": [
+          "The other sock is under a chair.",
+          "Now both feet are warm."
+        ],
+        "starts": [
+          0.0,
+          2.29156462585034
+        ],
+        "audio": "6/5.m4a",
+        "art": "6/5.jpg"
+      },
+      {
+        "sentences": [
+          "The rabbit puts a book away.",
+          "The book can wait till morning."
+        ],
+        "starts": [
+          0.0,
+          2.3193197278911564
+        ],
+        "audio": "6/6.m4a",
+        "art": "6/6.jpg"
+      },
+      {
+        "sentences": [
+          "A small lamp makes a circle.",
+          "The rabbit sits inside it."
+        ],
+        "starts": [
+          0.0,
+          2.386439909297052
+        ],
+        "audio": "6/7.m4a",
+        "art": "6/7.jpg"
+      },
+      {
+        "sentences": [
+          "The big light turns off.",
+          "The small lamp is still there."
+        ],
+        "starts": [
+          0.0,
+          2.115374149659864
+        ],
+        "audio": "6/8.m4a",
+        "art": "6/8.jpg"
+      },
+      {
+        "sentences": [
+          "The rabbit pulls up the quilt.",
+          "One long ear peeks out."
+        ],
+        "starts": [
+          0.0,
+          2.4151927437641723
+        ],
+        "audio": "6/9.m4a",
+        "art": "6/9.jpg"
+      },
+      {
+        "sentences": [
+          "Good night, little room.",
+          "Good night, button moon."
+        ],
+        "starts": [
+          0.0,
+          2.1519274376417235
+        ],
+        "audio": "6/10.m4a",
+        "art": "6/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620007",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630007",
+    "title": "A Place for Every Crayon",
+    "language": "en-US",
+    "category": "Habits",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "Nell drew a purple pond.",
+          "Three crayons rolled away."
+        ],
+        "starts": [
+          0.0,
+          2.01546485260771
+        ],
+        "audio": "7/1.m4a",
+        "art": "7/1.jpg"
+      },
+      {
+        "sentences": [
+          "She picked up the green one.",
+          "It was under her shoe."
+        ],
+        "starts": [
+          0.0,
+          2.1422222222222222
+        ],
+        "audio": "7/2.m4a",
+        "art": "7/2.jpg"
+      },
+      {
+        "sentences": [
+          "She picked up the red one.",
+          "It was beside the paper."
+        ],
+        "starts": [
+          0.0,
+          2.074784580498866
+        ],
+        "audio": "7/3.m4a",
+        "art": "7/3.jpg"
+      },
+      {
+        "sentences": [
+          "The blue one had rolled far.",
+          "She could see it below the shelf."
+        ],
+        "starts": [
+          0.0,
+          2.3737414965986394
+        ],
+        "audio": "7/4.m4a",
+        "art": "7/4.jpg"
+      },
+      {
+        "sentences": [
+          "Nell lay flat on her tummy.",
+          "She reached it with one finger."
+        ],
+        "starts": [
+          0.0,
+          2.2321995464852606
+        ],
+        "audio": "7/5.m4a",
+        "art": "7/5.jpg"
+      },
+      {
+        "sentences": [
+          "She put the short crayons in a cup.",
+          "They could stand together."
+        ],
+        "starts": [
+          0.0,
+          2.6952380952380954
+        ],
+        "audio": "7/6.m4a",
+        "art": "7/6.jpg"
+      },
+      {
+        "sentences": [
+          "The long crayons went in a box.",
+          "The lid closed with a click."
+        ],
+        "starts": [
+          0.0,
+          2.5595464852607708
+        ],
+        "audio": "7/7.m4a",
+        "art": "7/7.jpg"
+      },
+      {
+        "sentences": [
+          "She folded the pond drawing in half.",
+          "A frog was still peeking out."
+        ],
+        "starts": [
+          0.0,
+          2.80875283446712
+        ],
+        "audio": "7/8.m4a",
+        "art": "7/8.jpg"
+      },
+      {
+        "sentences": [
+          "Now there was room on the table.",
+          "Her brother set down two apples."
+        ],
+        "starts": [
+          0.0,
+          2.230249433106576
+        ],
+        "audio": "7/9.m4a",
+        "art": "7/9.jpg"
+      },
+      {
+        "sentences": [
+          "Nell kept the drawing for tomorrow.",
+          "The crayons had a place to sleep."
+        ],
+        "starts": [
+          0.0,
+          2.6476643990929705
+        ],
+        "audio": "7/10.m4a",
+        "art": "7/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620008",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630008",
+    "title": "Where the Otter Rests",
+    "language": "en-US",
+    "category": "Animals",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "An otter paddles past a rock.",
+          "The water is chilly today."
+        ],
+        "starts": [
+          0.0,
+          2.2803174603174603
+        ],
+        "audio": "8/1.m4a",
+        "art": "8/1.jpg"
+      },
+      {
+        "sentences": [
+          "Beside her, a crab hides in sand.",
+          "She lets it stay there."
+        ],
+        "starts": [
+          0.0,
+          3.1287074829931973
+        ],
+        "audio": "8/2.m4a",
+        "art": "8/2.jpg"
+      },
+      {
+        "sentences": [
+          "The waves lift her up.",
+          "Then they put her back down."
+        ],
+        "starts": [
+          0.0,
+          1.9289342403628118
+        ],
+        "audio": "8/3.m4a",
+        "art": "8/3.jpg"
+      },
+      {
+        "sentences": [
+          "Her little paws come out.",
+          "She rolls onto her back."
+        ],
+        "starts": [
+          0.0,
+          2.025124716553288
+        ],
+        "audio": "8/4.m4a",
+        "art": "8/4.jpg"
+      },
+      {
+        "sentences": [
+          "She sees a long strand of kelp.",
+          "It sways like a green ribbon."
+        ],
+        "starts": [
+          0.0,
+          2.669206349206349
+        ],
+        "audio": "8/5.m4a",
+        "art": "8/5.jpg"
+      },
+      {
+        "sentences": [
+          "She floats beside the kelp.",
+          "It helps her stay close to shore."
+        ],
+        "starts": [
+          0.0,
+          2.3459410430839003
+        ],
+        "audio": "8/6.m4a",
+        "art": "8/6.jpg"
+      },
+      {
+        "sentences": [
+          "A gull calls once.",
+          "Its shadow crosses the water."
+        ],
+        "starts": [
+          0.0,
+          1.7842630385487528
+        ],
+        "audio": "8/7.m4a",
+        "art": "8/7.jpg"
+      },
+      {
+        "sentences": [
+          "The otter rubs her whiskers.",
+          "Little drops fly off."
+        ],
+        "starts": [
+          0.0,
+          2.1084353741496598
+        ],
+        "audio": "8/8.m4a",
+        "art": "8/8.jpg"
+      },
+      {
+        "sentences": [
+          "Her friend floats nearby.",
+          "Two noses point at the sky."
+        ],
+        "starts": [
+          0.0,
+          2.2456689342403626
+        ],
+        "audio": "8/9.m4a",
+        "art": "8/9.jpg"
+      },
+      {
+        "sentences": [
+          "The shine fades from the waves.",
+          "The otters drift quietly together."
+        ],
+        "starts": [
+          0.0,
+          2.4668027210884356
+        ],
+        "audio": "8/10.m4a",
+        "art": "8/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b8479620009",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b8479630009",
+    "title": "Moss Hears the Rain",
+    "language": "en-US",
+    "category": "Bedtime",
+    "ageBand": "3–6",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "Moss heard a tiny tick.",
+          "A rain drop tapped the roof."
+        ],
+        "starts": [
+          0.0,
+          1.9563718820861677
+        ],
+        "audio": "9/1.m4a",
+        "art": "9/1.jpg"
+      },
+      {
+        "sentences": [
+          "Then there were two ticks.",
+          "He counted them with a finger."
+        ],
+        "starts": [
+          0.0,
+          1.9541950113378685
+        ],
+        "audio": "9/2.m4a",
+        "art": "9/2.jpg"
+      },
+      {
+        "sentences": [
+          "Soon there were too many to count.",
+          "The roof had its own song."
+        ],
+        "starts": [
+          0.0,
+          2.3924263038548754
+        ],
+        "audio": "9/3.m4a",
+        "art": "9/3.jpg"
+      },
+      {
+        "sentences": [
+          "Moss put a glass on the table.",
+          "He drank a small sip."
+        ],
+        "starts": [
+          0.0,
+          2.2872108843537413
+        ],
+        "audio": "9/4.m4a",
+        "art": "9/4.jpg"
+      },
+      {
+        "sentences": [
+          "A coat swung by the door.",
+          "He hung it on its hook."
+        ],
+        "starts": [
+          0.0,
+          2.1300680272108843
+        ],
+        "audio": "9/5.m4a",
+        "art": "9/5.jpg"
+      },
+      {
+        "sentences": [
+          "The window was dark blue.",
+          "A lamp turned it gold at the edges."
+        ],
+        "starts": [
+          0.0,
+          2.057142857142857
+        ],
+        "audio": "9/6.m4a",
+        "art": "9/6.jpg"
+      },
+      {
+        "sentences": [
+          "He tucked a paper boat beside his bed.",
+          "It had no need to get wet."
+        ],
+        "starts": [
+          0.0,
+          3.0928798185941044
+        ],
+        "audio": "9/7.m4a",
+        "art": "9/7.jpg"
+      },
+      {
+        "sentences": [
+          "Someone warmed his blanket.",
+          "Moss stretched out his toes."
+        ],
+        "starts": [
+          0.0,
+          2.3337414965986394
+        ],
+        "audio": "9/8.m4a",
+        "art": "9/8.jpg"
+      },
+      {
+        "sentences": [
+          "He listened for one last tick.",
+          "Another came, softer than the first."
+        ],
+        "starts": [
+          0.0,
+          2.4126530612244896
+        ],
+        "audio": "9/9.m4a",
+        "art": "9/9.jpg"
+      },
+      {
+        "sentences": [
+          "The rain could keep singing.",
+          "Moss let his eyes close."
+        ],
+        "starts": [
+          0.0,
+          2.10249433106576
+        ],
+        "audio": "9/10.m4a",
+        "art": "9/10.jpg"
+      }
+    ]
+  },
+  {
+    "id": "63b8939c-185b-44d5-8c1e-8b847962000a",
+    "versionID": "63b8939c-185b-44d5-8c1e-8b847963000a",
+    "title": "A Finch at My Window",
+    "language": "en-US",
+    "category": "Animals",
+    "ageBand": "0–3",
+    "source": "小芽英语原创",
+    "voiceId": "device-v1",
+    "pages": [
+      {
+        "sentences": [
+          "A little finch sits outside.",
+          "It has two quick feet."
+        ],
+        "starts": [
+          0.0,
+          2.419047619047619
+        ],
+        "audio": "10/1.m4a",
+        "art": "10/1.jpg"
+      },
+      {
+        "sentences": [
+          "One foot hops to the left.",
+          "Hop, hop."
+        ],
+        "starts": [
+          0.0,
+          2.3226303854875283
+        ],
+        "audio": "10/2.m4a",
+        "art": "10/2.jpg"
+      },
+      {
+        "sentences": [
+          "The other foot follows.",
+          "The finch has found a seed."
+        ],
+        "starts": [
+          0.0,
+          1.8336507936507938
+        ],
+        "audio": "10/3.m4a",
+        "art": "10/3.jpg"
+      },
+      {
+        "sentences": [
+          "It holds the seed in its beak.",
+          "The seed has a thin shell."
+        ],
+        "starts": [
+          0.0,
+          2.4135600907029477
+        ],
+        "audio": "10/4.m4a",
+        "art": "10/4.jpg"
+      },
+      {
+        "sentences": [
+          "The shell falls on the ground.",
+          "The finch eats the soft part."
+        ],
+        "starts": [
+          0.0,
+          2.1862131519274377
+        ],
+        "audio": "10/5.m4a",
+        "art": "10/5.jpg"
+      },
+      {
+        "sentences": [
+          "A little girl sits very still.",
+          "She watches from inside."
+        ],
+        "starts": [
+          0.0,
+          2.445170068027211
+        ],
+        "audio": "10/6.m4a",
+        "art": "10/6.jpg"
+      },
+      {
+        "sentences": [
+          "The finch tips its head.",
+          "She tips her head too."
+        ],
+        "starts": [
+          0.0,
+          2.2291609977324263
+        ],
+        "audio": "10/7.m4a",
+        "art": "10/7.jpg"
+      },
+      {
+        "sentences": [
+          "A second finch lands nearby.",
+          "There is space for both feet."
+        ],
+        "starts": [
+          0.0,
+          2.650566893424036
+        ],
+        "audio": "10/8.m4a",
+        "art": "10/8.jpg"
+      },
+      {
+        "sentences": [
+          "They take off together.",
+          "The branch moves up and down."
+        ],
+        "starts": [
+          0.0,
+          1.9196825396825397
+        ],
+        "audio": "10/9.m4a",
+        "art": "10/9.jpg"
+      },
+      {
+        "sentences": [
+          "The girl waves goodbye.",
+          "The sky has room for both birds."
+        ],
+        "starts": [
+          0.0,
+          2.0607709750566894
+        ],
+        "audio": "10/10.m4a",
+        "art": "10/10.jpg"
+      }
+    ]
+  }
+]

@@ -82,7 +82,7 @@ struct FamilyHome: View {
                         .background(forest, in: RoundedRectangle(cornerRadius: 24))
                     }.buttonStyle(.plain)
                 }
-                readAlongShelf("内置绘本", books: store.books.filter(\.featured))
+                readAlongShelf("内置绘本", books: store.books.filter { ReadAlongBook.title($0.versionID) != nil })
                 ParentAccessLink("AI 生成一本", systemImage: "sparkles") { readAlongCreation }
                     .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
                 readAlongShelf("我的书架", books: store.books.filter { $0.shelvedAt != nil })

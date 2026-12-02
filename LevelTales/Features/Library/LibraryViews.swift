@@ -9,7 +9,10 @@ struct LibraryView: View {
         if tab == 1 {
             return store.books.filter { $0.shelvedAt != nil }.sorted { ($0.shelvedAt ?? .distantPast) < ($1.shelvedAt ?? .distantPast) }
         }
-        return store.books.filter(\.featured)
+        return store.books.filter { book in
+            ProductScope.current.learningEnabled ? book.featured && ReadAlongBook.title(book.versionID) == nil
+                                                : ReadAlongBook.title(book.versionID) != nil
+        }
     }
     private var categories: [String] { ["全部"] + Set(selection.map(\.category)).sorted() }
 

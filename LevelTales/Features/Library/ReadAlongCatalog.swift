@@ -1,0 +1,77 @@
+import Foundation
+
+struct ReadAlongBook: Decodable {
+    struct Page: Decodable {
+        let sentences: [String]
+        let starts: [Double]
+        let audio: String
+        let art: String
+        func text(language: String) -> String { sentences.joined(separator: language == "zh-CN" ? "" : " ") }
+    }
+
+    let id: UUID
+    let versionID: UUID
+    let title: String
+    let language: String
+    let ageBand: String
+    let category: String
+    let source: String
+    let voiceId: String
+    let pages: [Page]
+
+    static var bundled: [Self] { catalog }
+    private static let catalog: [Self] = {
+        guard let url = Bundle.main.url(forResource: "read_along", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+    }()
+
+    static func media(_ filename: String) -> URL? {
+        guard let bundle = Bundle.main.resourceURL else { return nil }
+        let path = bundle.appending(path: "ReadAlongMedia", directoryHint: .isDirectory).appending(path: filename)
+        return FileManager.default.fileExists(atPath: path.path) ? path : nil
+    }
+
+    static func title(_ version: UUID) -> Self? { bundled.first { $0.versionID == version } }
+}
+
+enum ReadAlongTimeline {
+    static func sentence(at position: Double, starts: [Double]) -> Int? {
+        guard position.isFinite, position >= 0, starts.first == 0,
+              zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 && $1.isFinite }) else { return nil }
+        return starts.lastIndex(where: { $0 <= position })
+    }
+
+    static func sentences(_ page: String) -> [String] {
+        var parts = [String]()
+        var current = ""
+        for character in page {
+            current.append(character)
+            if ".!?。！？".contains(character) {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { parts.append(trimmed) }
+                current = ""
+            }
+        }
+        let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tail.isEmpty { parts.append(tail) }
+        return parts
+    }
+}
+
+struct ReadAlongQueue {
+    private(set) var editions: [UUID] = []
+    mutating func add(_ version: UUID) {
+        if !editions.contains(version) { editions.append(version) }
+    }
+
+    mutating func next() -> UUID? {
+        editions.isEmpty ? nil : editions.removeFirst()
+    }
+}
+
+struct ReadAlongAudioKey: Hashable {
+    let book: UUID
+    let revision: UUID
+    let voice: String
+}
