@@ -10,6 +10,7 @@ import secrets
 import wave
 from contextlib import ExitStack, contextmanager
 
+from . import read_along_entitlements
 from .core import APIError, check_version
 from .provider import ProviderError, configured_voice_provider, get_provider, quality_check
 from .voice_store import (
@@ -95,6 +96,7 @@ def upload(db, actor, body):
 
 def create_challenge(db, actor):
     require_adult(actor)
+    read_along_entitlements.require_voice_slot(db, actor["family"])
     challenge_id = uid()
     digits = " ".join(str(secrets.randbelow(10)) for _ in range(4))
     phrase = f"请重复读出四个数字：{digits}"
@@ -174,6 +176,7 @@ def create_voice(db, actor, body):
         job = find_job(db, "clone", existing["id"])
         return 202, {"voiceId": existing["voice_id"], "voiceRevisionId": existing["id"],
                      "jobId": job["id"], "mode": existing["provider_name"]}
+    read_along_entitlements.require_voice_slot(db, actor["family"])
     source = claimable_asset(db, actor, body.get("sampleAssetId"), "sample")
     voice_id, revision_id = uid(), uid()
     db.execute("INSERT INTO voice VALUES (?,?,?,?)",
@@ -500,6 +503,7 @@ def edition_access(db, actor, edition_id, *, ready=False):
     if one(db, "SELECT 1 FROM voice_blocked_version WHERE version_id=?", (row["version_id"],)):
         raise APIError(409, "edition_invalidated")
     version = check_version(db, actor, row["version_id"], require_approval=True, for_audio=True)
+    read_along_entitlements.require_bundled_voice(db, actor["family"], row["version_id"])
     if row["state"] == "invalidated" or version["content_hash"] != row["content_hash"]:
         raise APIError(409, "edition_invalidated")
     cast = _authorized_cast(db, row)
@@ -551,6 +555,7 @@ def synthesize_timed_page(provider, profile, text, locale, speed, check_access):
 
 def enqueue_edition(db, actor, version_id, body):
     version, pages, cast = _edition_request_cast(db, actor, version_id, body)
+    read_along_entitlements.require_bundled_voice(db, actor["family"], version_id)
     locale = normalized_locale(body.get("locale", version["language"]))
     if locale is None or locale != normalized_locale(version["language"]):
         raise APIError(422, "invalid_audio_locale")

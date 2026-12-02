@@ -13,7 +13,7 @@ import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from . import core, identity, read_along_story, voice
+from . import core, identity, read_along_entitlements, read_along_story, voice
 from .core import APIError
 
 MAX_UPLOAD_JSON = 8 * 1024 * 1024 + 4096
@@ -28,6 +28,7 @@ def install(db):
     core.install(db)
     identity.install(db)
     read_along_story.install(db)
+    read_along_entitlements.install(db)
     voice.install(db)
 
 
@@ -104,6 +105,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
             result = identity.public(db, method, path, body)
         elif method == "POST" and path == "/account/deletion-status":
             result = identity.account_deletion_status(db, body)
+        elif method == "POST" and path == "/read-along/storekit-notifications":
+            result = read_along_entitlements.notification(db, body)
         else:
             actor = core.authenticate(db, bearer)
             if key and method == "POST" and (
@@ -117,6 +120,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
                 result = identity.handle(db, actor, method, path, body)
             if result is None:
                 result = read_along_story.handle(db, actor, method, path, body)
+            if result is None:
+                result = read_along_entitlements.handle(db, actor, method, path, body)
         if result is None:
             raise APIError(404, "not_found")
         return result

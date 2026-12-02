@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from . import core, voice
+from . import core, read_along_entitlements, voice
 from .story_provider import MAX_IMAGE, configured_provider
 
 SCHEMA = """
@@ -133,6 +133,7 @@ def handle(db, actor, method, path, body):
             if existing["brief"] != brief:
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _status(db, existing)
+        read_along_entitlements.require_story_slot(db, actor["family"])
         identifier = core.new_id()
         mode = os.environ.get("LEVELTALES_STORY_PROVIDER", "fixture")
         db.execute("""INSERT INTO read_along_story(id,family,member,request,brief,provider,state,created)

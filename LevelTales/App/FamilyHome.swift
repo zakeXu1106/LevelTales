@@ -139,7 +139,7 @@ struct FamilyHome: View {
             NavigationLink("管理绘本") { LibraryView(store: store) }
             NavigationLink("宝宝档案") { ProfileView(store: store) }
             NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
-            NavigationLink("购买与恢复") { LearningPurchaseView(purchase: purchase) }
+            NavigationLink("购买与恢复") { ReadAlongPurchaseView(purchase: purchase) }
         }
         .navigationTitle("家长空间")
     }

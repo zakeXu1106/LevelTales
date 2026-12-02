@@ -92,13 +92,14 @@ final class LearningPurchases: ObservableObject {
         }
     }
 
-    func purchase() async {
+    func purchase(appAccountToken: UUID? = nil) async {
         guard !isUnlocked, !isWorking, let product else { return }
         isWorking = true
         status = nil
         defer { isWorking = false }
         do {
-            switch try await product.purchase() {
+            let options: Set<Product.PurchaseOption> = appAccountToken.map { [.appAccountToken($0)] } ?? []
+            switch try await product.purchase(options: options) {
             case .success(.verified(let transaction)):
                 guard let entry = Self.entitlement(for: transaction) else {
                     status = "暂时无法验证这笔购买。请稍后尝试恢复购买。"
@@ -135,6 +136,12 @@ final class LearningPurchases: ObservableObject {
         } catch {
             status = "暂时无法恢复购买，请稍后再试。"
         }
+    }
+
+    func signedReadAlongTransaction() async -> String? {
+        guard let result = await StoreKit.Transaction.latest(for: Self.productID),
+              case let .verified(transaction) = result, Self.entitlement(for: transaction) != nil else { return nil }
+        return result.jwsRepresentation
     }
 
     private func refreshEntitlements() async {

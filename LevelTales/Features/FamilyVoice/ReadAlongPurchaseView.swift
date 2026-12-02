@@ -1,0 +1,85 @@
+import SwiftUI
+
+struct ReadAlongAllowance: Decodable {
+    let familyId: UUID
+    let paid: Bool
+    let storyLimit: Int
+    let storiesUsed: Int
+    let voiceLimit: Int
+    let voicesUsed: Int
+    let bundledVoice: Bool
+}
+
+@MainActor
+struct ReadAlongPurchaseView: View {
+    @ObservedObject var purchase: LearningPurchases
+    @ObservedObject private var client = FamilyVoiceClient.shared
+    @EnvironmentObject private var gate: ParentSession
+    @State private var allowance: ReadAlongAllowance?
+    @State private var status: String?
+    @State private var loading = false
+
+    var body: some View {
+        Form {
+            Section("家庭额度") {
+                if let allowance {
+                    LabeledContent("已提交绘本", value: "\(allowance.storiesUsed) / \(allowance.storyLimit)")
+                    LabeledContent("家庭音色", value: "\(allowance.voicesUsed) / \(allowance.voiceLimit)")
+                    LabeledContent("内置绘本家庭声音版", value: allowance.bundledVoice ? "已解锁" : "买断解锁")
+                } else {
+                    Text("免费版包含 1 位家庭音色、3 本 AI 绘本和全部内置绘本的设备旁白。")
+                }
+                if !client.isParentSession {
+                    NavigationLink("连接家庭账号") { FamilyVoiceView() }
+                }
+            }
+            Section("买断解锁") {
+                if allowance?.paid == true {
+                    Label("已解锁更多绘本和家庭音色", systemImage: "checkmark.circle")
+                } else if let product = purchase.product, let allowance, !purchase.isUnlocked {
+                    Button("一次购买 · \(product.displayPrice)") {
+                        Task { await perform { await purchase.purchase(appAccountToken: allowance.familyId) } }
+                    }.disabled(loading)
+                } else if purchase.isLoadingProduct || loading {
+                    ProgressView()
+                } else if client.isParentSession && !purchase.isUnlocked {
+                    Text("暂时无法读取购买商品。")
+                    Button("重新读取") { Task { await purchase.loadProduct(); await refresh(sync: false) } }
+                }
+                Button("恢复购买") { Task { await perform { await purchase.restore() } } }
+                    .disabled(loading || !client.isParentSession)
+                if let note = status ?? purchase.status { Text(note).foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle("购买与恢复")
+        .task(id: client.generation) {
+            allowance = nil
+            status = nil
+            await refresh(sync: true)
+        }
+        .onChange(of: purchase.isUnlocked) { _, _ in
+            if !loading { Task { await refresh(sync: true) } }
+        }
+    }
+
+    private func perform(_ action: @MainActor () async -> Void) async {
+        gate.refresh()
+        guard gate.isOpen, !loading, client.isParentSession else { return }
+        loading = true
+        defer { loading = false }
+        status = nil
+        await action()
+        await refresh(sync: true)
+    }
+
+    private func refresh(sync: Bool) async {
+        guard client.isParentSession else { return }
+        do {
+            allowance = try await client.decode(ReadAlongAllowance.self, "/read-along/entitlements")
+            if sync, let signed = await purchase.signedReadAlongTransaction() {
+                let response = try await client.object("/read-along/storekit", "POST", ["transaction": signed])
+                allowance = try JSONDecoder().decode(ReadAlongAllowance.self, from: JSONSerialization.data(withJSONObject: response))
+            }
+        } catch is CancellationError {} catch { status = error.localizedDescription }
+    }
+}

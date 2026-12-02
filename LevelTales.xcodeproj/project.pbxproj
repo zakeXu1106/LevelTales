@@ -96,6 +96,7 @@
 		F778D012360A97F9A07001B1 /* read_along.json in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A1 /* read_along.json */; };
 		F778D012360A97F9A07001B2 /* ReadAlongMedia in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A2 /* ReadAlongMedia */; };
 		A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */; };
+		5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -201,6 +202,7 @@
 		F778D012360A97F9A07001A1 /* read_along.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = read_along.json; path = seed/read_along.json; sourceTree = SOURCE_ROOT; };
 		F778D012360A97F9A07001A2 /* ReadAlongMedia */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ReadAlongMedia; path = LevelTales/ReadAlongMedia; sourceTree = SOURCE_ROOT; };
 		023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongStudioView.swift; sourceTree = "<group>"; };
+		1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongPurchaseView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -324,6 +326,7 @@
 		4F5D14F25C4A62C2BAB24C89 /* FamilyVoice */ = {
 			isa = PBXGroup;
 			children = (
+				1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */,
 				E3841E86ED2740FAEE53E8A2 /* FamilyAudioSessionKeychain.swift */,
 				1E210F22F2272CD859BA0B6E /* FamilyAudioCache.swift */,
 				7FABCE5E799860022C494374 /* VoicePCM.swift */,
@@ -454,6 +457,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */,
 				A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */,
 				3AAB499DE0311B52B2B925C2 /* ReadAlongCatalog.swift in Sources */,
 				DE36223C0223F1E91321032E /* LearningEntitlements.swift in Sources */,

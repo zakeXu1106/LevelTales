@@ -1,0 +1,161 @@
+"""Server-owned quota and StoreKit grant verification."""
+import hashlib
+import os
+from pathlib import Path
+
+from . import core
+
+PRODUCT = "leveltales.fullaccess"
+BUNDLE = "app.leveltales"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS read_along_storekit (
+    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES family(id),
+    signed_at INTEGER NOT NULL, revoked INTEGER NOT NULL
+);
+"""
+
+
+def install(db):
+    db.executescript(SCHEMA)
+
+
+def active(db, family):
+    return db.execute("SELECT 1 FROM read_along_storekit WHERE family=? AND revoked=0", (family,)).fetchone() is not None
+
+
+def read_along_enabled(db):
+    return os.environ.get("LEVELTALES_READ_ALONG", "0") == "1" or db.execute("""
+        SELECT 1 FROM read_along_timed_version
+        WHERE version_id LIKE '63b8939c-185b-44d5-8c1e-8b847963%' LIMIT 1
+    """).fetchone() is not None
+
+
+def _limit(key, default, floor):
+    try:
+        return min(10_000, max(floor, int(os.environ.get(key, default))))
+    except ValueError:
+        raise core.APIError(503, "quota_configuration_invalid") from None
+
+
+def snapshot(db, family):
+    paid = active(db, family)
+    stories = db.execute("SELECT COUNT(*) FROM read_along_story WHERE family=?", (family,)).fetchone()[0]
+    voices = db.execute("""
+        SELECT COUNT(*) FROM voice_revision r JOIN voice v ON r.voice_id=v.id
+        JOIN voice_consent c ON r.consent_id=c.id
+        WHERE v.family_id=? AND c.revoked_at IS NULL AND c.expires_at>?
+          AND r.state NOT IN ('deleting','deleted')
+    """, (family, core.now())).fetchone()[0]
+    return {"paid": paid, "storiesUsed": stories, "voicesUsed": voices,
+            "storyLimit": _limit("LEVELTALES_PAID_STORIES", 100, 4) if paid else 3,
+            "voiceLimit": _limit("LEVELTALES_PAID_VOICES", 8, 2) if paid else 1,
+            "bundledVoice": paid}
+
+
+def require_story_slot(db, family):
+    info = snapshot(db, family)
+    if info["storiesUsed"] >= info["storyLimit"]:
+        raise core.APIError(403, "read_along_story_limit")
+
+
+def require_voice_slot(db, family):
+    if not read_along_enabled(db):
+        return
+    info = snapshot(db, family)
+    if info["voicesUsed"] >= info["voiceLimit"]:
+        raise core.APIError(403, "read_along_voice_limit")
+
+
+def require_bundled_voice(db, family, version):
+    if version.startswith("63b8939c-185b-44d5-8c1e-8b847963") and not active(db, family):
+        raise core.APIError(403, "read_along_bundled_voice_paid")
+
+
+def _verifier():
+    try:
+        from appstoreserverlibrary.models.Environment import Environment
+        from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier
+    except ImportError:
+        raise core.APIError(503, "storekit_verifier_unconfigured") from None
+    mode = os.environ.get("LEVELTALES_STOREKIT_ENVIRONMENT", "").lower()
+    modes = {"production": Environment.PRODUCTION, "sandbox": Environment.SANDBOX}
+    if os.environ.get("LEVELTALES_STOREKIT_ALLOW_XCODE") == "1":
+        modes["xcode"] = Environment.XCODE
+    if mode not in modes:
+        raise core.APIError(503, "storekit_verifier_unconfigured")
+    try:
+        paths = os.environ.get("LEVELTALES_STOREKIT_ROOTS", "").split(os.pathsep)
+        roots = [Path(path).read_bytes() for path in paths if path]
+        if not roots and mode != "xcode":
+            raise ValueError
+        apple_id = int(os.environ["LEVELTALES_APPLE_APP_ID"]) if mode == "production" else None
+        return SignedDataVerifier(roots, mode == "production", modes[mode], BUNDLE, apple_id)
+    except (OSError, ValueError, KeyError):
+        raise core.APIError(503, "storekit_verifier_unconfigured") from None
+
+
+def verify_transaction(signed):
+    return _decode(signed, "verify_and_decode_signed_transaction")
+
+
+def _decode(signed, method):
+    if not isinstance(signed, str) or not 1 <= len(signed) <= 32_000:
+        raise core.APIError(422, "invalid_storekit_receipt")
+    verifier = _verifier()
+    from appstoreserverlibrary.signed_data_verifier import VerificationException
+
+    try:
+        return getattr(verifier, method)(signed)
+    except VerificationException:
+        raise core.APIError(422, "invalid_storekit_receipt") from None
+
+
+def _value(value):
+    return getattr(value, "value", value)
+
+
+def _fields(transaction):
+    identifier = transaction.originalTransactionId
+    if (transaction.productId != PRODUCT or transaction.bundleId != BUNDLE
+            or _value(transaction.type) != "Non-Consumable"
+            or _value(transaction.inAppOwnershipType) != "PURCHASED"
+            or not isinstance(identifier, str) or not identifier.isascii() or not identifier.isdigit()
+            or not isinstance(transaction.signedDate, int)):
+        raise core.APIError(422, "invalid_storekit_receipt")
+    return hashlib.sha256(identifier.encode()).hexdigest(), transaction.signedDate, transaction.revocationDate is not None
+
+
+def _apply(db, family, transaction):
+    key, signed_at, revoked = _fields(transaction)
+    token = transaction.appAccountToken
+    current = db.execute("SELECT family FROM read_along_storekit WHERE id=?", (key,)).fetchone()
+    if (current and current["family"] != family) or (token and str(token).lower() != family):
+        raise core.APIError(409, "storekit_different_family")
+    db.execute("""INSERT INTO read_along_storekit VALUES (?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET signed_at=MAX(signed_at,excluded.signed_at),
+        revoked=MAX(revoked,excluded.revoked)""", (key, family, signed_at, int(revoked)))
+
+
+def notification(db, body):
+    notice = _decode(body.get("signedPayload"), "verify_and_decode_notification")
+    if _value(notice.notificationType) not in {"REFUND", "REVOKE"}:
+        return 200, {"received": True}
+    if not notice.data:
+        raise core.APIError(422, "invalid_storekit_receipt")
+    tx = verify_transaction(notice.data.signedTransactionInfo)
+    key, signed_at, _ = _fields(tx)
+    db.execute("UPDATE read_along_storekit SET revoked=1,signed_at=MAX(signed_at,?) WHERE id=?", (signed_at, key))
+    return 200, {"received": True}
+
+
+def handle(db, actor, method, path, body):
+    if path not in {"/read-along/entitlements", "/read-along/storekit"}:
+        return None
+    family = core._parent(actor)
+    if not actor["adult"]:
+        raise core.APIError(403, "adult_verification_required")
+    if method == "POST" and path.endswith("/storekit"):
+        _apply(db, family, verify_transaction(body.get("transaction")))
+    elif method != "GET" or not path.endswith("/entitlements"):
+        raise core.APIError(404, "not_found")
+    return 200, {"familyId": family, **snapshot(db, family)}

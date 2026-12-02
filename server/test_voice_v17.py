@@ -49,6 +49,8 @@ class VoiceV17Tests(TestCase):
         with self.db:
             self.assertEqual(core.seed_read_along(self.db)["installed"], 10)
             core.seed_read_along(self.db)
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,?,0)",
+                            ("test-purchase", self.parent["familyId"], 0))
         self.book = {"bookId": "63b8939c-185b-44d5-8c1e-8b8479620001",
                      "versionId": "63b8939c-185b-44d5-8c1e-8b8479630001"}
         test_voice_queue.VoiceWorkerTests.activate(self)

@@ -262,6 +262,12 @@ final class FamilyVoiceClient: ObservableObject {
             let code = info?["code"] as? String ?? ""
             let explanations = [
                 "adult_verification_required": "请先由服务核验授权人本人的成年身份。",
+                "read_along_story_limit": "免费绘本额度已用完。家长可在「购买与恢复」解锁更多故事。",
+                "read_along_voice_limit": "已达到家庭音色额度。请在家长空间升级，或由声音本人撤回旧授权。",
+                "read_along_bundled_voice_paid": "内置绘本的家庭声音版需要买断解锁。设备旁白可免费使用。",
+                "storekit_verifier_unconfigured": "家庭服务还未配置购买验证。请稍后恢复购买。",
+                "storekit_different_family": "这笔购买已关联另一组家庭账号。",
+                "invalid_storekit_receipt": "家庭服务无法验证这笔购买。",
                 "challenge_inactive": "挑战已过期，请重新获取挑战并录制。",
                 "voice_provider_mode_changed": "声音服务配置已更新，请重新获取挑战并确认授权。",
                 "invalid_wav": "请选择 16 位 PCM 单声道 WAV 音频。",

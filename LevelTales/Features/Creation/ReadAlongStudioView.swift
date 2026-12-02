@@ -41,6 +41,7 @@ struct ReadAlongStudioView: View {
     @State private var request = UUID()
     @State private var operation: Task<Void, Never>?
     @State private var savedVersion: UUID?
+    @State private var allowance: ReadAlongAllowance?
     private let prompts = ["睡前", "动物", "日常习惯", "想象冒险", "节日", "哄睡安抚"]
     private static let route = "/read-along/stories"
 
@@ -72,6 +73,7 @@ struct ReadAlongStudioView: View {
             job = nil
             jobs = []
             savedVersion = nil
+            allowance = nil
             edited = []
             theme = ""
             character = ""
@@ -82,6 +84,7 @@ struct ReadAlongStudioView: View {
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
             await loadJobs()
+            await loadAllowance()
         }
         .task(id: (job?.id ?? "") + "|" + (job?.state ?? "")) {
             if let job, job.running { await poll(job.id) }
@@ -108,6 +111,12 @@ struct ReadAlongStudioView: View {
             Toggle("我同意发送主题和虚构角色名用于绘本生成", isOn: $providerDisclosure)
             Text("配置了百炼的服务会使用云端模型生成文字和插图。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
+            if let allowance {
+                Text(allowance.storiesUsed >= allowance.storyLimit
+                     ? "绘本额度已用完。可在家长空间的「购买与恢复」解锁更多故事。"
+                     : "绘本已用 \(allowance.storiesUsed) / \(allowance.storyLimit)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Button("开始写故事") {
                 run {
                     let result: ReadAlongStoryJob = try await send(Self.route, body: [
@@ -115,9 +124,11 @@ struct ReadAlongStudioView: View {
                         "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ])
                     select(result)
+                    await loadAllowance()
                 }
             }
-            .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
+            .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil
+                      || allowance.map { $0.storiesUsed >= $0.storyLimit } == true)
         }
         .onChange(of: theme) { request = UUID() }
         .onChange(of: character) { request = UUID() }
@@ -212,6 +223,10 @@ struct ReadAlongStudioView: View {
         let response = try await client.object(path, "POST", body)
         let data = try JSONSerialization.data(withJSONObject: response)
         return try JSONDecoder().decode(ReadAlongStoryJob.self, from: data)
+    }
+
+    private func loadAllowance() async {
+        allowance = try? await client.decode(ReadAlongAllowance.self, "/read-along/entitlements")
     }
 
     private func loadJobs() async {
