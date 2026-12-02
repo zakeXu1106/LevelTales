@@ -115,6 +115,13 @@ CREATE TABLE IF NOT EXISTS voice_recording_attestation (
     revision_id TEXT PRIMARY KEY REFERENCES voice_revision(id),
     review_digest TEXT NOT NULL, checked_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS read_along_timed_version (
+    version_id TEXT PRIMARY KEY REFERENCES book_version(id)
+);
+CREATE TABLE IF NOT EXISTS voice_sentence_timing (
+    edition_id TEXT NOT NULL REFERENCES voice_edition(id), page_no INTEGER NOT NULL,
+    starts TEXT NOT NULL, PRIMARY KEY(edition_id, page_no)
+);
 CREATE TABLE IF NOT EXISTS voice_edition_bundle (
     edition_id TEXT PRIMARY KEY REFERENCES voice_edition(id),
     asset_id TEXT NOT NULL REFERENCES voice_media(id),

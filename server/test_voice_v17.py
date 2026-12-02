@@ -45,6 +45,27 @@ class VoiceV17Tests(TestCase):
             body = {"providerMode": voice.enrollment_provider(), **body}
         return test_voice_queue.VoiceWorkerTests.call(self, actor, method, path, body)
 
+    def test_bundled_clone_has_exact_sentence_timing_and_is_invalidated_on_revoke(self):
+        with self.db:
+            self.assertEqual(core.seed_read_along(self.db)["installed"], 10)
+            core.seed_read_along(self.db)
+        self.book = {"bookId": "63b8939c-185b-44d5-8c1e-8b8479620001",
+                     "versionId": "63b8939c-185b-44d5-8c1e-8b8479630001"}
+        test_voice_queue.VoiceWorkerTests.activate(self)
+        self.approve()
+        edition = self.request_edition()
+        self.run_worker()
+        path = "/editions/" + edition["editionId"]
+        result = self.call(self.child, "GET", path + "/manifest")
+        self.assertEqual(len(result["pages"]), 10)
+        for page in result["pages"]:
+            starts = page["sentenceStarts"]
+            self.assertEqual(len(starts), 2)
+            self.assertEqual(starts[0], 0)
+            self.assertLess(starts[1], page["durationMs"] / 1000)
+        self.revoke()
+        self.denied(self.child, "GET", path + "/download")
+
     def review(self):
         revision_id = self.v["voiceRevisionId"]
         with self.db:

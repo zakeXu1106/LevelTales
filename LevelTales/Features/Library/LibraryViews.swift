@@ -97,7 +97,7 @@ struct LibraryDetailView: View {
                     ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
                 }
                 if canNarrate && (scope == nil || client.isParentSession) {
-                    ParentAccessLink("家长生成有声版", systemImage: "waveform") {
+                    ParentAccessLink(ReadAlongBook.title(book.versionID) == nil ? "家长生成有声版" : "用我的声音生成", systemImage: "waveform") {
                         BookAudioSetup(book: VoiceBook(id: book.id, versionID: book.versionID, title: book.title,
                             locale: book.language, ageMonths: book.minAgeMonths, pages: book.pages,
                             isTemplate: scope != nil || book.featured, preferredVoiceID: book.preferredVoiceID))

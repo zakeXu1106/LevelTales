@@ -515,7 +515,10 @@ struct LibraryReaderView: View {
             highlightedSentence = ReadAlongTimeline.sentence(at: seconds, starts: familySentenceStarts)
             updateLockScreen()
         }
+        familySentenceStarts = []
         if let local = client.cachedPage(edition: edition, page: playingPage + 1) {
+            let starts = client.cachedSentenceStarts(edition: edition, page: playingPage + 1)
+            if starts.count == currentSentences.count { familySentenceStarts = starts }
             cachedPlaybackEdition = edition
             try await familyAudio.playLocal(url: local, from: position, prepared: prepared, progress: progress)
         } else {

@@ -392,9 +392,10 @@ final class FamilyVoiceClient: ObservableObject {
                   let until = FamilyAudioCachePolicy.leaseEnd(serverEnd: offline.until, now: checkedAt) else {
                 throw VoiceFailure("此家庭有声版的离线校验信息不完整。")
             }
+            let starts = manifest.pages.sorted { $0.pageNo < $1.pageNo }.map { $0.sentenceStarts ?? [] }
             let existing = try audioCache.renew(edition: edition, book: book, scope: requestScope,
                                                  label: narration.label, mode: narration.mode, digest: offline.sha256,
-                                                 pageCount: book.pages.count, checkedAt: checkedAt, validUntil: until)
+                                                 pageCount: book.pages.count, checkedAt: checkedAt, validUntil: until, sentenceStarts: starts)
             if !existing {
                 removeCachedEdition(edition)
                 let (bytes, response) = try await data(path + "/download", method: "GET", body: nil, completeAudio: true)
@@ -402,7 +403,7 @@ final class FamilyVoiceClient: ObservableObject {
                 guard response.statusCode == 200 else { throw VoiceFailure("家庭服务未提供完整的有声绘本。") }
                 try audioCache.store(bytes, manifest: offline, edition: edition, book: book,
                                      scope: requestScope, label: narration.label, mode: narration.mode,
-                                     checkedAt: checkedAt, validUntil: until)
+                                     checkedAt: checkedAt, validUntil: until, sentenceStarts: starts)
             }
             try Task.checkCancellation()
             guard attempt == cacheGeneration, requestScope == cacheScope else { throw CancellationError() }
@@ -424,6 +425,11 @@ final class FamilyVoiceClient: ObservableObject {
     func cachedPage(edition: String, page: Int) -> URL? {
         guard connected, validatedEditions.contains(edition) else { return nil }
         return audioCache.page(edition: edition, page: page, scope: cacheScope)
+    }
+
+    func cachedSentenceStarts(edition: String, page: Int) -> [Double] {
+        guard connected, validatedEditions.contains(edition) else { return [] }
+        return audioCache.timing(edition: edition, page: page, scope: cacheScope)
     }
 
     func invalidateCachedAudio() {

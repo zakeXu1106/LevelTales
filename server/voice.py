@@ -5,6 +5,7 @@ import binascii
 import io
 import json
 import math
+import re
 import secrets
 import wave
 from contextlib import ExitStack, contextmanager
@@ -511,6 +512,43 @@ def edition_result(row, job):
     return {"editionId": row["id"], "jobId": job["id"], "status": row["state"], "mode": row["provider_name"]}
 
 
+def sentence_timed(db, version_id):
+    return one(db, "SELECT version_id FROM read_along_timed_version WHERE version_id=?", (version_id,)) is not None
+
+
+def split_sentences(text):
+    return [part.strip() for part in re.findall(r"[^.!?。！？]+[.!?。！？]*|[.!?。！？]+", text) if part.strip()]
+
+
+def synthesize_timed_page(provider, profile, text, locale, speed, check_access):
+    segments = split_sentences(text)
+    frames, audio_parts, elapsed, rate = [], [], 0, None
+    for sentence in segments:
+        check_access()
+        encoded = provider.synthesize(profile, sentence, locale, speed)
+        try:
+            with wave.open(io.BytesIO(encoded), "rb") as reader:
+                detected = reader.getframerate()
+                if (reader.getnchannels(), reader.getsampwidth()) != (1, 2) or (rate is not None and detected != rate):
+                    raise ProviderError("incompatible_audio_encoding")
+                count = reader.getnframes()
+                if count < 1 or elapsed + count > detected * 120:
+                    raise ProviderError("invalid_sentence_audio")
+                rate = detected
+                frames.append(elapsed)
+                elapsed += count
+                audio_parts.append(reader.readframes(count))
+        except (wave.Error, EOFError):
+            raise ProviderError("invalid_wav") from None
+    if not frames:
+        raise ProviderError("invalid_sentence_audio")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as writer:
+        writer.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        writer.writeframes(b"".join(audio_parts))
+    return output.getvalue(), [start / rate for start in frames]
+
+
 def enqueue_edition(db, actor, version_id, body):
     version, pages, cast = _edition_request_cast(db, actor, version_id, body)
     locale = normalized_locale(body.get("locale", version["language"]))
@@ -528,6 +566,8 @@ def enqueue_edition(db, actor, version_id, body):
     mixed = _mixed(cast)
     cache_parts = [actor["family"], version_id, version["content_hash"], page_digests,
                    active["id"], active["epoch"], locale, speed, provider + "-1", "pcm16-wav"]
+    if sentence_timed(db, version_id):
+        cache_parts.append("sentence-timed-v1")
     bindings = []
     if mixed:
         for page_no, voice in cast.items():
@@ -601,7 +641,9 @@ def offline_until(db, actor, row, cast):
 def manifest(db, actor, edition_id):
     row, cast = edition_access(db, actor, edition_id, ready=True)
     tracks = db.execute("""
-        SELECT t.page_no,m.duration_ms,m.size,m.checksum FROM voice_page_track t JOIN voice_media m ON m.id=t.asset_id
+        SELECT t.page_no,m.duration_ms,m.size,m.checksum,s.starts
+        FROM voice_page_track t JOIN voice_media m ON m.id=t.asset_id
+        LEFT JOIN voice_sentence_timing s ON s.edition_id=t.edition_id AND s.page_no=t.page_no
         WHERE t.edition_id=? AND m.deleted_at IS NULL ORDER BY t.page_no""", (edition_id,)).fetchall()
     if len(tracks) != row["page_count"]:
         raise APIError(409, "edition_not_ready")
@@ -610,6 +652,9 @@ def manifest(db, actor, edition_id):
                             "bytes": track["size"], "sha256": track["checksum"],
                             "audioUrl": f"/v1/editions/{edition_id}/pages/{track['page_no']}/audio"}
                            for track in tracks]}
+    for item, track in zip(payload["pages"], tracks):
+        if track["starts"] is not None:
+            item["sentenceStarts"] = json.loads(track["starts"])
     bundle = bundle_record(db, edition_id)
     if bundle:
         frames = json.loads(bundle["page_start_frames"])
@@ -1026,13 +1071,25 @@ def _edition(db, job, injected, root):
 
         # Revocation, cancellation and other readers remain available during synthesis.
         provider = _provider_for(injected, voice["provider_name"])
-        audio = provider.synthesize(voice["speaker_ref"], page["text"], edition["locale"], edition["speed"])
+        starts = None
+        if sentence_timed(db, edition["version_id"]):
+            def check_access():
+                with write_transaction(db):
+                    _edition_inputs(db, job)
+                    _extend_provider_lease(db, job, edition["provider_name"])
+            audio, starts = synthesize_timed_page(provider, voice["speaker_ref"], page["text"],
+                                                  edition["locale"], edition["speed"], check_access)
+        else:
+            audio = provider.synthesize(voice["speaker_ref"], page["text"], edition["locale"], edition["speed"])
         duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
         with write_transaction(db):
             _edition_inputs(db, job)
             asset = store_media(db, actor, "page", audio, round(duration * 1000), root=root)
             db.execute("INSERT INTO voice_page_track VALUES (?,?,?,?)",
                        (edition["id"], page["page_no"], digest(page["text"]), asset))
+            if starts is not None:
+                db.execute("INSERT INTO voice_sentence_timing VALUES (?,?,?)",
+                           (edition["id"], page["page_no"], json.dumps(starts)))
             db.execute("UPDATE voice_job SET completed=completed+1 WHERE id=?", (job["id"],))
 
 

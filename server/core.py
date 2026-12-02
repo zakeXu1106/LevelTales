@@ -863,3 +863,29 @@ def _seed_bundled(db):
                                    "pages": [{"text": page} for page in pages]})
         _add_version(db, book_id, content, status="published", version_id=version_id)
         db.execute("UPDATE book SET current_version_id = ? WHERE id = ?", (version_id, book_id))
+
+
+def seed_read_along(db):
+    catalog = Path(__file__).resolve().parents[1] / "seed" / "read_along.json"
+    books = json.loads(catalog.read_text(encoding="utf-8"))
+    license_id = "28b7bf9d-af90-4477-9d55-19d5564c2309"
+    db.execute("INSERT OR IGNORE INTO license VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+               (license_id, "小芽英语", "声音伴读原创绘本", '["*"]', 0, 4102444800, True, True))
+    for entry in books:
+        book, version = entry["id"], entry["versionID"]
+        language = "zh-Hans" if entry["language"] == "zh-CN" else "en"
+        joiner = "" if language == "zh-Hans" else " "
+        if not db.execute("SELECT id FROM book WHERE id=?", (book,)).fetchone():
+            category = str(uuid.uuid5(uuid.NAMESPACE_URL, "leveltales:read-along:" + entry["category"]))
+            db.execute("INSERT OR IGNORE INTO category VALUES (?, ?)", (category, entry["category"]))
+            db.execute("INSERT INTO book(id,origin,license_id,category_id) VALUES (?,'public',?,?)",
+                       (book, license_id, category))
+            content = _normalize_book({
+                "title": entry["title"], "language": language,
+                "ageBand": "24-47" if entry["ageBand"] == "0–3" else "48-71",
+                "pages": [{"text": joiner.join(page["sentences"])} for page in entry["pages"]],
+            })
+            _add_version(db, book, content, status="published", version_id=version)
+            db.execute("UPDATE book SET current_version_id=? WHERE id=?", (version, book))
+        db.execute("INSERT OR IGNORE INTO read_along_timed_version VALUES (?)", (version,))
+    return {"installed": len(books)}

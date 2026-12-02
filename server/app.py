@@ -248,6 +248,7 @@ def main(argv=None):
     record = commands.add_parser("review-recording", help="verify a pending real voice enrollment locally with ffplay")
     record.add_argument("--revision", required=True)
     commands.add_parser("seed", help="install original, licensed demo books")
+    commands.add_parser("seed-read-along", help="install the ten iOS read-along books")
     provision = commands.add_parser("provision", help="issue a private, temporary test credential")
     provision.add_argument("--role", choices=sorted(core.ROLES), required=True)
     provision.add_argument("--verified-adult", action="store_true",
@@ -267,6 +268,9 @@ def main(argv=None):
         if args.command == "seed":
             with db:
                 print(json.dumps(core.seed_demo(db)))
+        elif args.command == "seed-read-along":
+            with db:
+                print(json.dumps(core.seed_read_along(db)))
         elif args.command == "provision":
             try:
                 with db:
