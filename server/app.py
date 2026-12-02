@@ -13,7 +13,7 @@ import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from . import core, identity, voice
+from . import core, identity, read_along_story, voice
 from .core import APIError
 
 MAX_UPLOAD_JSON = 8 * 1024 * 1024 + 4096
@@ -27,6 +27,7 @@ OPS_FILES = {"/ops": ("ops.html", "text/html; charset=utf-8"),
 def install(db):
     core.install(db)
     identity.install(db)
+    read_along_story.install(db)
     voice.install(db)
 
 
@@ -114,6 +115,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
                 result = voice.handle(db, actor, method, path, body)
             if result is None:
                 result = identity.handle(db, actor, method, path, body)
+            if result is None:
+                result = read_along_story.handle(db, actor, method, path, body)
         if result is None:
             raise APIError(404, "not_found")
         return result
@@ -281,7 +284,9 @@ def main(argv=None):
                 parser.error(str(error))
         elif args.command == "worker":
             while True:
-                if voice.worker(db, max_jobs=10):
+                voice_count = voice.worker(db, max_jobs=10)
+                story_work = read_along_story.worker(db)
+                if voice_count or story_work:
                     continue
                 if args.once:
                     break

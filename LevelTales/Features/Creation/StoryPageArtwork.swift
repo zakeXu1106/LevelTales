@@ -94,6 +94,19 @@ enum StoryIllustrationStore {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    static func saveReadAlong(_ data: Data, page: Int, in scope: Scope) throws {
+        guard (1...12).contains(page), data.count <= 2 * 1024 * 1024 else { throw ArtIssue.missingImage }
+        let location = directory(scope)
+        try prepare(location)
+        try data.write(to: location.appending(path: "read-along-\(page).image"), options: [.atomic, .completeFileProtection])
+    }
+
+    static func readAlongImage(page: Int, in scope: Scope) -> UIImage? {
+        let location = directory(scope).appending(path: "read-along-\(page).image")
+        guard let data = try? Data(contentsOf: location), data.count <= 2 * 1024 * 1024 else { return nil }
+        return UIImage(data: data)
+    }
+
     static func removeAll(for profile: UUID) throws {
         let folder = root.appending(path: profile.uuidString, directoryHint: .isDirectory)
         if FileManager.default.fileExists(atPath: folder.path) {
@@ -318,7 +331,9 @@ struct StoryPageArtwork: View {
     var body: some View {
         let key = PageKey(scope: scope, page: page)
         Group {
-            if let entry = ReadAlongBook.title(versionID), entry.pages.indices.contains(page),
+            if let scope = key.scope, let image = StoryIllustrationStore.readAlongImage(page: page + 1, in: scope) {
+                Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
+            } else if let entry = ReadAlongBook.title(versionID), entry.pages.indices.contains(page),
                let url = ReadAlongBook.media(entry.pages[page].art), let art = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: art).resizable().aspectRatio(1.6, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)

@@ -439,6 +439,14 @@ final class FamilyVoiceClient: ObservableObject {
         editionChange = UUID()
     }
 
+    func bindReadAlongVersion(book: UUID, version: UUID, contentHash: String) {
+        guard connected, !scope.isEmpty else { return }
+        let local = version.uuidString.lowercased()
+        let key = "xiaoya.family.book|" + scope + "|" + book.uuidString
+        UserDefaults.standard.set(["bookId": book.uuidString.lowercased(), "versionId": local,
+                                   "localRevision": local, "contentHash": contentHash], forKey: key)
+    }
+
     private func remoteVersion(for book: VoiceBook) -> String? {
         if book.isTemplate { return book.versionID.uuidString.lowercased() }
         let local = book.versionID.uuidString.lowercased()

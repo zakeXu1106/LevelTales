@@ -218,6 +218,8 @@ def _erase_account(db, member_id, registration_id):
     member = db.execute("SELECT * FROM member WHERE id = ?", (member_id,)).fetchone()
     if member is None:
         return False
+    from .read_along_story import erase_member
+    erase_member(db, member_id)
     family = member["family_id"]
     actor = {"family": family, "member": member_id}
     voice_store.revoke_member(db, actor, record=False)

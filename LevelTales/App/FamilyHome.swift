@@ -131,10 +131,7 @@ struct FamilyHome: View {
         }
     }
 
-    @ViewBuilder private var readAlongCreation: some View {
-        if modelAvailable { StoryStudioView(store: store, learning: learning) }
-        else { UnsupportedDeviceView(forStoryCreation: true) }
-    }
+    private var readAlongCreation: some View { ReadAlongStudioView(store: store) }
 
     private var readAlongParentSpace: some View {
         List {
