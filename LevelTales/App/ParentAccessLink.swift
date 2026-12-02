@@ -28,6 +28,13 @@ final class ParentSession: ObservableObject {
     func refresh() {
         isOpen = policy.isOpen(at: .now)
     }
+
+    func lock() {
+        expiry?.cancel()
+        expiry = nil
+        policy = ParentSessionPolicy()
+        isOpen = false
+    }
 }
 
 struct ParentAccessLink<Destination: View>: View {

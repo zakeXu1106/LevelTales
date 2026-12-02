@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
 
-from server import app
+from server import app, core
 from server.provider import fixture_recording
 
 
@@ -172,6 +172,31 @@ class FamilyFlowTests(unittest.TestCase):
         self.assertEqual((report["kind"], report["status"]), ("deletion", "succeeded"))
         self.assertEqual(list(self.media.glob("*.wav")), [])
         self.assertEqual(len(self.request(self.child, "GET", "/v1/shelf", 200)["items"]), 2)
+
+    def test_delete_account_revokes_its_voice_and_enqueues_physical_cleanup(self):
+        consent, revision = self.enroll()
+        book = next(book for book in self.request(self.parent, "GET", "/v1/catalog", 200)["items"]
+                    if book["title"] == "Pip and the Little Seed")
+        pages, manifest = self.render_approved_book(book, revision, "en-US")
+        body = {"confirm": True, "requestId": core.new_id()}
+        expected = {"status": "deleted", "voiceCleanupPending": True}
+        self.request(self.owner, "POST", "/v1/account/deletion-requests", 200, body=body)
+        self.assertEqual(self.request(self.owner, "DELETE", "/v1/account/me", 202, body=body), expected)
+        self.request(self.owner, "DELETE", "/v1/account/me", 401, body=body)
+        self.request(self.owner, "GET", "/v1/session", 401)
+        self.request(self.child, "GET", manifest, 409)
+        self.request(self.child, "GET", pages[0]["audioUrl"], 409, headers={"Range": "bytes=0-43"})
+        self.assertEqual(len(self.request(self.child, "GET", "/v1/shelf", 200)["items"]), 1)
+        self.cli("worker", "--once")
+        with closing(core.connect(self.database)) as db:
+            job = db.execute("SELECT id,status FROM voice_job WHERE kind='deletion' AND target_id=?", (consent,)).fetchone()
+            self.assertEqual(job["status"], "succeeded")
+            item = db.execute("SELECT completed_at FROM voice_deletion_item WHERE job_id=? AND kind='provider'",
+                              (job["id"],)).fetchone()
+            self.assertIsNotNone(item["completed_at"])
+            self.assertIsNotNone(db.execute("SELECT id FROM voice_audit WHERE action='member_revoked' AND target_id=?",
+                                            (consent,)).fetchone())
+        self.assertEqual(list(self.media.glob("*.wav")), [])
 
 
     def test_two_narrations_of_same_version_only_list_active_family_editions(self):

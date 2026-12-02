@@ -39,18 +39,46 @@ final class AdventureProgressTests: XCTestCase {
         XCTAssertNil(reopened.load(profile: UUID()))
     }
 
-    func testV14ProfileWithCompletedBreakfastResumesAtPark() throws {
-        let saved = Data("""
+    static let v14Snapshot = Data("""
         {"experience":"words","avatar":{"hair":"bun","outfit":"sky"},"completedCount":4,
          "milestones":[{"level":3,"date":0,"seconds":42}]}
         """.utf8)
-        let progress = try JSONDecoder().decode(AdventureProgress.self, from: saved)
+
+    func testV14ProfileWithCompletedBreakfastResumesAtPark() throws {
+        let suite = "V14Upgrade.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = UUID()
+        let key = "learning.adventure.v1." + profile.uuidString
+        defaults.set(Self.v14Snapshot, forKey: key)
+        let repository = AdventureProgressRepository(preferences: defaults)
+        var progress = try XCTUnwrap(repository.loadForUpgrade(profile: profile))
+        XCTAssertEqual(defaults.data(forKey: key), Self.v14Snapshot)
         XCTAssertEqual(progress.next, .parkBall)
         XCTAssertTrue(progress.hasFinished(.breakfast))
         XCTAssertFalse(progress.hasFinished(.park))
         XCTAssertEqual(progress.milestones?.first?.level, .share)
         XCTAssertEqual(progress.avatar.outfit, .sky)
         XCTAssertTrue(progress.needsReview.isEmpty)
+        XCTAssertTrue(progress.complete(.parkBall))
+        try repository.save(progress, profile: profile)
+        XCTAssertEqual(try repository.loadForUpgrade(profile: profile)?.completedCount, 5)
+        XCTAssertEqual(try repository.restoreBackup(profile: profile).next, .parkBall)
+        XCTAssertEqual(defaults.data(forKey: key), Self.v14Snapshot)
+    }
+
+    func testInvalidLegacySnapshotIsPreservedAndCannotBeOverwritten() throws {
+        let suite = "BrokenV14Upgrade.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = UUID()
+        let key = "learning.adventure.v1." + profile.uuidString
+        let original = Data("{bad snapshot".utf8)
+        defaults.set(original, forKey: key)
+        let repository = AdventureProgressRepository(preferences: defaults)
+        XCTAssertThrowsError(try repository.loadForUpgrade(profile: profile))
+        XCTAssertThrowsError(try repository.save(AdventureProgress(experience: .beginner), profile: profile))
+        XCTAssertEqual(defaults.data(forKey: key), original)
     }
 
     func testReadingAssessmentAndMissedTermsChangeDifficultyAndLaterStory() throws {

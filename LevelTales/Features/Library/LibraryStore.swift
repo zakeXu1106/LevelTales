@@ -41,10 +41,15 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    init(inMemory: Bool = false) {
+    init(inMemory: Bool = false, storageURL: URL? = nil) {
         do {
             let schema = Schema([LibraryFamily.self, LibraryBook.self, ReadingVisit.self, LibraryPlanItem.self])
-            let configuration = ModelConfiguration("FamilyLibrary", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+            let configuration: ModelConfiguration
+            if let storageURL {
+                configuration = ModelConfiguration("FamilyLibrary", schema: schema, url: storageURL, cloudKitDatabase: .none)
+            } else {
+                configuration = ModelConfiguration("FamilyLibrary", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+            }
             container = try ModelContainer(for: schema, configurations: [configuration])
         } catch {
             container = nil
@@ -76,6 +81,34 @@ final class LibraryStore: ObservableObject {
         guard let context else { message = LibraryError.unavailable.localizedDescription; return }
         change(context)
         do { try commit(context) } catch { message = error.localizedDescription }
+    }
+
+    func resetFamilyData() throws {
+        guard let context else { throw LibraryError.unavailable }
+        do {
+            for visit in visits { context.delete(visit) }
+            for task in tasks { context.delete(task) }
+            for book in books {
+                if book.featured {
+                    book.shelvedAt = nil
+                    book.preferredVoiceID = nil
+                } else {
+                    context.delete(book)
+                }
+            }
+            guard let family else { throw LibraryError.unavailable }
+            let fresh = LibraryFamily()
+            family.id = fresh.id
+            family.profileID = fresh.profileID
+            family.nickname = fresh.nickname
+            family.referenceMonth = nil
+            family.referenceAge = nil
+            family.onboardingAgeBand = nil
+            try commit(context)
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     func saveProfile(name: String, age: Int?, on date: Date = .now) {

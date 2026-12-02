@@ -191,6 +191,10 @@ def _restore_tombstones(db, path):
                     db.execute("UPDATE member SET revoked_at=COALESCE(revoked_at,?) WHERE id=?", (now(), target))
                     db.execute("DELETE FROM session WHERE member_id=?", (target,))
                     revoke_member(db, {"family": member["family_id"], "member": target}, record=False)
+            elif kind == "account":
+                from .identity import restore_account_deletion
+
+                restore_account_deletion(db, target)
             elif kind == "version":
                 _block_version(db, target)
         db.execute("UPDATE voice_ledger_binding SET applied=?", (high,))
@@ -433,11 +437,12 @@ def invalidate_edition(db, edition, actor, deletion_job_id=None):
     cancel_work(db, "edition", edition["id"])
 
 
-def invalidate_versions(db, version_ids):
+def invalidate_versions(db, version_ids, *, record=True):
     if isinstance(version_ids, str):
         version_ids = (version_ids,)
     for version_id in version_ids:
-        _record_tombstone(db, "version", version_id)
+        if record:
+            _record_tombstone(db, "version", version_id)
         _block_version(db, version_id)
 
 

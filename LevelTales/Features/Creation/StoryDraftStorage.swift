@@ -36,6 +36,13 @@ final class StoryDraftStorage: StoryDraftRepository {
         return try context.fetch(query).map { try JSONDecoder().decode(StoryDraft.self, from: $0.payload) }
     }
 
+    func removeAll() throws {
+        let owner = profileID
+        let query = FetchDescriptor<StoredStoryDraft>(predicate: #Predicate { $0.profileID == owner })
+        for row in try context.fetch(query) { context.delete(row) }
+        do { try context.save() } catch { context.rollback(); throw error }
+    }
+
     func save(_ draft: StoryDraft) throws {
         let book = draft.bookID
         let owner = profileID

@@ -94,6 +94,13 @@ enum StoryIllustrationStore {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    static func removeAll(for profile: UUID) throws {
+        let folder = root.appending(path: profile.uuidString, directoryHint: .isDirectory)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            try FileManager.default.removeItem(at: folder)
+        }
+    }
+
     private static var root: URL {
         URL.applicationSupportDirectory.appending(path: "LevelTales/FamilyStoryArt", directoryHint: .isDirectory)
     }

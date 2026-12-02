@@ -179,14 +179,52 @@ struct AdventureProgressRepository {
 
     private func key(_ profile: UUID) -> String { "learning.adventure.v1." + profile.uuidString }
 
+    private func backupKey(_ profile: UUID) -> String { "learning.adventure.v1.backup." + profile.uuidString }
+
     func load(profile: UUID) -> AdventureProgress? {
-        guard let data = preferences.data(forKey: key(profile)),
-              let result = try? JSONDecoder().decode(AdventureProgress.self, from: data),
-              (0...BreakfastLevel.allCases.count).contains(result.completedCount) else { return nil }
+        try? loadForUpgrade(profile: profile)
+    }
+
+    func loadForUpgrade(profile: UUID) throws -> AdventureProgress? {
+        let storedKey = key(profile)
+        guard let data = preferences.object(forKey: storedKey) else { return nil }
+        guard let bytes = data as? Data else { throw UpgradeError.invalidSnapshot }
+        let result = try decode(bytes)
+        // V1.4 data is readable as-is. Keep the exact original before a future gameplay save.
+        if preferences.object(forKey: backupKey(profile)) == nil {
+            preferences.set(bytes, forKey: backupKey(profile))
+        }
         return result
     }
 
+    func restoreBackup(profile: UUID) throws -> AdventureProgress {
+        guard let data = preferences.data(forKey: backupKey(profile)) else {
+            throw UpgradeError.invalidSnapshot
+        }
+        let progress = try decode(data)
+        preferences.set(data, forKey: key(profile))
+        return progress
+    }
+
     func save(_ progress: AdventureProgress, profile: UUID) throws {
+        if preferences.object(forKey: key(profile)) != nil { _ = try loadForUpgrade(profile: profile) }
         preferences.set(try JSONEncoder().encode(progress), forKey: key(profile))
+    }
+
+    func remove(profile: UUID) {
+        preferences.removeObject(forKey: key(profile))
+        preferences.removeObject(forKey: backupKey(profile))
+    }
+
+    private func decode(_ data: Data) throws -> AdventureProgress {
+        let progress = try JSONDecoder().decode(AdventureProgress.self, from: data)
+        guard (0...BreakfastLevel.allCases.count).contains(progress.completedCount) else {
+            throw UpgradeError.invalidSnapshot
+        }
+        return progress
+    }
+
+    enum UpgradeError: Error {
+        case invalidSnapshot
     }
 }

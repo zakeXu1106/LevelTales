@@ -4,6 +4,41 @@ import XCTest
 
 final class LibraryStoreTests: XCTestCase {
     @MainActor
+    func testV14FamilyShelfAndVoiceSelectionReopenInPlaceAndAccountResetErasesThem() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let database = directory.appendingPathComponent("FamilyLibrary.store")
+        let bookID = UUID()
+        let versionID = UUID()
+        let profile: UUID
+        do {
+            // These model fields are shared by V1.4 and the current FamilyLibrary schema.
+            let old = LibraryStore(storageURL: database)
+            profile = try XCTUnwrap(old.family?.profileID)
+            old.saveProfile(name: "Pip", age: 42)
+            try old.publishApproved(bookID: bookID, versionID: versionID, title: "Seed", language: "en-US",
+                                    minAgeMonths: 24, maxAgeMonths: 60, pages: ["A seed."], preferredVoiceID: "fixture-voice")
+            let book = try XCTUnwrap(old.books.first { $0.versionID == versionID })
+            let visit = try XCTUnwrap(old.open(book))
+            old.checkpoint(visit, page: 0, position: 0, elapsed: 1, narrationEdition: "fixture-edition")
+        }
+        let upgraded = LibraryStore(storageURL: database)
+        XCTAssertNil(upgraded.message)
+        XCTAssertEqual(upgraded.family?.profileID, profile)
+        XCTAssertEqual(upgraded.family?.nickname, "Pip")
+        let restored = try XCTUnwrap(upgraded.books.first { $0.versionID == versionID })
+        XCTAssertNotNil(restored.shelvedAt)
+        XCTAssertEqual(restored.preferredVoiceID, "fixture-voice")
+        XCTAssertEqual(upgraded.visits.first?.narrationEdition, "fixture-edition")
+        try upgraded.resetFamilyData()
+        XCTAssertNotEqual(upgraded.family?.profileID, profile)
+        XCTAssertEqual(upgraded.family?.nickname, "")
+        XCTAssertFalse(upgraded.books.contains { $0.id == bookID })
+        XCTAssertTrue(upgraded.visits.isEmpty)
+    }
+
+    @MainActor
     func testPlanAndReadingSessionAreIdempotentAndScopeBound() async throws {
         let store = LibraryStore(inMemory: true)
         XCTAssertNil(store.message)

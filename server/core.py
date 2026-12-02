@@ -28,7 +28,8 @@ MAX_SESSION_SECONDS = 24 * 60 * 60
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_blocked_version (version_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS family (
-    id TEXT PRIMARY KEY
+    id TEXT PRIMARY KEY,
+    closed_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS member (
     id TEXT PRIMARY KEY,
@@ -146,8 +147,12 @@ def connect(path):
 
 def install(db):
     db.executescript(_SCHEMA)
-    if "source_version_id" not in {row[1] for row in db.execute("PRAGMA table_info(book)")}:
-        db.execute("ALTER TABLE book ADD COLUMN source_version_id TEXT REFERENCES book_version(id)")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if "source_version_id" not in {row[1] for row in db.execute("PRAGMA table_info(book)")}:
+            db.execute("ALTER TABLE book ADD COLUMN source_version_id TEXT REFERENCES book_version(id)")
+        if "closed_at" not in {row[1] for row in db.execute("PRAGMA table_info(family)")}:
+            db.execute("ALTER TABLE family ADD COLUMN closed_at INTEGER")
 
 
 def new_id():
@@ -183,6 +188,8 @@ def provision(db, *, role, family=None, member=None, region="US", adult=False,
         family = family or new_id()
         uuid.UUID(family)
         db.execute("INSERT OR IGNORE INTO family (id) VALUES (?)", (family,))
+        if db.execute("SELECT closed_at FROM family WHERE id = ?", (family,)).fetchone()[0] is not None:
+            raise ValueError("A closed family cannot issue credentials")
     member = member or new_id()
     uuid.UUID(member)
     timestamp = now()
@@ -514,19 +521,42 @@ def _approve(db, actor, version_id, body):
     return 200, _version_payload(db, actor, _by_id(db, "book_version", version_id))
 
 
-def _remove_private_book(db, actor, book_id):
-    _parent(actor)
-    book = _by_id(db, "book", book_id)
-    if book["family_id"] != actor["family"] or book["deleted_at"] is not None:
-        raise APIError(404, "not_found")
+def _erase_private_book(db, family, book_id, *, record=True):
+    from .voice_store import invalidate_versions
+
     db.execute("UPDATE book SET deleted_at = ? WHERE id = ?", (now(), book_id))
     versions = [row["id"] for row in db.execute("SELECT id FROM book_version WHERE book_id = ?", (book_id,))]
-    _invalidate(db, versions)
-    db.execute("DELETE FROM shelf_entry WHERE family_id = ? AND book_id = ?", (actor["family"], book_id))
+    invalidate_versions(db, versions, record=record)
+    db.execute("DELETE FROM shelf_entry WHERE family_id = ? AND book_id = ?", (family, book_id))
     db.execute("DELETE FROM book_page WHERE version_id IN (SELECT id FROM book_version WHERE book_id = ?)", (book_id,))
     db.execute("UPDATE book_version SET title = '', content_hash = '', status = 'deleted' WHERE book_id = ?", (book_id,))
     db.execute("DELETE FROM approval WHERE book_version_id IN (SELECT id FROM book_version WHERE book_id = ?)", (book_id,))
+
+
+def _remove_private_book(db, actor, book_id):
+    family = _parent(actor)
+    book = _by_id(db, "book", book_id)
+    if book["family_id"] != family or book["deleted_at"] is not None:
+        raise APIError(404, "not_found")
+    _erase_private_book(db, family, book_id)
     return 204, None
+
+
+def erase_unmanaged_family(db, family):
+    """Close a family only after its last active adult account is gone."""
+    if db.execute("""SELECT 1 FROM member WHERE family_id = ? AND revoked_at IS NULL
+                     AND role IN ('parent', 'adult') AND adult = 1""", (family,)).fetchone():
+        return False
+    db.execute("UPDATE family SET closed_at = COALESCE(closed_at, ?) WHERE id = ?", (now(), family))
+    for book in db.execute("SELECT id FROM book WHERE family_id = ? AND deleted_at IS NULL", (family,)).fetchall():
+        _erase_private_book(db, family, book["id"], record=False)
+    db.execute("DELETE FROM shelf_entry WHERE family_id = ?", (family,))
+    db.execute("DELETE FROM approval WHERE family_id = ?", (family,))
+    db.execute("DELETE FROM idempotency WHERE member_id IN (SELECT id FROM member WHERE family_id = ?)", (family,))
+    db.execute("DELETE FROM session WHERE member_id IN (SELECT id FROM member WHERE family_id = ?)", (family,))
+    db.execute("""UPDATE member SET revoked_at = COALESCE(revoked_at, ?), region = ''
+                  WHERE family_id = ? AND role = 'child'""", (now(), family))
+    return True
 
 
 def _add_license(db, actor, body):

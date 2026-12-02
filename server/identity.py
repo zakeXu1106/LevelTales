@@ -7,11 +7,14 @@ import secrets
 import threading
 
 from . import core
+from . import voice_store
 
 ISSUER = "https://appleid.apple.com"
 KEYS_URL = ISSUER + "/auth/keys"
 _NONCE_TTL = 300
 _INVITE_TTL = 900
+_DELETION_PREPARED = -2
+_DELETION_CANCELLED = -1
 _apple_keys = None
 _key_lock = threading.Lock()
 
@@ -31,6 +34,10 @@ def install(db):
             inviter_id TEXT NOT NULL REFERENCES member(id),
             recipient_id TEXT UNIQUE NOT NULL REFERENCES apple_registration(id),
             expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS account_deletion_receipt (
+            request_hash TEXT PRIMARY KEY, session_hash TEXT,
+            voice_cleanup_pending INTEGER NOT NULL, expires_at INTEGER
         );
     """)
 
@@ -167,7 +174,136 @@ def public(db, method, path, body):
     return _challenge(db) if path == "/sessions/nonce" else _login(db, body, audience)
 
 
+def _deletion_request(body):
+    request_id = body.get("requestId")
+    if body.get("confirm") is True and isinstance(request_id, str) and re.fullmatch(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", request_id
+    ):
+        return _hash(request_id)
+    return None
+
+
+def _deletion_response(pending):
+    return (202 if pending else 200), {"status": "deleted", "voiceCleanupPending": bool(pending)}
+
+
+def account_deletion_status(db, body):
+    """The original random request ID proves possession of the deletion receipt only.
+
+    If none was committed, close this request ID so delayed retries cannot delete
+    the account after the client has resumed using it.
+    """
+    request_hash = _deletion_request(body)
+    if not request_hash:
+        raise core.APIError(400, "account_deletion_confirmation_required")
+    db.execute("DELETE FROM account_deletion_receipt WHERE expires_at <= ?", (core.now(),))
+    receipt = db.execute("""SELECT voice_cleanup_pending FROM account_deletion_receipt
+                            WHERE request_hash = ?""", (request_hash,)).fetchone()
+    if receipt is not None and receipt[0] >= 0:
+        return _deletion_response(receipt[0])
+    if receipt is not None and receipt[0] == _DELETION_PREPARED:
+        db.execute("""UPDATE account_deletion_receipt SET voice_cleanup_pending = ?, session_hash = NULL
+                      WHERE request_hash = ?""", (_DELETION_CANCELLED, request_hash))
+    return 200, {"status": "unconfirmed"}
+
+
+def _forget_registration(db, registration_id):
+    db.execute("DELETE FROM family_invite WHERE recipient_id = ?", (registration_id,))
+    db.execute("DELETE FROM apple_registration WHERE id = ?", (registration_id,))
+
+
+def _erase_account(db, member_id, registration_id):
+    if registration_id:
+        _forget_registration(db, registration_id)
+    member = db.execute("SELECT * FROM member WHERE id = ?", (member_id,)).fetchone()
+    if member is None:
+        return False
+    family = member["family_id"]
+    actor = {"family": family, "member": member_id}
+    voice_store.revoke_member(db, actor, record=False)
+    db.execute("UPDATE voice SET label = '' WHERE owner_member_id = ?", (member_id,))
+    db.execute("""UPDATE voice_challenge SET phrase = '', session_id = '', expires_at = 0
+                  WHERE member_id = ?""", (member_id,))
+    db.execute("DELETE FROM family_invite WHERE inviter_id = ?", (member_id,))
+    db.execute("DELETE FROM approval WHERE member_id = ?", (member_id,))
+    db.execute("DELETE FROM idempotency WHERE member_id = ?", (member_id,))
+    db.execute("""DELETE FROM account_deletion_receipt WHERE session_hash IN (
+                  SELECT token_hash FROM session WHERE member_id = ?)""", (member_id,))
+    db.execute("DELETE FROM session WHERE member_id = ?", (member_id,))
+    # The pseudonymous member key is referenced by consent and operational audit records.
+    db.execute("""UPDATE member SET revoked_at = COALESCE(revoked_at, ?), role = 'deleted',
+                  adult = 0, adult_verified_until = NULL, region = '' WHERE id = ?""",
+               (core.now(), member_id))
+    closed = core.erase_unmanaged_family(db, family)
+    if closed:
+        db.execute("DELETE FROM family_invite WHERE family_id = ?", (family,))
+        for edition in db.execute("SELECT * FROM voice_edition WHERE family_id = ?", (family,)).fetchall():
+            voice_store.invalidate_edition(db, edition, actor)
+        pending = db.execute("""SELECT 1 FROM voice_job WHERE family_id = ? AND kind = 'deletion'
+                                AND status <> 'succeeded' LIMIT 1""", (family,)).fetchone()
+    else:
+        pending = db.execute("""SELECT 1 FROM voice_job WHERE member_id = ? AND kind = 'deletion'
+                                AND status <> 'succeeded' LIMIT 1""", (member_id,)).fetchone()
+    return pending is not None
+
+
+def restore_account_deletion(db, target):
+    member_id, registration_id, request_hash = target.split(":")
+    pending = _erase_account(db, member_id, registration_id)
+    _complete_account_deletion(db, request_hash, pending)
+
+
+def _require_account_deletion(actor, body):
+    if actor["role"] not in {"parent", "adult"} or not actor["adult"] or not actor["family"]:
+        raise core.APIError(403, "adult_account_required")
+    request_hash = _deletion_request(body)
+    if not request_hash:
+        raise core.APIError(400, "account_deletion_confirmation_required")
+    return request_hash
+
+
+def _prepare_account_deletion(db, actor, body):
+    request_hash = _require_account_deletion(actor, body)
+    db.execute("DELETE FROM account_deletion_receipt WHERE expires_at <= ?", (core.now(),))
+    existing = db.execute("""SELECT session_hash, voice_cleanup_pending FROM account_deletion_receipt
+                             WHERE request_hash = ?""", (request_hash,)).fetchone()
+    if existing is None:
+        db.execute("INSERT INTO account_deletion_receipt VALUES (?, ?, ?, ?)",
+                   (request_hash, actor["session_id"], _DELETION_PREPARED, core.now() + core.MAX_SESSION_SECONDS))
+    elif existing["session_hash"] != actor["session_id"] or existing["voice_cleanup_pending"] != _DELETION_PREPARED:
+        raise core.APIError(409, "account_deletion_request_conflict")
+    return 200, {"status": "prepared"}
+
+
+def _delete_account(db, actor, body):
+    request_hash = _require_account_deletion(actor, body)
+    receipt = db.execute("""SELECT 1 FROM account_deletion_receipt WHERE request_hash = ?
+                             AND session_hash = ? AND voice_cleanup_pending = ? AND expires_at > ?""",
+                          (request_hash, actor["session_id"], _DELETION_PREPARED, core.now())).fetchone()
+    if receipt is None:
+        raise core.APIError(409, "account_deletion_request_conflict")
+    member = actor["member"]
+    registration = db.execute("SELECT id FROM apple_registration WHERE member_id = ?", (member,)).fetchone()
+    registration_id = registration["id"] if registration else ""
+    pending = _erase_account(db, member, registration_id)
+    _complete_account_deletion(db, request_hash, pending)
+    # Record only opaque IDs outside the backup so restoring old data reapplies erasure.
+    voice_store._record_tombstone(db, "account", f"{member}:{registration_id}:{request_hash}")
+    return _deletion_response(pending)
+
+
+def _complete_account_deletion(db, request_hash, pending):
+    # Keep only an anonymous receipt so a device can confirm deletion after an extended absence.
+    db.execute("""INSERT INTO account_deletion_receipt VALUES (?, NULL, ?, NULL)
+                  ON CONFLICT(request_hash) DO UPDATE SET voice_cleanup_pending = excluded.voice_cleanup_pending,
+                  session_hash = NULL, expires_at = NULL""", (request_hash, int(pending)))
+
+
 def handle(db, actor, method, path, body):
+    if method == "DELETE" and path == "/account/me":
+        return _delete_account(db, actor, body)
+    if method == "POST" and path == "/account/deletion-requests":
+        return _prepare_account_deletion(db, actor, body)
     if method != "POST":
         return None
     match = re.fullmatch(r"/families/([^/]+)/invites", path)

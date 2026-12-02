@@ -2,6 +2,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import ImagePlayground
+import OSLog
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -9,7 +10,7 @@ import UniformTypeIdentifiers
 import Vision
 
 @MainActor
-private enum AdventurePortraitDisk {
+enum AdventurePortraitDisk {
     private static func directory(for profile: UUID) -> URL {
         URL.applicationSupportDirectory
             .appending(path: "LevelTales/AdventurePortraits", directoryHint: .isDirectory)
@@ -337,24 +338,44 @@ struct AdventurePortraitSettings: View {
         }
     }
 
+    private static let log = Logger(subsystem: "app.leveltales", category: "Portrait")
+
     private func render(useAI: Bool) {
         guard guardParent(), confirmedPermission, let face, job == nil else { return }
         preview = nil
-        perform { token in
+        let started = ContinuousClock.now
+        let mode = useAI ? "ai" : "comic"
+        perform(onTimeout: useAI ? { render(useAI: false) } : nil) { token in
             let data: Data
+            let label: String
             if useAI {
-                data = try await AdventurePortraitImage.aiPortrait(from: face)
+                do {
+                    data = try await AdventurePortraitImage.aiPortrait(from: face)
+                    label = "Apple 智能生成 · 请审核后使用"
+                } catch {
+                    try self.ensureCurrent(token)
+                    Self.log.notice("AI portrait failed; applying local comic filter")
+                    data = try await self.renderComic(from: face)
+                    label = "本机漫画滤镜 · 请审核后使用"
+                }
             } else {
-                let worker = Task.detached(priority: .userInitiated) { try AdventurePortraitImage.comicPortrait(from: face) }
-                data = try await withTaskCancellationHandler(operation: { try await worker.value },
-                                                            onCancel: { worker.cancel() })
+                data = try await self.renderComic(from: face)
+                label = "本机漫画滤镜 · 请审核后使用"
             }
             try self.ensureCurrent(token)
-            self.preview = Preview(data: data, label: useAI ? "Apple 智能生成 · 请审核后使用" : "本机漫画滤镜 · 请审核后使用")
+            self.preview = Preview(data: data, label: label)
+            let elapsed = String(describing: started.duration(to: .now))
+            Self.log.info("Portrait completed mode=\(mode, privacy: .public) elapsed=\(elapsed, privacy: .public)")
         }
     }
 
-    private func perform(_ action: @escaping @MainActor (UUID) async throws -> Void) {
+    private func renderComic(from face: Data) async throws -> Data {
+        let worker = Task.detached(priority: .userInitiated) { try AdventurePortraitImage.comicPortrait(from: face) }
+        return try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                    onCancel: { worker.cancel() })
+    }
+
+    private func perform(onTimeout: (() -> Void)? = nil, _ action: @escaping @MainActor (UUID) async throws -> Void) {
         let token = UUID()
         operation = token
         message = nil
@@ -363,6 +384,7 @@ struct AdventurePortraitSettings: View {
                 try await action(token)
             } catch {
                 if operation == token && !Task.isCancelled {
+                    Self.log.notice("Portrait processing failed")
                     message = (error as? PortraitIssue)?.errorDescription ?? PortraitIssue.rendering.errorDescription
                 }
             }
@@ -376,8 +398,17 @@ struct AdventurePortraitSettings: View {
         timeout = Task { @MainActor in
             try? await Task.sleep(for: .seconds(45))
             guard !Task.isCancelled, operation == token else { return }
-            clearWork()
-            message = "本次处理超时，请重新选择照片再试。"
+            Self.log.notice("Portrait processing timed out")
+            if let onTimeout {
+                operation = nil
+                job?.cancel()
+                job = nil
+                timeout = nil
+                onTimeout()
+            } else {
+                clearWork()
+                message = "本次处理超时，请重新选择照片再试。"
+            }
         }
     }
 

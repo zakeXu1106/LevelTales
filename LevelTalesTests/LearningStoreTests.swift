@@ -86,6 +86,10 @@ final class LearningStoreTests: XCTestCase {
         XCTAssertEqual(reopened.plannedLearningUnitIDs, ["lesson-1"])
         XCTAssertTrue(reopened.isActivityComplete(id: "lesson-1"))
         XCTAssertEqual(reopened.wordRecord(for: "dog")?.storyIDs, ["persisted"])
+        let future = date.addingTimeInterval(14 * 24 * 60 * 60)
+        let afterUpgrade = LearningStore(storageURL: database, now: { future })
+        XCTAssertEqual(afterUpgrade.wordRecord(for: "dog")?.dueAt, reopened.wordRecord(for: "dog")?.dueAt)
+        XCTAssertEqual(afterUpgrade.dueWords(for: .two, limit: 6).first?.lemma, "dog")
     }
     #endif
 

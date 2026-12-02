@@ -8,6 +8,12 @@ struct FamilyHome: View {
     @StateObject private var parentSession = ParentSession()
     @Environment(\.scenePhase) private var phase
     @State private var loadedProfile: UUID?
+    @State private var hasProfileError = false
+    @State private var pendingDeletion = false
+    @State private var deletionRetryFailed = false
+    @AppStorage(AccountDeletionLocalCleanup.key) private var pendingLocalDeletion = false
+    @AppStorage(AccountDeletionLocalCleanup.requestKey) private var pendingRemoteDeletion = ""
+    @State private var navigationRevision = UUID()
     @State private var adventure: AdventureProgress?
     @State private var portraitRevision = UUID()
     private let adventures = AdventureProgressRepository(preferences: .standard)
@@ -15,7 +21,18 @@ struct FamilyHome: View {
     var body: some View {
         NavigationStack {
             Group {
-                if store.family == nil {
+                if pendingDeletion || pendingLocalDeletion || !pendingRemoteDeletion.isEmpty {
+                    VStack(spacing: 14) {
+                        Text(pendingLocalDeletion ? "继续清除本机档案" : "正在确认账号删除结果")
+                        if deletionRetryFailed { Text("暂时无法完成，请重试。") }
+                        if pendingDeletion { ProgressView() }
+                        Button("重试") { Task { await checkAccountDeletionThenLoadProfile() } }
+                            .disabled(pendingDeletion)
+                    }
+                } else if hasProfileError {
+                    ContentUnavailableView("暂时无法打开学习进度", systemImage: "exclamationmark.circle",
+                                           description: Text("原档案仍保存在本机。请重新打开 App 后重试。"))
+                } else if store.family == nil {
                     ContentUnavailableView("暂时无法打开学习档案", systemImage: "person.crop.circle.badge.exclamationmark",
                                            description: Text(store.message ?? "请重新打开 App 后重试。"))
                 } else if loadedProfile != store.family?.profileID {
@@ -27,14 +44,16 @@ struct FamilyHome: View {
                 }
             }
         }
+        .id(navigationRevision)
         .environmentObject(parentSession)
         .task(id: store.family?.profileID) {
-            let profile = store.family?.profileID
-            adventure = profile.flatMap { adventures.load(profile: $0) }
-            loadedProfile = profile
+            await checkAccountDeletionThenLoadProfile()
         }
         .onChange(of: phase) { _, phase in
             parentSession.sceneChanged(phase)
+            if phase == .active && (pendingLocalDeletion || !pendingRemoteDeletion.isEmpty) {
+                Task { await checkAccountDeletionThenLoadProfile() }
+            }
         }
     }
 
@@ -250,11 +269,64 @@ struct FamilyHome: View {
             Section("我的家庭") {
                 NavigationLink("宝宝档案") { ProfileView(store: store) }
                 NavigationLink("主人公形象") { characterSpace(adventure ?? progress, parent: true) }
-                NavigationLink("家庭账号") { FamilySignInView() }
+                NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
                 NavigationLink("购买与恢复") { LearningPurchaseView(purchase: purchase) }
             }
         }
         .navigationTitle("家长空间")
+    }
+
+    private func clearDeletedAccount() throws {
+        guard let profile else { throw LocalCleanupError.unavailable }
+        try StoryDraftStorage(profileID: profile).removeAll()
+        try StoryIllustrationStore.removeAll(for: profile)
+        try AdventurePortraitDisk.delete(for: profile)
+        guard learning.clearLearning() else { throw LocalCleanupError.unavailable }
+        LearningReadingDefinition.clear()
+        adventures.remove(profile: profile)
+        for key in UserDefaults.standard.dictionaryRepresentation().keys
+            where key.hasPrefix("xiaoya.family.edition|") || key.hasPrefix("xiaoya.family.book|") {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        try store.resetFamilyData()
+        adventure = nil
+        parentSession.lock()
+        navigationRevision = UUID()
+        refreshPortrait()
+    }
+
+    private func checkAccountDeletionThenLoadProfile() async {
+        guard !pendingDeletion, !AccountDeletionLocalCleanup.requestInFlight else { return }
+        if AccountDeletionLocalCleanup.isPending || AccountDeletionLocalCleanup.hasUnconfirmedRequest {
+            pendingDeletion = true
+            deletionRetryFailed = false
+            defer { pendingDeletion = false }
+            do {
+                if !AccountDeletionLocalCleanup.isPending { _ = try await AccountDeletionLocalCleanup.recoverReceipt() }
+                if AccountDeletionLocalCleanup.isPending {
+                    FamilyVoiceClient.shared.disconnect()
+                    try AccountDeletionLocalCleanup.finish(clearDeletedAccount)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                deletionRetryFailed = true
+                return
+            }
+        }
+        let profile = store.family?.profileID
+        do {
+            adventure = try profile.flatMap { try adventures.loadForUpgrade(profile: $0) }
+            hasProfileError = false
+        } catch {
+            adventure = nil
+            hasProfileError = true
+        }
+        loadedProfile = profile
+    }
+
+    private enum LocalCleanupError: Error {
+        case unavailable
     }
 
     private func refreshPortrait() { portraitRevision = UUID() }

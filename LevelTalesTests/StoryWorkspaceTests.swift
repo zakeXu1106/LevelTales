@@ -242,6 +242,26 @@ final class StoryWorkspaceTests: XCTestCase {
         XCTAssertNil(draft.illustrations)
     }
 
+    func testAllIllustratedPagesShareTheSavedStoryCharacter() throws {
+        var draft = StoryDraft(age: StoryAgeBand(months: 26))
+        var brief = draft.brief
+        brief.character = .rabbit
+        draft.updateBrief(brief)
+        draft.updateText(StoryText(title: "A Garden", pages: ["A rabbit runs.", "A rabbit sees a tree."]))
+        let version = draft.versionID
+        draft.recordSafety(for: version)
+        let scenes: [StoryIllustrationScene] = [.garden, .meadow]
+        for (page, scene) in scenes.enumerated() {
+            let asset = StoryIllustrationCandidate(id: UUID(), page: page, scene: scene, reviewed: false)
+            draft.stageIllustration(asset, for: version)
+            draft.reviewIllustration(page: page, id: asset.id)
+        }
+        try draft.approve(version)
+        let reopened = try JSONDecoder().decode(StoryDraft.self, from: JSONEncoder().encode(draft))
+        XCTAssertEqual(reopened.illustrations?.map(\.scene), scenes)
+        XCTAssertEqual(reopened.brief.character, .rabbit)
+    }
+
     func testTextRevisionCannotReusePreviousIllustrationsOrReviews() {
         var draft = StoryDraft(age: StoryAgeBand(months: 26))
         draft.updateText(StoryText(title: "A Garden", pages: ["A flower grows.", "The sun is bright.", "The rabbit smiles."]))

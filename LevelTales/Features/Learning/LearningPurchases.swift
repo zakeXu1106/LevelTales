@@ -16,6 +16,8 @@ final class LearningPurchases: ObservableObject {
 
     private var quota: LearningGenerationQuota
     private let now: () -> Date
+    private let familySharingConfigured = Bundle.main.object(forInfoDictionaryKey: "LearningFamilySharingEnabled") as? Bool == true
+    private var entitlements = LearningEntitlementState()
     private var entitlementRevision = 0
     private var entitlementCheck: Task<Void, Never>?
     private var transactionUpdates: Task<Void, Never>?
@@ -31,10 +33,10 @@ final class LearningPurchases: ObservableObject {
         transactionUpdates = Task { [weak self] in
             for await result in StoreKit.Transaction.updates {
                 guard let self, !Task.isCancelled else { return }
-                guard case let .verified(transaction) = result,
-                      transaction.productID == Self.productID else { continue }
-                await self.refreshEntitlements()
+                guard case let .verified(transaction) = result, let entry = Self.entitlement(for: transaction) else { continue }
+                self.applyEntitlement(entry)
                 await transaction.finish()
+                await self.refreshEntitlements()
             }
         }
         entitlementCheck = Task { [weak self] in
@@ -54,6 +56,10 @@ final class LearningPurchases: ObservableObject {
 
     var hasGenerationAllowance: Bool {
         quota.hasAllowance(at: now(), unlocked: isUnlocked)
+    }
+
+    var familySharingAllowed: Bool {
+        familySharingConfigured && product?.isFamilyShareable == true
     }
 
     func prepareForGeneration() async {
@@ -79,7 +85,11 @@ final class LearningPurchases: ObservableObject {
     private func fetchProduct() async {
         defer { isLoadingProduct = false }
         let products = try? await Product.products(for: [Self.productID])
-        product = products?.first { $0.type == .nonConsumable }
+        let previouslyAllowedFamilySharing = familySharingAllowed
+        product = products?.first { $0.id == Self.productID && $0.type == .nonConsumable }
+        if previouslyAllowedFamilySharing != familySharingAllowed {
+            await refreshEntitlements()
+        }
     }
 
     func purchase() async {
@@ -89,11 +99,12 @@ final class LearningPurchases: ObservableObject {
         defer { isWorking = false }
         do {
             switch try await product.purchase() {
-            case .success(.verified(let transaction)) where transaction.productID == Self.productID:
-                if transaction.revocationDate == nil {
-                    entitlementRevision += 1
-                    isUnlocked = true
+            case .success(.verified(let transaction)):
+                guard let entry = Self.entitlement(for: transaction) else {
+                    status = "暂时无法验证这笔购买。请稍后尝试恢复购买。"
+                    return
                 }
+                applyEntitlement(entry)
                 await transaction.finish()
                 await refreshEntitlements()
             case .success:
@@ -127,18 +138,37 @@ final class LearningPurchases: ObservableObject {
     }
 
     private func refreshEntitlements() async {
-        let revision = entitlementRevision + 1
-        entitlementRevision = revision
-        var isEntitled = false
+        entitlementRevision += 1
+        let revision = entitlementRevision
+        var entries: [LearningEntitlementState.Entry] = []
         for await result in StoreKit.Transaction.currentEntitlements {
-            guard case let .verified(transaction) = result,
-                  transaction.productID == Self.productID,
-                  transaction.revocationDate == nil else { continue }
-            isEntitled = true
-            break
+            guard case let .verified(transaction) = result, let entry = Self.entitlement(for: transaction) else { continue }
+            entries.append(entry)
         }
         guard revision == entitlementRevision, !Task.isCancelled else { return }
-        if isUnlocked != isEntitled { isUnlocked = isEntitled }
+        entitlements.replace(with: entries, familySharingAllowed: familySharingAllowed)
+        publishEntitlement()
+    }
+
+    private func applyEntitlement(_ entry: LearningEntitlementState.Entry) {
+        entitlementRevision += 1
+        entitlements.apply(entry, familySharingAllowed: familySharingAllowed)
+        publishEntitlement()
+    }
+
+    private func publishEntitlement() {
+        if isUnlocked != entitlements.isUnlocked { isUnlocked = entitlements.isUnlocked }
+    }
+
+    private static func entitlement(for transaction: StoreKit.Transaction) -> LearningEntitlementState.Entry? {
+        guard transaction.productID == productID, transaction.productType == .nonConsumable else { return nil }
+        let ownership: LearningEntitlementState.Entry.Ownership
+        switch transaction.ownershipType {
+        case .purchased: ownership = .purchased
+        case .familyShared: ownership = .familyShared
+        default: ownership = .unsupported
+        }
+        return .init(id: transaction.id, isRevoked: transaction.revocationDate != nil, ownership: ownership)
     }
 }
 
@@ -152,7 +182,7 @@ struct LearningPurchaseView: View {
             Section("故事生成") {
                 Text("每天可免费生成一个故事。一次购买即可不限次数地生成故事。")
                 Text("无订阅，无广告。学习数据仅保存在此设备。")
-                if purchase.product?.isFamilyShareable == true {
+                if purchase.familySharingAllowed {
                     Text("支持 Apple 家人共享。")
                 }
             }

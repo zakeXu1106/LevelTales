@@ -1,8 +1,11 @@
 import os
 import unittest
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 
-from server import core, identity
+from server import app, core, identity
 
 try:
     import jwt
@@ -107,6 +110,101 @@ class FamilyIdentityTests(unittest.TestCase):
             self.login(bob, "join", invitation=token)
         with self.assertRaisesRegex(core.APIError, "membership_ended"):
             self.login(alice)
+
+    def test_account_deletion_requires_confirmation_and_preserves_other_members(self):
+        app.install(self.db)
+        alice, bob = "synthetic-deletion-subject-a", "synthetic-deletion-subject-b"
+        registration = self.verified(alice)
+        bob_registration = self.verified(bob)
+        parent = self.login(alice, "create")
+        second_session = self.login(alice)
+        invite = app.dispatch(self.db, "POST", f'/v1/families/{parent["familyId"]}/invites', {
+            "registrationId": bob_registration,
+        }, bearer=parent["token"])[1]["invitation"]
+        adult = self.login(bob, "join", invitation=invite)
+        with self.db:
+            child = core.provision(self.db, role="child", family=parent["familyId"])
+        body = {"confirm": True, "requestId": core.new_id()}
+        path = "/v1/account/me"
+        with self.assertRaisesRegex(core.APIError, "adult_account_required"):
+            app.dispatch(self.db, "DELETE", path, body, bearer=child["token"])
+        with self.assertRaisesRegex(core.APIError, "account_deletion_confirmation_required"):
+            app.dispatch(self.db, "DELETE", path, {**body, "confirm": 1}, bearer=parent["token"])
+        book = app.dispatch(self.db, "POST", "/v1/books", {
+            "title": "Shared book", "language": "en", "ageBand": "24-47",
+            "pages": [{"text": "A seed grows."}],
+        }, bearer=parent["token"], key="family-book")[1]
+        app.dispatch(self.db, "POST", "/v1/account/deletion-requests", body, bearer=parent["token"])
+        deletion = app.dispatch(self.db, "DELETE", path, body, bearer=parent["token"])
+        self.assertEqual(deletion, (200, {"status": "deleted", "voiceCleanupPending": False}))
+        self.assertEqual(app.dispatch(self.db, "POST", "/v1/account/deletion-status", body), deletion)
+        with self.assertRaisesRegex(core.APIError, "account_deletion_request_conflict"):
+            app.dispatch(self.db, "DELETE", path, body, bearer=adult["token"])
+        for credential in (parent, second_session):
+            with self.assertRaisesRegex(core.APIError, "authentication_required"):
+                app.dispatch(self.db, "GET", "/v1/session", {}, bearer=credential["token"])
+        self.assertEqual(core.authenticate(self.db, adult["token"])["family"], parent["familyId"])
+        self.assertEqual(core.authenticate(self.db, child["token"])["family"], parent["familyId"])
+        self.assertIsNone(self.db.execute("SELECT * FROM apple_registration WHERE id = ?", (registration,)).fetchone())
+        self.assertEqual(self.db.execute("SELECT title FROM book_version WHERE id = ?", (book["versionId"],)).fetchone()[0],
+                         "Shared book")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM idempotency").fetchone()[0], 0)
+        new_registration = self.login(alice)
+        self.assertEqual(new_registration["status"], "verificationRequired")
+        self.assertNotEqual(new_registration["registrationId"], registration)
+
+    def test_interrupted_deletion_resolves_without_an_account_session(self):
+        app.install(self.db)
+        with self.db:
+            parent = core.provision(self.db, role="parent", adult=True)
+        prepare = "/v1/account/deletion-requests"
+        delete = "/v1/account/me"
+        lookup = "/v1/account/deletion-status"
+        first = {"confirm": True, "requestId": core.new_id()}
+        self.assertEqual(app.dispatch(self.db, "POST", lookup, first), (200, {"status": "unconfirmed"}))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM account_deletion_receipt").fetchone()[0], 0)
+        self.assertEqual(app.dispatch(self.db, "POST", prepare, first, bearer=parent["token"]),
+                         (200, {"status": "prepared"}))
+        self.assertEqual(app.dispatch(self.db, "POST", lookup, first), (200, {"status": "unconfirmed"}))
+        with self.assertRaisesRegex(core.APIError, "account_deletion_request_conflict"):
+            app.dispatch(self.db, "DELETE", delete, first, bearer=parent["token"])
+        second = {"confirm": True, "requestId": core.new_id()}
+        app.dispatch(self.db, "POST", prepare, second, bearer=parent["token"])
+        finished = app.dispatch(self.db, "DELETE", delete, second, bearer=parent["token"])
+        self.assertEqual(app.dispatch(self.db, "POST", lookup, second), finished)
+
+    def test_last_adult_deletion_is_replayed_when_restoring_an_older_database(self):
+        with TemporaryDirectory() as temporary, mock.patch.dict(os.environ, {
+            "LEVELTALES_REVOCATIONS_DB": str(Path(temporary) / "privacy.sqlite3"),
+        }):
+            self.db.close()
+            self.db = core.connect(Path(temporary) / "active.sqlite3")
+            self.addCleanup(self.db.close)
+            app.install(self.db)
+            registration = self.verified("synthetic-last-adult")
+            parent = self.login("synthetic-last-adult", "create")
+            with self.db:
+                child = core.provision(self.db, role="child", family=parent["familyId"])
+            book = app.dispatch(self.db, "POST", "/v1/books", {
+                "title": "Private book", "language": "en", "ageBand": "24-47",
+                "pages": [{"text": "A seed grows."}],
+            }, bearer=parent["token"])[1]
+            with closing(core.connect(Path(temporary) / "older.sqlite3")) as backup:
+                self.db.backup(backup)
+                body = {"confirm": True, "requestId": core.new_id()}
+                app.dispatch(self.db, "POST", "/v1/account/deletion-requests", body, bearer=parent["token"])
+                app.dispatch(self.db, "DELETE", "/v1/account/me", body, bearer=parent["token"])
+                app.install(backup)
+                for database in (self.db, backup):
+                    self.assertEqual(app.dispatch(database, "POST", "/v1/account/deletion-status", body)[1]["status"], "deleted")
+                    self.assertIsNone(database.execute("SELECT * FROM apple_registration WHERE id=?", (registration,)).fetchone())
+                    self.assertIsNone(database.execute("SELECT * FROM book_page WHERE version_id=?", (book["versionId"],)).fetchone())
+                    self.assertEqual(database.execute("SELECT title FROM book_version WHERE id=?", (book["versionId"],)).fetchone()[0], "")
+                    for credential in (parent, child):
+                        with self.assertRaisesRegex(core.APIError, "authentication_required"):
+                            core.authenticate(database, credential["token"])
+                    with database, self.assertRaisesRegex(ValueError, "closed family"):
+                        core.provision(database, role="parent", family=parent["familyId"], adult=True)
 
 
 @unittest.skipUnless(jwt is not None, "Optional Apple verifier requires PyJWT[crypto]")

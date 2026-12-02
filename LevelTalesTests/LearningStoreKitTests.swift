@@ -30,6 +30,8 @@ final class LearningStoreKitTests: XCTestCase {
         let product = try XCTUnwrap(purchases.product)
         XCTAssertEqual(product.id, LearningPurchases.productID)
         XCTAssertEqual(product.type, .nonConsumable)
+        XCTAssertFalse(product.isFamilyShareable)
+        XCTAssertFalse(purchases.familySharingAllowed)
         XCTAssertFalse(product.displayPrice.isEmpty)
 
         await purchases.purchase()

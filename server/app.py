@@ -26,8 +26,8 @@ OPS_FILES = {"/ops": ("ops.html", "text/html; charset=utf-8"),
 
 def install(db):
     core.install(db)
-    voice.install(db)
     identity.install(db)
+    voice.install(db)
 
 
 def _encode(value):
@@ -101,6 +101,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
         db.execute("BEGIN IMMEDIATE" if writing else "BEGIN")
         if method == "POST" and path in {"/sessions/nonce", "/sessions/apple"}:
             result = identity.public(db, method, path, body)
+        elif method == "POST" and path == "/account/deletion-status":
+            result = identity.account_deletion_status(db, body)
         else:
             actor = core.authenticate(db, bearer)
             if key and method == "POST" and (
