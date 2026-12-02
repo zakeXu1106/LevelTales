@@ -1,0 +1,126 @@
+import CryptoKit
+import Foundation
+import XCTest
+@testable import LevelTales
+
+final class FamilyAudioCacheTests: XCTestCase {
+    func testLeaseNeverExtendsServerDeadlineAndRejectsClockRollback() {
+        let issuedAt = Date(timeIntervalSince1970: 1_000)
+        let consentExpiry = Date(timeIntervalSince1970: 1_120)
+        XCTAssertEqual(FamilyAudioCachePolicy.leaseEnd(serverEnd: 1_120, now: issuedAt), consentExpiry)
+        XCTAssertEqual(FamilyAudioCachePolicy.leaseEnd(serverEnd: 99_999, now: issuedAt),
+                       issuedAt.addingTimeInterval(3_600))
+        XCTAssertNil(FamilyAudioCachePolicy.leaseEnd(serverEnd: 999, now: issuedAt))
+        XCTAssertFalse(FamilyAudioCachePolicy.leaseIsValid(
+            since: issuedAt, until: consentExpiry, now: issuedAt.addingTimeInterval(-1)
+        ))
+        XCTAssertTrue(FamilyAudioCachePolicy.leaseIsValid(
+            since: issuedAt, until: consentExpiry, now: issuedAt.addingTimeInterval(119)
+        ))
+        XCTAssertFalse(FamilyAudioCachePolicy.leaseIsValid(since: issuedAt, until: consentExpiry, now: consentExpiry))
+    }
+
+    func testPageRangesUseExactSamplesAndRejectInvalidPageBounds() {
+        XCTAssertEqual(FamilyAudioCachePolicy.pageByteRanges(startFrames: [0, 17, 41], totalBytes: 100, pageCount: 3),
+                       [0..<34, 34..<82, 82..<100])
+        for frames in [[0, 17], [0, 41, 41], [1, 17, 41], [0, 17, 51], [0, -1, 41], [0, 1, Int.max]] {
+            XCTAssertNil(FamilyAudioCachePolicy.pageByteRanges(startFrames: frames, totalBytes: 100, pageCount: 3))
+        }
+    }
+
+    func testCompleteCacheSurvivesReopenAndStaysScopedToItsMemberAndBookVersion() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = FamilyAudioCache(root: root)
+        let book = makeBook()
+        let scope = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        let now = Date.now
+        let wav = makeWAV()
+        let manifest = makeManifest(wav: wav, digest: digest(wav))
+
+        try cache.store(wav, manifest: manifest, edition: "edition", book: book,
+                        scope: scope, label: "爸爸", mode: "fixture", checkedAt: now,
+                        validUntil: now.addingTimeInterval(3_600))
+
+        let reopened = FamilyAudioCache(root: root)
+        XCTAssertEqual(reopened.records(for: book, scope: scope).first?.label, "爸爸")
+        XCTAssertTrue(reopened.records(for: book, scope: other).isEmpty)
+        XCTAssertNil(reopened.page(edition: "/../edition", page: 1, scope: scope))
+        for page in 1...book.pages.count {
+            let path = try XCTUnwrap(reopened.page(edition: "edition", page: page, scope: scope))
+            let payload = try Data(contentsOf: path)
+            let parsed = try VoicePCM(prefix: payload)
+            let expected = page == 1 ? (44..<78) : (78..<144)
+            XCTAssertEqual(payload.subdata(in: parsed.start..<(parsed.start + parsed.byteCount)), wav.subdata(in: expected))
+        }
+
+        let revised = VoiceBook(id: book.id, versionID: UUID(), title: book.title, locale: book.locale,
+                                ageMonths: book.ageMonths, pages: book.pages)
+        XCTAssertTrue(reopened.records(for: revised, scope: scope).isEmpty)
+        XCTAssertNil(reopened.page(edition: "edition", page: 1, scope: scope))
+    }
+
+    func testBadDigestFailsWithoutPublishingAndTamperingInvalidatesCompleteCopy() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = FamilyAudioCache(root: root)
+        let book = makeBook()
+        let scope = String(repeating: "a", count: 64)
+        let now = Date.now
+        let until = now.addingTimeInterval(60)
+        let wav = makeWAV()
+        let invalid = makeManifest(wav: wav, digest: String(repeating: "0", count: 64))
+        XCTAssertThrowsError(try cache.store(wav, manifest: invalid, edition: "edition", book: book,
+                                             scope: scope, label: "爸爸", mode: "fixture", checkedAt: now, validUntil: until))
+        XCTAssertTrue(cache.records(for: book, scope: scope).isEmpty)
+
+        let valid = makeManifest(wav: wav, digest: digest(wav))
+        try cache.store(wav, manifest: valid, edition: "edition", book: book,
+                        scope: scope, label: "爸爸", mode: "fixture", checkedAt: now, validUntil: until)
+        let first = try XCTUnwrap(cache.page(edition: "edition", page: 1, scope: scope))
+        try Data([1, 2, 3]).write(to: first)
+        XCTAssertNil(cache.page(edition: "edition", page: 1, scope: scope))
+        XCTAssertNil(cache.page(edition: "edition", page: 2, scope: scope))
+    }
+
+    func testExplicitInvalidationClearsBookAndAllPages() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = FamilyAudioCache(root: root)
+        let book = makeBook()
+        let scope = String(repeating: "a", count: 64)
+        let now = Date.now
+        let wav = makeWAV()
+        try cache.store(wav, manifest: makeManifest(wav: wav, digest: digest(wav)), edition: "edition", book: book,
+                        scope: scope, label: "爸爸", mode: "fixture", checkedAt: now,
+                        validUntil: now.addingTimeInterval(60))
+        cache.removeAll()
+        XCTAssertTrue(cache.records(for: book, scope: scope).isEmpty)
+        XCTAssertNil(cache.page(edition: "edition", page: 1, scope: scope))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
+    private func temporaryRoot() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    private func makeBook() -> VoiceBook {
+        VoiceBook(id: UUID(), versionID: UUID(), title: "Test", locale: "en-US", ageMonths: 36, pages: ["One", "Two"])
+    }
+
+    private func makeWAV() -> Data {
+        Data([82, 73, 70, 70, 136, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32,
+              16, 0, 0, 0, 1, 0, 1, 0, 128, 62, 0, 0, 0, 125, 0, 0,
+              2, 0, 16, 0, 100, 97, 116, 97, 100, 0, 0, 0] + Array(UInt8(0)..<100))
+    }
+
+    private func makeManifest(wav: Data, digest: String) -> FamilyAudioManifest.Offline {
+        FamilyAudioManifest.Offline(until: 10_000, bytes: wav.count, sha256: digest, pageStartFrames: [0, 17],
+                                    downloadUrl: "/v1/editions/edition/download")
+    }
+
+    private func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}

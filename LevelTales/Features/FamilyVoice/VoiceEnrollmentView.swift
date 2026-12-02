@@ -22,6 +22,12 @@ private final class EnrollmentRecorder: ObservableObject {
     private var file: URL?
     private var timer: Task<Void, Never>?
     private var epoch = UUID()
+    private let scratch = FileManager.default.temporaryDirectory.appending(path: "FamilyVoiceEnrollment", directoryHint: .isDirectory)
+
+    init() {
+        // Clear files left behind if the process was interrupted during recording.
+        try? FileManager.default.removeItem(at: scratch)
+    }
 
     func start(_ clip: Clip) async throws {
         let generation = epoch
@@ -33,10 +39,11 @@ private final class EnrollmentRecorder: ObservableObject {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent("family-voice-" + UUID().uuidString).appendingPathExtension("wav")
+        let path = scratch.appending(path: UUID().uuidString + ".wav")
         file = path
         do {
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true,
+                                                   attributes: [.protectionKey: FileProtectionType.complete])
             let recording = try AVAudioRecorder(url: path, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
@@ -101,6 +108,7 @@ struct VoiceEnrollmentView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var challengeID: String?
+    @State private var providerMode: String?
     @State private var statementVersion = ""
     @State private var phrase = ""
     @State private var statement = ""
@@ -120,8 +128,13 @@ struct VoiceEnrollmentView: View {
                 Button("返回声音列表") { dismiss() }
             } else {
                 Section("声音本人授权") {
-                    Text("仅限成年家庭成员为本人操作。录音会传到当前私有测试服务。测试服务使用固定音效，家人可以在多本绘本中复用已启用的声音。")
-                    Text("本人可以删除样本、音色或撤销授权。撤销后会停止取流并清理派生音频，已发送的短缓冲可能播完。未提交的临时文件会在离开本页时清除。")
+                    Text("仅限成年家庭成员为本人操作。录音会传到当前的私有家庭服务。已启用的声音可在多本家庭绘本中使用。")
+                    if providerMode == "fixture" {
+                        Text("当前服务使用固定测试音效。")
+                    } else if providerMode == "cosyvoice" {
+                        Text("家庭服务会将声音样本交给阿里云百炼创建供本家庭使用的声音模型。")
+                    }
+                    Text("本人可以删除样本、音色或撤销授权。本机立即停用已撤销的音轨。其他正在离线的设备在重新联网核验或离线授权到期后停用。未提交的录音会在离开本页时清除。")
                     TextField("家庭称谓，例如妈妈", text: $label)
                     Toggle("我是声音本人，已成年，同意上述用途及本次录音上传", isOn: $confirmed)
                         .onChange(of: confirmed) { if !confirmed { reset() } }
@@ -130,7 +143,7 @@ struct VoiceEnrollmentView: View {
                     Section("本次授权") {
                         Button(challengeID == nil ? "开始本人验证" : "重新获取挑战") {
                             run { try await getChallenge() }
-                        }.disabled(operation != nil || consentID != nil)
+                        }.disabled(operation != nil)
                         if challengeID != nil {
                             Text(phrase)
                             capture(.challenge)
@@ -145,7 +158,7 @@ struct VoiceEnrollmentView: View {
                             Button("导入本人样本") { importer = true }
                                 .disabled(recorder.active != nil || operation != nil)
                         }
-                        Button("提交授权并建立测试音色") { run { try await submit() } }
+                        Button(providerMode == "fixture" ? "提交授权并建立测试音色" : "同意百炼处理并建立家庭音色") { run { try await submit() } }
                             .disabled(recorder.clips.count != 3 || recorder.active != nil || operation != nil ||
                                       label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -188,11 +201,14 @@ struct VoiceEnrollmentView: View {
     private func getChallenge() async throws {
         recorder.clear()
         challengeID = nil
+        providerMode = nil
+        consentID = nil
         let response = try await client.object("/voice-consents/challenges", "POST", [:])
-        guard response["mode"] as? String == "fixture",
+        guard let mode = response["mode"] as? String, ["fixture", "cosyvoice"].contains(mode),
               let words = response["phrase"] as? String, let terms = response["statement"] as? String else {
-            throw VoiceFailure("此测试版仅支持本地测试声音服务。")
+            throw VoiceFailure("无法确认声音服务及本次授权内容，请稍后重试。")
         }
+        providerMode = mode
         statementVersion = try voiceField("statementVersion", in: response)
         phrase = words
         statement = terms
@@ -207,7 +223,7 @@ struct VoiceEnrollmentView: View {
     }
 
     private func submit() async throws {
-        guard confirmed, let challenge = challengeID else { return }
+        guard confirmed, let challenge = challengeID, let providerMode else { return }
         let consent: String
         if let consentID { consent = consentID }
         else {
@@ -215,14 +231,15 @@ struct VoiceEnrollmentView: View {
             let terms = try await upload(.statement, challenge: challenge)
             let response = try await client.object("/voice-consents", "POST", [
                 "challengeId": challenge, "challengeAssetId": evidence, "statementAssetId": terms,
-                "statementVersion": statementVersion, "selfConfirmed": true
+                "statementVersion": statementVersion, "selfConfirmed": true, "providerMode": providerMode
             ])
             consent = try voiceField("consentId", in: response)
             consentID = consent
         }
         let sample = try await upload(.sample, challenge: challenge)
         let result = try await client.object("/voices", "POST", [
-            "consentId": consent, "sampleAssetId": sample, "label": label, "selfConfirmed": true
+            "consentId": consent, "sampleAssetId": sample, "label": label, "selfConfirmed": true,
+            "providerMode": providerMode
         ])
         job = try voiceField("jobId", in: result)
         recorder.clear()
@@ -248,6 +265,7 @@ struct VoiceEnrollmentView: View {
         operation = nil
         recorder.clear()
         challengeID = nil
+        providerMode = nil
         consentID = nil
     }
 }

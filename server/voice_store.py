@@ -111,6 +111,15 @@ CREATE TABLE IF NOT EXISTS voice_audit (
     id TEXT PRIMARY KEY, family_id TEXT NOT NULL, member_id TEXT NOT NULL,
     action TEXT NOT NULL, target_id TEXT NOT NULL, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS voice_recording_attestation (
+    revision_id TEXT PRIMARY KEY REFERENCES voice_revision(id),
+    review_digest TEXT NOT NULL, checked_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS voice_edition_bundle (
+    edition_id TEXT PRIMARY KEY REFERENCES voice_edition(id),
+    asset_id TEXT NOT NULL REFERENCES voice_media(id),
+    sample_rate INTEGER NOT NULL, page_start_frames TEXT NOT NULL
+);
 """
 
 
@@ -192,6 +201,19 @@ def install(db):
     db.execute("CREATE TABLE IF NOT EXISTS voice_ledger_binding(journal_id TEXT PRIMARY KEY, applied INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS voice_blocked_version(version_id TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS voice_file_sweep (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL)")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(voice_challenge)")}
+        if "provider_name" not in columns:
+            db.execute("ALTER TABLE voice_challenge ADD COLUMN provider_name TEXT NOT NULL DEFAULT 'fixture'")
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(voice_revision)")}
+        if "provider_name" not in columns:
+            db.execute("ALTER TABLE voice_revision ADD COLUMN provider_name TEXT NOT NULL DEFAULT 'fixture'")
+        if "provider_submitted_at" not in columns:
+            db.execute("ALTER TABLE voice_revision ADD COLUMN provider_submitted_at INTEGER")
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(voice_edition)")}
+        if "provider_name" not in columns:
+            db.execute("ALTER TABLE voice_edition ADD COLUMN provider_name TEXT NOT NULL DEFAULT 'fixture'")
     path = _journal_path(db)
     if path is None:
         db.execute("INSERT INTO voice_ledger_binding SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM voice_ledger_binding)", (uid(),))
@@ -391,7 +413,9 @@ def cancel_work(db, kind, target):
 
 def edition_assets(db, edition_id):
     return [("media", row["asset_id"], None) for row in db.execute(
-        "SELECT asset_id FROM voice_page_track WHERE edition_id=?", (edition_id,)
+        """SELECT asset_id FROM voice_page_track WHERE edition_id=?
+           UNION ALL SELECT asset_id FROM voice_edition_bundle WHERE edition_id=?""",
+        (edition_id, edition_id)
     )]
 
 
@@ -451,6 +475,7 @@ def revoke_consent(db, actor, consent, action="consent_revoked", *, record=True)
     entries = [("media", consent["challenge_asset_id"], None),
                ("media", consent["statement_asset_id"], None)]
     if row is not None:
+        db.execute("DELETE FROM voice_recording_attestation WHERE revision_id=?", (row["id"],))
         db.execute("UPDATE voice_revision SET state='deleting' WHERE id=?", (row["id"],))
         db.execute("UPDATE voice_cast_grant SET revoked_at=? WHERE voice_revision_id=? AND revoked_at IS NULL",
                    (now(), row["id"]))

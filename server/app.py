@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
+import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
@@ -208,14 +210,41 @@ def make_server(db_path, port):
     return http
 
 
+def review_voice_recordings(db, revision_id):
+    if not sys.stdin.isatty():
+        raise ValueError("recording review requires an interactive operator terminal")
+    with db:
+        db.execute("BEGIN")
+        row, phrase, binding, recordings = voice.recording_review(db, revision_id)
+    print("Expected challenge:", phrase)
+    print("Expected authorization statement:", voice.STATEMENT)
+    print("Verify the adult's identity independently and confirm the same speaker in all recordings.")
+    for name in ("challenge", "statement", "sample"):
+        print("Playing:", name, flush=True)
+        subprocess.run(["ffplay", "-f", "wav", "-autoexit", "-nodisp", "-loglevel", "error", "-i", "pipe:0"],
+                       input=recordings[name], check=True, timeout=90)
+    choice = input("Type 'approve' after verifying all recordings, or 'revoke' if authorization cannot be verified: ")
+    if choice == "approve":
+        voice.attest_recording(db, revision_id, binding)
+        print("Review recorded. Voice creation is now queued.")
+    elif choice == "revoke":
+        with voice.write_transaction(db):
+            actor = voice.member_actor(db, row["family_id"], row["owner_member_id"])
+            consent = voice.owner_consent(db, actor, row["consent_id"])
+            voice.revoke_consent(db, actor, consent, action="recording_review_rejected")
+        print("Consent revoked. Deletion queued.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="var/family.sqlite3")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="listen on loopback only")
     serve.add_argument("--port", type=int, default=8765)
-    worker = commands.add_parser("worker", help="process local fixture jobs")
+    worker = commands.add_parser("worker", help="process voice and deletion jobs")
     worker.add_argument("--once", action="store_true", help="drain currently available work and exit")
+    record = commands.add_parser("review-recording", help="verify a pending real voice enrollment locally with ffplay")
+    record.add_argument("--revision", required=True)
     commands.add_parser("seed", help="install original, licensed demo books")
     provision = commands.add_parser("provision", help="issue a private, temporary test credential")
     provision.add_argument("--role", choices=sorted(core.ROLES), required=True)
@@ -251,6 +280,11 @@ def main(argv=None):
                 if args.once:
                     break
                 time.sleep(0.5)
+        elif args.command == "review-recording":
+            try:
+                review_voice_recordings(db, args.revision)
+            except (APIError, ValueError, OSError, subprocess.SubprocessError) as error:
+                parser.error(str(error))
         else:
             with make_server(database, args.port) as http:
                 print(f"LevelTales: http://127.0.0.1:{http.server_port}", flush=True)

@@ -46,6 +46,7 @@ struct BookAudioSetup: View {
     @State private var pending: [String: String]?
     @State private var pendingFinished = false
     @State private var ready = false
+    @State private var cachePreparation: Task<Void, Never>?
     @State private var problem: String?
 
     private var canEditCast: Bool {
@@ -68,6 +69,9 @@ struct BookAudioSetup: View {
                         publish(edition)
                     } else {
                         pendingFinished = true
+                        if update.status == "failed" {
+                            problem = "家庭音色暂不可用，可在共读页使用设备朗读。"
+                        }
                     }
                 }
                 Button("返回声音选择") {
@@ -79,6 +83,7 @@ struct BookAudioSetup: View {
                 submissionControls
             }
             if submitting { ProgressView() }
+            if cachePreparation != nil { ProgressView("正在保存完整有声版") }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
         .navigationTitle("家长生成有声版")
@@ -87,8 +92,10 @@ struct BookAudioSetup: View {
             requestedCast = nil
             grants = []
         }
-        .onDisappear { submission?.cancel() }
+        .onDisappear { submission?.cancel(); cachePreparation?.cancel() }
         .task(id: "\(client.generation)|\(client.connected)") {
+            cachePreparation?.cancel()
+            cachePreparation = nil
             pending = nil
             pendingFinished = false
             approved = false
@@ -313,7 +320,7 @@ struct BookAudioSetup: View {
             }
         } catch is CancellationError {} catch {
             if reviewedCast.usesRoles { grants = [] }
-            problem = error.localizedDescription
+            problem = "家庭音色暂不可用，可在共读页使用设备朗读。\n" + error.localizedDescription
         }
     }
 
@@ -324,6 +331,23 @@ struct BookAudioSetup: View {
         pendingFinished = false
         approved = false
         ready = true
+        cachePreparation?.cancel()
+        let generation = client.generation
+        cachePreparation = Task {
+            defer { if generation == client.generation { cachePreparation = nil } }
+            do {
+                let editions = try await client.narrations(for: book)
+                guard let narration = editions.first(where: { $0.editionId == edition }) else {
+                    throw VoiceFailure("家庭服务未能确认刚生成的有声版。")
+                }
+                try await client.prepareCachedEdition(narration, for: book)
+            } catch is CancellationError {
+            } catch {
+                if generation == client.generation && !Task.isCancelled {
+                    problem = "未能把有声版保存到本机，可在共读页使用设备朗读。\n" + error.localizedDescription
+                }
+            }
+        }
     }
 }
 

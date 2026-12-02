@@ -20,6 +20,7 @@ struct FamilyVoice: Decodable, Identifiable {
     let label: String
     let status: String
     let owned: Bool
+    let mode: String?
     let consentId: String?
     let sourceAssetId: String?
     let previewHeard: Bool?
@@ -67,7 +68,8 @@ struct VoiceJob: Decodable {
         case "failed": return "处理失败" + (error.map { " · " + $0 } ?? "")
         case "cancelled": return "任务已取消"
         case "retry_wait": return "等待服务重试"
-        case "queued": return "已排队"
+        case "queued":
+            return stage == "awaiting_recording_review" ? "等待核验声音本人授权" : "已排队"
         default: return "正在处理（\(completed)/\(total)）"
         }
     }
@@ -104,6 +106,11 @@ final class FamilyVoiceClient: ObservableObject {
     @Published private(set) var libraryScope: String?
     private var scope = ""
     private let session: URLSession
+    private let audioSession: URLSession
+    private var cacheScope = ""
+    private let audioCache = FamilyAudioCache()
+    private var cacheGeneration = UUID()
+    private var validatedEditions: Set<String> = []
 
     private init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -114,6 +121,16 @@ final class FamilyVoiceClient: ObservableObject {
         configuration.timeoutIntervalForResource = 30
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
+        configuration.timeoutIntervalForResource = 180
+        audioSession = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
+        if let saved = FamilyAudioSessionKeychain.load(), FamilyAudioCachePolicy.validDigest(saved.scope) {
+            origin = saved.address
+            bearer = saved.token
+            cacheScope = saved.scope
+            connected = true
+            let attempt = generation
+            Task { [weak self] in await self?.restore(attempt) }
+        }
     }
 
     var address: String { origin?.absoluteString ?? "" }
@@ -122,6 +139,9 @@ final class FamilyVoiceClient: ObservableObject {
 
     func disconnect() {
         generation = UUID()
+        FamilyAudioSessionKeychain.clear()
+        invalidateCachedAudio()
+        cacheScope = ""
         connected = false
         isParentSession = false
         canManageVoices = false
@@ -152,21 +172,57 @@ final class FamilyVoiceClient: ObservableObject {
         origin = url
         bearer = token
         do {
-            let me = try await object("/session")
-            guard let family = me["familyId"] as? String, let member = me["memberId"] as? String,
-                  !family.isEmpty, !member.isEmpty else { throw VoiceFailure("服务未能确认家庭身份。") }
-            scope = SHA256.hash(data: Data((url.absoluteString + "|" + family).utf8))
-                .map { String(format: "%02x", $0) }.joined()
-            libraryScope = scope
-            let role = me["role"] as? String
-            let adult = me["adult"] as? Bool == true
-            isParentSession = role == "parent" && adult
-            canManageVoices = adult && (role == "parent" || role == "adult")
+            try await establishSession(at: url)
             try await refresh()
             connected = true
+            FamilyAudioSessionKeychain(address: url, token: token, scope: cacheScope).save()
         } catch {
             if generation == attempt { disconnect() }
             throw error
+        }
+    }
+
+    private func restore(_ attempt: UUID) async {
+        guard let origin else { return }
+        do {
+            try await establishSession(at: origin, expectedCacheScope: cacheScope)
+            try await refresh()
+        } catch is CancellationError {
+        } catch {
+            if generation == attempt && !Self.transportUnavailable(error) { disconnect() }
+        }
+    }
+
+    private func establishSession(at url: URL, expectedCacheScope: String? = nil) async throws {
+        let me = try await object("/session")
+        guard let family = me["familyId"] as? String, let member = me["memberId"] as? String,
+              !family.isEmpty, !member.isEmpty else { throw VoiceFailure("服务未能确认家庭身份。") }
+        let familyScope = Self.digest(url.absoluteString + "|" + family)
+        let memberScope = Self.digest(familyScope + "|" + member)
+        guard expectedCacheScope == nil || expectedCacheScope == memberScope else {
+            throw VoiceFailure("服务未能确认本机保存的家庭身份。")
+        }
+        scope = familyScope
+        cacheScope = memberScope
+        libraryScope = scope
+        let role = me["role"] as? String
+        let adult = me["adult"] as? Bool == true
+        isParentSession = role == "parent" && adult
+        canManageVoices = adult && (role == "parent" || role == "adult")
+    }
+
+    private static func digest(_ string: String) -> String {
+        SHA256.hash(data: Data(string.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func transportUnavailable(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
+             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
+            return true
+        default:
+            return false
         }
     }
 
@@ -176,7 +232,9 @@ final class FamilyVoiceClient: ObservableObject {
         voices = try await decode(ListResponse.self, "/voices").voices
     }
 
-    private func data(_ path: String, method: String, body: [String: Any]?, range: String? = nil, key: String? = nil, ifMatch: String? = nil, query: [URLQueryItem] = []) async throws -> (Data, HTTPURLResponse) {
+    private func data(_ path: String, method: String, body: [String: Any]?, range: String? = nil,
+                      key: String? = nil, ifMatch: String? = nil, query: [URLQueryItem] = [],
+                      completeAudio: Bool = false) async throws -> (Data, HTTPURLResponse) {
         guard let origin, path.hasPrefix("/"), !path.contains(".."),
               !path.contains("?"), !path.contains("#") else { throw VoiceFailure("请先连接本人家庭会话。") }
         let start = generation
@@ -193,7 +251,8 @@ final class FamilyVoiceClient: ObservableObject {
         if let ifMatch { request.setValue(ifMatch, forHTTPHeaderField: "If-Match") }
         if let key { request.setValue(key, forHTTPHeaderField: "Idempotency-Key") }
         if let range { request.setValue(range, forHTTPHeaderField: "Range") }
-        let (data, response) = try await session.data(for: request)
+        let transport = completeAudio ? audioSession : session
+        let (data, response) = try await transport.data(for: request)
         try Task.checkCancellation()
         guard start == generation else { throw CancellationError() }
         guard let http = response as? HTTPURLResponse else { throw VoiceFailure("家庭服务未响应。") }
@@ -204,6 +263,7 @@ final class FamilyVoiceClient: ObservableObject {
             let explanations = [
                 "adult_verification_required": "请先由服务核验授权人本人的成年身份。",
                 "challenge_inactive": "挑战已过期，请重新获取挑战并录制。",
+                "voice_provider_mode_changed": "声音服务配置已更新，请重新获取挑战并确认授权。",
                 "invalid_wav": "请选择 16 位 PCM 单声道 WAV 音频。",
                 "sample_duration": "样本需 10–60 秒有效语音，授权录音至少 1 秒。",
                 "sample_clipped": "声音严重失真，请稍微远离麦克风重新录制。",
@@ -223,6 +283,10 @@ final class FamilyVoiceClient: ObservableObject {
 
     func object(_ path: String, _ method: String = "GET", _ body: [String: Any]? = nil, key: String? = nil, ifMatch: String? = nil) async throws -> [String: Any] {
         let (bytes, _) = try await data(path, method: method, body: body, key: key, ifMatch: ifMatch)
+        if ((path.hasPrefix("/voice-consents/") || path.hasPrefix("/cast-grants/")) && path.hasSuffix("/revoke")) ||
+            (path.hasPrefix("/voices/") && (method == "DELETE" || path.hasSuffix("/deactivate"))) {
+            invalidateCachedAudio()
+        }
         if bytes.isEmpty { return [:] }
         guard let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
             throw VoiceFailure("家庭服务响应格式有误。")
@@ -264,23 +328,128 @@ final class FamilyVoiceClient: ObservableObject {
     struct Narration: Decodable, Identifiable {
         let editionId: String
         let label: String
+        let mode: String?
         var id: String { editionId }
+        var isFixture: Bool { mode == "fixture" }
     }
 
     func narrations(for book: VoiceBook) async throws -> [Narration] {
         guard connected else { return [] }
-        let version: String
-        if book.isTemplate {
-            version = book.versionID.uuidString.lowercased()
-        } else {
-            let key = "xiaoya.family.book|" + scope + "|" + book.id.uuidString
-            guard let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
-                  saved["localRevision"] == book.versionID.uuidString.lowercased(),
-                  let remote = saved["versionId"] else { return [] }
-            version = remote
+        let records = audioCache.records(for: book, scope: cacheScope)
+        do {
+            // On cold launch, confirm the current account before discovering online assets.
+            if scope.isEmpty, let origin { try await establishSession(at: origin, expectedCacheScope: cacheScope) }
+            guard let version = remoteVersion(for: book) else {
+                removeCachedEditions(records)
+                return []
+            }
+            struct Editions: Decodable { let items: [Narration]; let mode: String? }
+            let response = try await decode(Editions.self, "/versions/" + version + "/editions")
+            let result = response.items.map {
+                Narration(editionId: $0.editionId, label: $0.label, mode: $0.mode ?? response.mode)
+            }
+            let allowed = Set(result.map(\.editionId))
+            removeCachedEditions(records.filter { !allowed.contains($0.edition) })
+            return result
+        } catch where Self.transportUnavailable(error) {
+            return audioCache.records(for: book, scope: cacheScope).map {
+                Narration(editionId: $0.edition, label: $0.label, mode: $0.mode)
+            }
+        } catch {
+            if !(error is CancellationError) { removeCachedEditions(records) }
+            throw error
         }
-        struct Editions: Decodable { let items: [Narration] }
-        return try await decode(Editions.self, "/versions/" + version + "/editions").items
+    }
+
+    /// Rechecks authorization before every listening session. A complete verified copy can
+    /// cover transport loss, but an HTTP/authentication failure can never grant offline access.
+    func prepareCachedEdition(_ narration: Narration, for book: VoiceBook) async throws {
+        let edition = narration.editionId
+        guard connected, FamilyAudioCachePolicy.validIdentifier(edition) else {
+            throw VoiceFailure("此家庭有声版暂时不可用。")
+        }
+        guard !book.pages.isEmpty else { throw VoiceFailure("此绘本没有可播放页面。") }
+        let requestScope = cacheScope
+        let attempt = cacheGeneration
+        let path = "/editions/" + edition
+        let checkedAt = Date.now
+        validatedEditions.remove(edition)
+        do {
+            if scope.isEmpty, let origin { try await establishSession(at: origin, expectedCacheScope: cacheScope) }
+            let manifest = try await decode(FamilyAudioManifest.self, path + "/manifest")
+            guard manifest.editionId == edition, manifest.versionId == remoteVersion(for: book),
+                  manifest.pages.map(\.pageNo).sorted() == Array(1...book.pages.count) else {
+                throw VoiceFailure("此有声版和本机绘本的版本不一致。")
+            }
+            guard attempt == cacheGeneration, requestScope == cacheScope else { throw CancellationError() }
+            guard let offline = manifest.offline else {
+                removeCachedEdition(edition)
+                return  // Continue over the protected streaming route for older server deployments.
+            }
+            guard offline.downloadUrl == "/v1" + path + "/download",
+                  (44...FamilyAudioCachePolicy.maxBytes).contains(offline.bytes),
+                  FamilyAudioCachePolicy.validDigest(offline.sha256),
+                  let until = FamilyAudioCachePolicy.leaseEnd(serverEnd: offline.until, now: checkedAt) else {
+                throw VoiceFailure("此家庭有声版的离线校验信息不完整。")
+            }
+            let existing = try audioCache.renew(edition: edition, book: book, scope: requestScope,
+                                                 label: narration.label, mode: narration.mode, digest: offline.sha256,
+                                                 pageCount: book.pages.count, checkedAt: checkedAt, validUntil: until)
+            if !existing {
+                removeCachedEdition(edition)
+                let (bytes, response) = try await data(path + "/download", method: "GET", body: nil, completeAudio: true)
+                guard attempt == cacheGeneration, requestScope == cacheScope else { throw CancellationError() }
+                guard response.statusCode == 200 else { throw VoiceFailure("家庭服务未提供完整的有声绘本。") }
+                try audioCache.store(bytes, manifest: offline, edition: edition, book: book,
+                                     scope: requestScope, label: narration.label, mode: narration.mode,
+                                     checkedAt: checkedAt, validUntil: until)
+            }
+            try Task.checkCancellation()
+            guard attempt == cacheGeneration, requestScope == cacheScope else { throw CancellationError() }
+            validatedEditions.insert(edition)
+        } catch where Self.transportUnavailable(error) {
+            guard attempt == cacheGeneration, requestScope == cacheScope,
+                  audioCache.records(for: book, scope: requestScope).contains(where: { $0.edition == edition }) else {
+                throw error
+            }
+            validatedEditions.insert(edition)
+        } catch {
+            if !(error is CancellationError), attempt == cacheGeneration, requestScope == cacheScope {
+                removeCachedEdition(edition)
+            }
+            throw error
+        }
+    }
+
+    func cachedPage(edition: String, page: Int) -> URL? {
+        guard connected, validatedEditions.contains(edition) else { return nil }
+        return audioCache.page(edition: edition, page: page, scope: cacheScope)
+    }
+
+    func invalidateCachedAudio() {
+        cacheGeneration = UUID()
+        validatedEditions.removeAll()
+        audioCache.removeAll()
+        editionChange = UUID()
+    }
+
+    private func remoteVersion(for book: VoiceBook) -> String? {
+        if book.isTemplate { return book.versionID.uuidString.lowercased() }
+        let local = book.versionID.uuidString.lowercased()
+        let key = "xiaoya.family.book|" + scope + "|" + book.id.uuidString
+        guard let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String],
+              saved["localRevision"] == local, let remote = saved["versionId"],
+              FamilyAudioCachePolicy.validIdentifier(remote) else { return nil }
+        return remote
+    }
+
+    private func removeCachedEditions(_ records: [FamilyAudioCache.Record]) {
+        for record in records { removeCachedEdition(record.edition) }
+    }
+
+    private func removeCachedEdition(_ id: String) {
+        audioCache.remove(edition: id, scope: cacheScope)
+        validatedEditions.remove(id)
     }
 
     func approvedVersion(for book: VoiceBook) async throws -> String {
@@ -344,7 +513,6 @@ final class FamilyVoiceClient: ObservableObject {
     func respondToCastGrant(_ grant: CastGrant, approve: Bool) async throws {
         let action = approve ? "approve" : "revoke"
         _ = try await object("/cast-grants/" + grant.id + "/" + action, "POST", [:])
-        if !approve { editionChange = UUID() }
     }
 
     func pending(for book: VoiceBook) -> [String: String]? {

@@ -14,6 +14,7 @@ struct LibraryReaderView: View {
     @State private var autoFlip = false
     @State private var sleepMode = false
     @State private var audioError: String?
+    @State private var cachedPlaybackEdition: String?
     @State private var playback: Task<Void, Never>?
     @State private var playbackID: UUID?
     @State private var familyAudio = FamilyPageAudio()
@@ -115,6 +116,12 @@ struct LibraryReaderView: View {
         .onChange(of: phase) { _, new in
             if new != .active && !sleepMode { stopAudio(); save(); verified = nil }
         }
+        .onChange(of: client.editionChange) {
+            if let edition = cachedPlaybackEdition, client.cachedPage(edition: edition, page: page + 1) == nil {
+                stopAudio()
+                audioError = "家庭旁白已停用，请改用设备朗读。"
+            }
+        }
         .onChange(of: client.generation) {
             stopAudio()
             nowPlaying.disconnect()
@@ -149,6 +156,7 @@ struct LibraryReaderView: View {
         }
         .task(id: readKey) { await monitorAccessAndProgress() }
         .task(id: narrationKey) { await refreshNarrations() }
+        .task(id: cachedPlaybackEdition) { await monitorCachedPlayback() }
         .background(sleepMode ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color.clear)
         .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
         .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
@@ -160,7 +168,7 @@ struct LibraryReaderView: View {
         "\(page)|\(retry)|\(phase == .active || sleepMode)|\(client.generation)|\(client.libraryScope ?? "")"
     }
 
-    private var narrationKey: String { "\(client.generation)|\(client.editionChange)|\(client.connected)" }
+    private var narrationKey: String { "\(client.generation)|\(client.editionChange)|\(client.connected)|\(phase == .active)" }
 
     private var narrationBook: VoiceBook {
         VoiceBook(id: book.id, versionID: book.versionID, title: book.title, locale: book.language,
@@ -202,7 +210,7 @@ struct LibraryReaderView: View {
                 if playback == nil { startAudio() } else { pauseAudio() }
             }
             .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-            if selectedEdition != nil {
+            if narrations.contains(where: { $0.editionId == selectedEdition && $0.isFixture }) {
                 Text("家庭服务测试音效").font(.caption).foregroundStyle(.secondary)
             }
             if let audioError { Text(audioError).font(.callout).foregroundStyle(.red) }
@@ -210,7 +218,7 @@ struct LibraryReaderView: View {
     }
 
     private func refreshNarrations() async {
-        guard canNarrate, client.connected, scope == nil || scope == client.libraryScope else { return }
+        guard canNarrate, phase == .active, client.connected, scope == nil || scope == client.libraryScope else { return }
         do {
             let items = try await client.narrations(for: narrationBook)
             try Task.checkCancellation()
@@ -231,6 +239,7 @@ struct LibraryReaderView: View {
             if let selectedEdition, !items.contains(where: { $0.editionId == selectedEdition }) {
                 stopAudio()
                 self.selectedEdition = nil
+                audioError = "家庭旁白已停用，可以改用设备朗读。"
                 position = 0
                 audioDuration = nil
                 speechIndex = 0
@@ -246,8 +255,8 @@ struct LibraryReaderView: View {
               phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
               canRead || sleepMode, sleepPlayback.start() else { return }
         let id = UUID()
-        let edition = selectedEdition
-        if edition == nil { savedAudio = nil }
+        let narration = narrations.first { $0.editionId == selectedEdition }
+        if narration == nil { savedAudio = nil }
         let background = sleepMode
         playbackID = id
         audioError = nil
@@ -257,6 +266,7 @@ struct LibraryReaderView: View {
                 if playbackID == id {
                     playback = nil
                     playbackID = nil
+                    cachedPlaybackEdition = nil
                     sleepPlayback.stop()
                     updateLockScreen(force: true)
                     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -266,6 +276,17 @@ struct LibraryReaderView: View {
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
+                var edition = narration?.editionId
+                if let narration {
+                    do {
+                        try await client.prepareCachedEdition(narration, for: narrationBook)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        useDeviceNarration()
+                        edition = nil
+                    }
+                }
                 repeat {
                     try Task.checkCancellation()
                     if let scope {
@@ -273,17 +294,17 @@ struct LibraryReaderView: View {
                         guard remote.pages.map(\.text) == book.pages else { throw LibraryError.invalidBook }
                     }
                     let playingPage = page
-                    if let edition {
-                        try await familyAudio.play(edition: edition, page: playingPage + 1, from: position) { duration in
-                            guard playbackID == id, page == playingPage else { return }
-                            audioDuration = duration
-                            updateLockScreen(force: true)
-                        } progress: { seconds in
-                            guard playbackID == id, page == playingPage else { return }
-                            position = seconds
-                            updateLockScreen()
+                    if let currentEdition = edition {
+                        do {
+                            try await playFamilyEdition(currentEdition, playingPage: playingPage, playbackID: id)
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            useDeviceNarration()
+                            edition = nil
                         }
-                    } else {
+                    }
+                    if edition == nil {
                         try await deviceAudio.speak(book.pages[playingPage], language: book.language,
                                                     fromSpeechIndex: speechIndex) { offset in
                             if playbackID == id && page == playingPage { speechIndex = offset }
@@ -315,6 +336,60 @@ struct LibraryReaderView: View {
         updateLockScreen(force: true)
     }
 
+    private func monitorCachedPlayback() async {
+        guard let edition = cachedPlaybackEdition else { return }
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(12))
+                let permitted = try await client.narrations(for: narrationBook)
+                try Task.checkCancellation()
+                guard cachedPlaybackEdition == edition else { return }
+                if permitted.contains(where: { $0.editionId == edition }),
+                   client.cachedPage(edition: edition, page: page + 1) != nil { continue }
+            } catch is CancellationError {
+                return
+            } catch {
+                // An explicit access or verification failure cannot extend the offline lease.
+            }
+            guard cachedPlaybackEdition == edition else { return }
+            stopAudio(pause: true)
+            audioError = "家庭旁白无法继续验证，请改用设备朗读。"
+            return
+        }
+    }
+
+    private func playFamilyEdition(_ edition: String, playingPage: Int, playbackID id: UUID) async throws {
+        let prepared: (Double) -> Void = { duration in
+            guard playbackID == id, page == playingPage else { return }
+            audioDuration = duration
+            updateLockScreen(force: true)
+        }
+        let progress: (Double) -> Void = { seconds in
+            guard playbackID == id, page == playingPage else { return }
+            position = seconds
+            updateLockScreen()
+        }
+        if let local = client.cachedPage(edition: edition, page: playingPage + 1) {
+            cachedPlaybackEdition = edition
+            try await familyAudio.playLocal(url: local, from: position, prepared: prepared, progress: progress)
+        } else {
+            guard cachedPlaybackEdition == nil else { throw VoiceFailure("家庭旁白的离线授权已到期。") }
+            try await familyAudio.play(edition: edition, page: playingPage + 1, from: position,
+                                       prepared: prepared, progress: progress)
+        }
+    }
+
+    private func useDeviceNarration() {
+        cachedPlaybackEdition = nil
+        selectedEdition = nil
+        position = 0
+        audioDuration = nil
+        savedAudio = nil
+        speechIndex = 0
+        audioError = "家庭旁白暂时不可用，已切换到设备朗读。"
+        updateLockScreen(force: true)
+    }
+
     private func pauseAudio() {
         stopAudio(pause: true)
         save()
@@ -327,6 +402,7 @@ struct LibraryReaderView: View {
             return
         }
         playbackID = nil
+        cachedPlaybackEdition = nil
         playback?.cancel()
         playback = nil
         familyAudio.stop()

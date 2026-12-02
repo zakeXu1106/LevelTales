@@ -1,0 +1,186 @@
+"""V1.7 voice integration tests. No network or human recordings."""
+import hashlib
+import io
+import os
+import wave
+from unittest import TestCase
+from unittest.mock import patch
+
+from server import app, core, test_voice_queue, voice
+from server.provider import FakeProvider, ProviderError
+
+
+class RecordedProvider(FakeProvider):
+    name = "cosyvoice"
+
+    def __init__(self):
+        self.creates = []
+        self.deletes = []
+        self.fail_delete = False
+
+    def clone(self, voice_id, consent_id, sample, statement, *, verified=False, allow_create=True, before_submit=None):
+        if allow_create and before_submit:
+            before_submit()
+        self.creates.append((voice_id, consent_id, verified, allow_create))
+        return "simulated-vendor-profile"
+
+    def delete(self, voice_id, consent_id, profile=None):
+        self.deletes.append((voice_id, consent_id, profile))
+        if self.fail_delete:
+            raise ProviderError("provider_pending", retryable=True)
+
+
+class VoiceV17Tests(TestCase):
+    setUp = test_voice_queue.VoiceWorkerTests.setUp
+    denied = test_voice_queue.VoiceWorkerTests.denied
+    submit_voice = test_voice_queue.VoiceWorkerTests.submit_voice
+    run_worker = test_voice_queue.VoiceWorkerTests.run_worker
+    approve = test_voice_queue.VoiceWorkerTests.approve
+    edition_path = test_voice_queue.VoiceWorkerTests.edition_path
+    request_edition = test_voice_queue.VoiceWorkerTests.request_edition
+    revoke = test_voice_queue.VoiceWorkerTests.revoke
+
+    def call(self, actor, method, path, body=None):
+        if method == "POST" and path in ("/voice-consents", "/voices") and body is not None:
+            body = {"providerMode": voice.enrollment_provider(), **body}
+        return test_voice_queue.VoiceWorkerTests.call(self, actor, method, path, body)
+
+    def review(self):
+        revision_id = self.v["voiceRevisionId"]
+        with self.db:
+            _, _, binding, _ = voice.recording_review(self.db, revision_id)
+        with self.assertRaises(core.APIError):
+            voice.attest_recording(self.db, revision_id, "0" * 64)
+        voice.attest_recording(self.db, revision_id, binding)
+
+    def test_real_provider_waits_for_exact_recordings_and_revocation_confirms_removal(self):
+        provider = RecordedProvider()
+        with patch.dict(os.environ, {"LEVELTALES_VOICE_PROVIDER": "cosyvoice"}), patch(
+            "server.provider_cosy.CosyVoiceProvider.from_environment", return_value=provider
+        ):
+            self.submit_voice()
+            self.assertEqual(self.v["mode"], "cosyvoice")
+            self.assertEqual(self.run_worker(), 0)
+            self.assertEqual(provider.creates, [])
+            job_url = "/jobs/" + self.v["jobId"]
+            self.assertEqual(self.call(self.owner, "GET", job_url)["stage"], "awaiting_recording_review")
+
+            self.review()
+            self.run_worker()
+            self.assertEqual(provider.creates, [(self.v["voiceId"], self.consent, True, True)])
+            self.call(self.owner, "POST", self.voice_path + "/preview")
+            self.assertTrue(self.call(self.owner, "GET", self.voice_path + "/preview").startswith(b"RIFF"))
+            self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+            self.approve()
+            edition = self.request_edition()
+            self.run_worker()
+            edition_path = "/editions/" + edition["editionId"]
+            self.assertEqual(self.call(self.child, "GET", edition_path + "/manifest")["mode"], "cosyvoice")
+
+            deletion = self.revoke()
+            self.denied(self.child, "GET", edition_path + "/download")
+            with self.db:
+                admin = core.provision(self.db, role="admin_ops", adult=True)
+            provider.fail_delete = True
+            self.run_worker()
+            items = self.call(admin, "GET", "/admin/deletions")["deletions"]
+            job = next(item for item in items if item["jobId"] == deletion)
+            self.assertEqual(job["providerDeletion"]["status"], "provider_deletion_unconfirmed")
+            self.assertEqual(job["status"], "retry_wait")
+            self.assertEqual(list(self.media.glob("*.wav")), [])
+
+            provider.fail_delete = False
+            with self.db:
+                self.db.execute("UPDATE voice_job SET due_at=0 WHERE id=?", (deletion,))
+            self.run_worker()
+            items = self.call(admin, "GET", "/admin/deletions")["deletions"]
+            job = next(item for item in items if item["jobId"] == deletion)
+            self.assertEqual(job["providerDeletion"]["status"], "provider_model_deleted")
+            self.assertEqual(job["status"], "succeeded")
+            self.assertEqual(provider.deletes, [(self.v["voiceId"], self.consent, "simulated-vendor-profile")] * 2)
+
+    def test_fixture_download_joins_exact_pcm_and_is_consent_bounded(self):
+        test_voice_queue.VoiceWorkerTests.activate(self)
+        self.approve()
+        edition = self.request_edition()
+        self.assertEqual(self.request_edition()["editionId"], edition["editionId"])
+        self.run_worker()
+        edition_path = "/editions/" + edition["editionId"]
+        end = voice.now() + 30
+        with self.db:
+            self.db.execute("UPDATE voice_consent SET expires_at=? WHERE id=?", (end, self.consent))
+        manifest = self.call(self.child, "GET", edition_path + "/manifest")
+        offline = manifest["offline"]
+        bundle = self.call(self.child, "GET", offline["downloadUrl"].removeprefix("/v1"))
+        self.assertEqual(offline["until"], end)
+        self.assertEqual(offline["sha256"], hashlib.sha256(bundle).hexdigest())
+        self.assertEqual(offline["bytes"], len(bundle))
+
+        frames, pcm, previous = [], [], 0
+        for page in manifest["pages"]:
+            raw = self.call(self.child, "GET", page["audioUrl"].removeprefix("/v1"))
+            self.assertEqual(page["bytes"], len(raw))
+            self.assertEqual(page["sha256"], hashlib.sha256(raw).hexdigest())
+            with wave.open(io.BytesIO(raw)) as track:
+                frames.append(previous)
+                previous += track.getnframes()
+                pcm.append(track.readframes(track.getnframes()))
+        with wave.open(io.BytesIO(bundle)) as book:
+            self.assertEqual(book.readframes(book.getnframes()), b"".join(pcm))
+            self.assertEqual(offline["pageStartFrames"], frames)
+            self.assertEqual(offline["pageStartsMs"], [round(value * 1000 / book.getframerate()) for value in frames])
+        self.denied(self.outsider, "GET", edition_path + "/download")
+        self.revoke()
+        self.denied(self.child, "GET", edition_path + "/manifest")
+        self.run_worker()
+        self.assertEqual(list(self.media.glob("*.wav")), [])
+
+    def test_fixture_consent_cannot_authorize_remote_provider_after_mode_switch(self):
+        self.submit_voice()
+        with patch.dict(os.environ, {"LEVELTALES_VOICE_PROVIDER": "cosyvoice"}):
+            with self.assertRaises(core.APIError) as captured:
+                self.call(self.owner, "POST", "/voices", {
+                    "selfConfirmed": True, "label": "Test", "consentId": self.consent,
+                    "sampleAssetId": self.source,
+                })
+            self.assertEqual(captured.exception.code, "voice_provider_mode_changed")
+        self.assertIsNone(self.db.execute("SELECT provider_submitted_at FROM voice_revision").fetchone()[0])
+
+    def test_previous_fixture_rows_survive_provider_column_migration(self):
+        self.submit_voice()
+        with self.db:
+            self.db.execute("ALTER TABLE voice_challenge DROP COLUMN provider_name")
+            self.db.execute("ALTER TABLE voice_revision DROP COLUMN provider_name")
+            self.db.execute("ALTER TABLE voice_revision DROP COLUMN provider_submitted_at")
+            self.db.execute("ALTER TABLE voice_edition DROP COLUMN provider_name")
+        app.install(self.db)
+        self.assertEqual(self.call(self.owner, "GET", self.voice_path)["mode"], "fixture")
+        self.run_worker()
+        self.assertEqual(self.call(self.owner, "GET", self.voice_path)["status"], "preview_ready")
+
+    def test_revoke_while_enrollment_is_submitting_queues_delayed_provider_lookup(self):
+        provider = RecordedProvider()
+        original_clone = provider.clone
+        with patch.dict(os.environ, {"LEVELTALES_VOICE_PROVIDER": "cosyvoice"}):
+            self.submit_voice()
+            self.review()
+            deletion_job = []
+
+            def revoke_before_result(*args, before_submit, **kwargs):
+                before_submit()
+                deletion_job.append(self.revoke())
+                return original_clone(*args, **kwargs)
+
+            with patch.object(provider, "clone", side_effect=revoke_before_result):
+                self.run_worker(provider)
+            deletion = "/jobs/" + deletion_job[0]
+            self.assertEqual(self.call(self.owner, "GET", deletion)["stage"], "awaiting_provider_enrollment")
+            self.assertEqual(list(self.media.glob("*.wav")), [])
+            self.assertEqual(provider.deletes, [])
+            with self.db:
+                self.db.execute("UPDATE voice_job SET due_at=0 WHERE id=?", (deletion_job[0],))
+                self.db.execute("UPDATE voice_revision SET provider_submitted_at=1 WHERE id=?",
+                                (self.v["voiceRevisionId"],))
+            self.run_worker(provider)
+            self.assertEqual(provider.deletes, [(self.v["voiceId"], self.consent, None)])
+            self.assertEqual(self.call(self.owner, "GET", deletion)["status"], "succeeded")

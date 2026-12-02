@@ -7,7 +7,7 @@ struct VoicePCM {
     let byteCount: Int
     var bytesPerSecond: Int { sampleRate * 2 }
 
-    init(prefix: Data) throws {
+    init(prefix: Data, maxDuration: Int? = 600) throws {
         let bytes = [UInt8](prefix)
         func tag(_ index: Int) -> String { String(decoding: bytes[index..<(index + 4)], as: UTF8.self) }
         func uint16(_ i: Int) -> Int { Int(bytes[i]) | (Int(bytes[i + 1]) << 8) }
@@ -30,7 +30,7 @@ struct VoicePCM {
                 guard (16_000...48_000).contains(hz), uint32(payload + 8) == hz * 2 else { throw invalid }
                 rate = hz
             case "data":
-                guard let rate, size > 0, size.isMultiple(of: 2), size <= rate * 2 * 600 else { throw invalid }
+                guard let rate, size > 0, size.isMultiple(of: 2), maxDuration.map({ size <= rate * 2 * $0 }) ?? true else { throw invalid }
                 sampleRate = rate
                 start = payload
                 byteCount = size

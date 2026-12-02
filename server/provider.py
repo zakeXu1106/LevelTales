@@ -334,11 +334,18 @@ class AzureSpeechProvider:
                     raise ProviderError("provider_pending", retryable=True)
 
 
-def get_provider(*, config: AzureConfig | None = None, reserve=None, attest=None):
+def configured_voice_provider():
+    return os.environ.get("LEVELTALES_VOICE_PROVIDER", "fixture")
+
+
+def get_provider(*, name: str | None = None, config: AzureConfig | None = None, reserve=None, attest=None):
     """Loading secrets alone cannot authorize paid calls or a new speaker."""
-    selection = os.environ.get("LEVELTALES_VOICE_PROVIDER", "fixture")
+    selection = configured_voice_provider() if name is None else name
     if selection == "fixture":
         return FakeProvider()
+    if selection == "cosyvoice" and configured_voice_provider() == selection:
+        from .provider_cosy import CosyVoiceProvider
+        return CosyVoiceProvider.from_environment()
     if selection != "azure" or config is None:
         raise ProviderError("provider_disabled")
     return AzureSpeechProvider(config, reserve=reserve, attest=attest)

@@ -25,7 +25,7 @@ struct FamilyVoiceView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(voice.label)
-                                Text(voiceStatus(voice.status)).font(.caption).foregroundStyle(.secondary)
+                                Text(voiceStatus(voice.status, mode: voice.mode)).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -51,7 +51,7 @@ struct FamilyVoiceView: View {
                 if let deletionJob { VoiceJobView(jobID: deletionJob) { _ in } }
             } else {
                 Section("私有开发服务") {
-                    Text("本版本使用测试音效演示授权和播放流程。使用前请确认这是你信任的家庭服务。")
+                    Text("使用前请确认这是你信任的家庭服务。")
                     TextField("服务地址", text: $address)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     SecureField("本人短期会话令牌", text: $token)
@@ -110,9 +110,9 @@ struct FamilyVoiceView: View {
     }
 }
 
-private func voiceStatus(_ status: String) -> String {
+private func voiceStatus(_ status: String, mode: String?) -> String {
     switch status {
-    case "cloning": "准备测试音色"
+    case "cloning": mode == "fixture" ? "准备测试音色" : "正在创建家庭音色"
     case "preview_ready": "待本人试听"
     case "active": "家庭可使用"
     case "inactive": "已停用"
@@ -192,10 +192,10 @@ private struct VoiceDetail: View {
     var body: some View {
         Form {
             if let voice {
-                LabeledContent(voice.label, value: voiceStatus(voice.status))
+                LabeledContent(voice.label, value: voiceStatus(voice.status, mode: voice.mode))
                 if voice.owned {
                     if ["preview_ready", "active", "inactive"].contains(voice.status) {
-                        Button(previewTask == nil ? "试听测试音效" : "停止试听") {
+                        Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
                             if previewTask == nil { listen(voice) } else { stopPreview() }
                         }.disabled(busy)
                         if voice.status != "active" {

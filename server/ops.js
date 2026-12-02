@@ -164,6 +164,11 @@ async function records(kind) {
     } else {
       paragraph(row, "h2", item.kind + " · " + item.stage);
       paragraph(row, "p", [item.jobId, item.status, item.completed + "/" + item.total, item.error].filter(Boolean).join(" · "));
+      const deletion = item.providerDeletion;
+      if (deletion) {
+        const result = deletion.status === "provider_model_deleted" ? "供应商模型删除已确认" : "供应商模型删除待确认";
+        paragraph(row, "p", result + " · " + new Date(deletion.at * 1000).toLocaleString());
+      }
       if (item.kind === "deletion" && item.retryable) action(row, "重试清理", async () => {
         await api("/admin/deletions/" + item.jobId + "/retry", "POST", {}); await records(kind);
       });
