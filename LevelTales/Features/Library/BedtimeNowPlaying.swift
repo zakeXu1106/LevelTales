@@ -33,7 +33,7 @@ final class BedtimeNowPlaying {
     }
 
     func update(title: String, page: Int, pageCount: Int, elapsed: Double, duration: Double?,
-                playing: Bool, interrupted: Bool, force: Bool = false) {
+                playing: Bool, interrupted: Bool, force: Bool = false, rate: Double = 1) {
         guard !targets.isEmpty else { return }
         let now = Date.now
         guard force || now.timeIntervalSince(lastUpdate) >= 1 else { return }
@@ -49,7 +49,7 @@ final class BedtimeNowPlaying {
             MPMediaItemPropertyArtist: "第 \(page + 1) 页 / 共 \(pageCount) 页",
             MPNowPlayingInfoPropertyPlaybackQueueIndex: page,
             MPNowPlayingInfoPropertyPlaybackQueueCount: pageCount,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? rate : 0.0
         ]
         if let duration, duration.isFinite, duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration

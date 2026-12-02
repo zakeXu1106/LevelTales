@@ -41,10 +41,12 @@ final class FamilyAudioCacheTests: XCTestCase {
 
         try cache.store(wav, manifest: manifest, edition: "edition", book: book,
                         scope: scope, label: "爸爸", mode: "fixture", checkedAt: now,
-                        validUntil: now.addingTimeInterval(3_600))
+                        validUntil: now.addingTimeInterval(3_600), sentenceStarts: [[0, 0.0005], [0]])
 
         let reopened = FamilyAudioCache(root: root)
         XCTAssertEqual(reopened.records(for: book, scope: scope).first?.label, "爸爸")
+        XCTAssertEqual(reopened.timing(edition: "edition", page: 1, scope: scope), [0, 0.0005])
+        XCTAssertTrue(reopened.timing(edition: "edition", page: 1, scope: other).isEmpty)
         XCTAssertTrue(reopened.records(for: book, scope: other).isEmpty)
         XCTAssertNil(reopened.page(edition: "/../edition", page: 1, scope: scope))
         for page in 1...book.pages.count {

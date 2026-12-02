@@ -364,6 +364,7 @@ struct FamilyHome: View {
         guard let profile else { throw LocalCleanupError.unavailable }
         try StoryDraftStorage(profileID: profile).removeAll()
         try StoryIllustrationStore.removeAll(for: profile)
+        try ReadAlongDeviceAudio.removeAll(profile: profile)
         try AdventurePortraitDisk.delete(for: profile)
         guard learning.clearLearning() else { throw LocalCleanupError.unavailable }
         LearningReadingDefinition.clear()

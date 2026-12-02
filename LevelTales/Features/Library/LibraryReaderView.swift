@@ -130,6 +130,9 @@ struct LibraryReaderView: View {
                 savedAudio = (edition, page, visit.position)
             }
             position = visit?.narrationEdition == nil ? (visit?.position ?? 0) : 0
+            if readAlong, let visit, visit.narrationEdition == nil, visit.position > 0 || visit.page > 0 {
+                hasChosenNarration = true
+            }
         }
         .onDisappear { stopAudio(); nowPlaying.disconnect(); save() }
         .onChange(of: phase) { _, new in
@@ -228,6 +231,7 @@ struct LibraryReaderView: View {
             .onChange(of: playbackSpeed) {
                 familyAudio.playbackRate = Float(playbackSpeed)
                 deviceAudio.playbackRate = Float(playbackSpeed)
+                updateLockScreen(force: true)
             }
             AirPlayRouteControl().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
             Menu("跳到第几页", systemImage: "list.number") {
@@ -455,9 +459,16 @@ struct LibraryReaderView: View {
     }
 
     private func playDevice(playingPage: Int, playbackID id: UUID) async throws {
+        let track: (URL, [Double])?
         if let entry = ReadAlongBook.title(book.versionID), entry.pages.indices.contains(playingPage),
            let url = ReadAlongBook.media(entry.pages[playingPage].audio) {
-            let starts = entry.pages[playingPage].starts
+            track = (url, entry.pages[playingPage].starts)
+        } else if let profile = store.family?.profileID, scope == nil {
+            track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: playingPage)
+        } else {
+            track = nil
+        }
+        if let (url, starts) = track {
             try await familyAudio.playLocal(url: url, from: position) { duration in
                 guard playbackID == id, page == playingPage else { return }
                 audioDuration = duration
@@ -594,7 +605,8 @@ struct LibraryReaderView: View {
             cover = UIImage(contentsOfFile: url.path)
         } else if scope == nil, let profile = store.family?.profileID {
             let artScope = StoryIllustrationStore.Scope(profile: profile, book: book.id, version: book.versionID)
-            cover = StoryIllustrationStore.approved(in: artScope)?.backgrounds
+            cover = StoryIllustrationStore.readAlongImage(page: 1, in: artScope)
+                ?? StoryIllustrationStore.approved(in: artScope)?.backgrounds
                 .first { $0.page == 0 && $0.reviewed }
                 .flatMap { StoryIllustrationStore.image($0, in: artScope) }
         } else {
@@ -612,7 +624,7 @@ struct LibraryReaderView: View {
         guard sleepMode || readAlong else { return }
         nowPlaying.update(title: book.title, page: page, pageCount: book.pages.count, elapsed: position,
                           duration: audioDuration, playing: playback != nil && sleepPlayback.status == .playing,
-                          interrupted: sleepPlayback.interrupted, force: force)
+                          interrupted: sleepPlayback.interrupted, force: force, rate: playbackSpeed)
     }
 
     @MainActor

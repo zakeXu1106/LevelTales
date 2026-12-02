@@ -280,6 +280,18 @@ struct ReadAlongStudioView: View {
         try Task.checkCancellation()
         guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         let locale = story.brief.language == "en" ? "en-US" : "zh-CN"
+        if story.editionId == nil {
+            do {
+                try await ReadAlongDeviceAudio().prepare(book: book, revision: version, profile: profile,
+                                                        locale: locale, pages: story.pages)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                problem = "暂时无法缓存设备旁白。已安装本书语言的朗读声音时，仍可在共读页使用设备朗读。"
+            }
+        }
+        try Task.checkCancellation()
+        guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         try store.publishApproved(bookID: book, versionID: version, title: title, language: locale,
                                   minAgeMonths: 24, maxAgeMonths: 71, pages: story.pages)
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)

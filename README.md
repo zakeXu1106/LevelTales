@@ -156,3 +156,47 @@ V1.4 的闯关快照按原字段读取并保留原始副本，损坏的快照会
 | 工程静态检查 | 全部 Swift 源码和测试通过 Swift 6 语法解析，Xcode 工程与 StoreKit 配置通过文件格式检查。 |
 | Apple 环境 | Xcode 原生构建、SwiftData 和 StoreKit 集成测试、iPhone 锁屏和头像表现仍待验证。 |
 | 百炼联调 | 供应商请求使用模拟响应验证。真实样本上传、模型就绪、盲听、发音和供应商侧删除待服务端配置后验证。 |
+
+## 声音伴读 MVP
+
+默认首页提供继续播放、10 本原创内置绘本、家长确认后生成绘本、个人书架和声音管理。学习档案仍保存在设备上。在 Xcode 的 **Edit Scheme → Run → Arguments** 加入并勾选 `--enable-learning`，可切回 V1.6 的学习首页及入口。移除参数可回到伴读首页。素材源文件为 `seed/read_along_source.txt`，本地构建脚本为 `scripts/build_read_along_media.py`。内置旁白为 eSpeak NG 预生成的设备合成音。
+
+### 私有模拟联调
+
+在项目根目录执行以下命令。继续使用上方的短时测试凭据、家庭会话和家长门步骤。请使用测试家庭。
+
+```bash
+python3 -m server.app --db .leveltales-local/family.sqlite3 seed-read-along
+python3 -m server.app --db .leveltales-local/family.sqlite3 serve
+```
+
+另开终端运行 `python3 -m server.app --db .leveltales-local/family.sqlite3 worker`。内置设备旁白随 App 打包，可脱离家庭服务使用。服务默认使用模拟绘本和音色供应商。编辑过的文字会重新通过内容及适龄检查，改动页的插图需要重新生成和审核。服务端的 `seed-read-along` 会开启声音名额检查。独立开发库也可通过 `LEVELTALES_READ_ALONG=1` 启用这项检查。
+
+服务端为免费家庭保留 1 位音色和 3 个绘本提交名额。同一提交或失败步骤重试沿用原名额。买断可启用内置家庭旁白，并通过服务端 `LEVELTALES_PAID_STORIES`、`LEVELTALES_PAID_VOICES` 配置总额度。家庭旁白离线缓存受 V1.7 的授权期限限制。设备预生成旁白按绘本内容和设备旁白版本保存在本机。新生成的设备旁白依赖 iPhone 提供对应语言的本机朗读声音。
+
+### Apple 与百炼联调配置
+
+- 用 **LevelTales Sandbox** Scheme 在本机测试购买与恢复。仅在隔离的本机测试服务安装官方 Apple `app-store-server-library` 并将 `LEVELTALES_STOREKIT_ENVIRONMENT=xcode`、`LEVELTALES_STOREKIT_ALLOW_XCODE=1` 同时配置给该服务。Xcode 本地签名测试模式仅限开发测试。Apple Sandbox 与生产分别配置 `sandbox` 和 `production`、可信 Apple 根证书路径 `LEVELTALES_STOREKIT_ROOTS`，生产还需要 `LEVELTALES_APPLE_APP_ID`。服务通过已验证的退款事件回收权益，App Store Server Notifications V2 路径为 `/v1/read-along/storekit-notifications`。
+- 获得授权后，在服务端为 Web 进程及 Worker 配置 `LEVELTALES_STORY_PROVIDER=dashscope`、`LEVELTALES_VOICE_PROVIDER=cosyvoice` 及 `DASHSCOPE_API_KEY`。qwen-plus 用于写故事，wan2.6-t2i 用于画插图，CosyVoice 核验和撤回沿用 V1.7。真实付费联调的验证结果单独提交。
+
+### MVP 真机手测
+
+| 任务 | 步骤和通过条件 | 记录 |
+| --- | --- | --- |
+| T0 首页 | 清洁安装后直接打开内置书并播放，合计不超过 3 次点击。儿童侧无法进入学习、家长声音、购买和设置。加入 `--enable-learning` 重开并核对原首页和入口。 | ☐ 通过 / ☐ 失败 |
+| T1 播放器 | 打开任意 10 页内置绘本，核对跳页、逐句高亮、0.8× / 1.0× / 1.25×、两本连播与 AirPlay。回首页核对继续播放页码。 | ☐ 通过 / ☐ 失败 |
+| T1 锁屏 | 播放时锁屏，核对书名、封面、页码、暂停、继续及上下页。完成一整本，插入来电与拔耳机测试，确认无自动续播。 | ☐ 通过 / ☐ 失败 |
+| T1 睡眠定时 | 选 15 分钟档并准备足够长的队列，锁屏等待。最后 5 秒逐渐变轻，到时停止。再测 30、45 分钟与末页停止。 | ☐ 通过 / ☐ 失败 |
+| T1 离线 | 飞行模式冷启动，整本播放内置设备旁白。联网缓存家庭旁白后再次断网，在当前授权期限内验证离线高亮与翻页。 | ☐ 通过 / ☐ 失败 |
+| T2 新用户 | 已核验成年用户完成授权录制、克隆、试听、启用、生成一本内置绘本并播放。用计时器记录总用时，目标 ≤ 5 分钟。确认音色和清晰度。 | ☐ 通过 / ☐ 失败 |
+| T2 撤回 | 撤回一个已启用音色，在百炼侧确认模型不可查询，在运营后台核对删除记录。重新联网后确认旧音轨不能继续播放。 | ☐ 通过 / ☐ 失败 |
+| T3 生成绘本 | 各生成一本 8 页中英文绘本，编辑至少 1 页，检查未审核内容不进书架。抽查 5 页的角色一致性，单页重绘，再用家庭声音完整播放并核对高亮。 | ☐ 通过 / ☐ 失败 |
+| T4 StoreKit | 免费名额耗尽时出现买断提示。Apple Sandbox 买断后核对服务器额度即时更新，重装并恢复，退款后核对权限回收。 | ☐ 通过 / ☐ 失败 |
+| V1.6 升级 | 先使用 V1.6 收藏绘本、创建本机书架并选旁白。以相同 bundle ID 覆盖安装本版，核对书架、页码、声音偏好和授权。在学习开关开启时核对原档案。 | ☐ 通过 / ☐ 失败 |
+| 账号删除 | 测试双重确认、删号回执中断、本机资料清除及家庭语音删除队列。Apple 授权撤销需要独立配置和接入，见上方 V1.7 验收说明。 | ☐ 通过 / ☐ 失败 |
+
+### MVP 云端验收结果
+
+- Python 服务端 65 项测试通过，包含原有 38 项以及模拟故事、句子音轨、撤回、并发额度和买断退款校验。
+- Swift Linux 通过 62 项，其中 57 项可移植单测与 5 项使用兼容加密层的缓存单测。Xcode 原生构建、AVFoundation、AirPlay、StoreKit 原生交易和真机升级验收还需 Apple 环境。
+- 10 本原创绘本共 100 页，已核对 100 张图片、100 段旁白，及音频时长覆盖对应的句子时间戳。CosyVoice、qwen-plus 和 wan2.6-t2i 的真实请求及输出质量待获准联调。
