@@ -56,7 +56,7 @@ final class LibraryStore: ObservableObject {
             let families = try context.fetch(FetchDescriptor<LibraryFamily>())
             if families.isEmpty { context.insert(LibraryFamily()) }
             let versions = Set(try context.fetch(FetchDescriptor<LibraryBook>()).map(\.versionID))
-            for item in LibraryTemplate.originals + [LibraryTemplate.breakfast] where !versions.contains(item.versionID) {
+            for item in LibraryTemplate.originals + LibraryTemplate.adventures where !versions.contains(item.versionID) {
                 context.insert(item.makeBook())
             }
             try commit(context)

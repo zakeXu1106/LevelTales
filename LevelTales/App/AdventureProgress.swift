@@ -42,45 +42,28 @@ struct AdventureAvatar: Codable, Equatable {
     var outfit: Outfit = .mint
 }
 
+// Keep the first four raw values stable for saved V1.4 milestones and progress.
 enum BreakfastLevel: Int, Codable, CaseIterable, Identifiable {
-    case cup, request, story, share
+    case cup = 0, request = 1, story = 2, share = 3
+    case parkBall = 4, parkRequest = 5, parkStory = 6, parkShare = 7
+    case rainBoots = 8, rainRequest = 9, rainStory = 10, rainShare = 11
+
     var id: Int { rawValue }
-
-    var title: String {
+    var chapter: AdventureChapter {
         switch self {
-        case .cup: "找到杯子"
-        case .request: "请给我一点水"
-        case .story: "读早餐绘本"
-        case .share: "帮朋友准备早餐"
+        case .cup, .request, .story, .share: .breakfast
+        case .parkBall, .parkRequest, .parkStory, .parkShare: .park
+        case .rainBoots, .rainRequest, .rainStory, .rainShare: .rain
         }
     }
-
-    var icon: String {
-        switch self {
-        case .cup: "cup.and.saucer.fill"
-        case .request: "drop.fill"
-        case .story: "book.fill"
-        case .share: "heart.fill"
-        }
-    }
-
-    var togetherPrompt: String {
-        switch self {
-        case .cup: "家长拿起一个空杯子，说 Cup. 请孩子看一看或指一指。"
-        case .request: "家长用手势表示想喝水，再说 Water, please. 给孩子一点时间，用动作或声音回应。"
-        case .story: "家长读完三页，再和孩子一起指一指故事里的杯子。"
-        case .share: "用玩具当朋友。家长递出空杯说 Here you are. 和孩子轮流做这个动作。"
-        }
-    }
-
-    var modelLine: String {
-        switch self {
-        case .cup: "Cup."
-        case .request: "Water, please."
-        case .story: "Here is a cup."
-        case .share: "Here you are."
-        }
-    }
+    var title: String { lesson.title }
+    var icon: String { lesson.icon }
+    var togetherPrompt: String { lesson.togetherPrompt }
+    var modelLine: String { lesson.modelLine }
+    var target: AdventureTerm { lesson.target }
+    var storyPages: [String] { lesson.storyPages }
+    var storyIcons: [String] { lesson.storyIcons }
+    var isStory: Bool { !storyPages.isEmpty }
 }
 
 struct AdventureMilestone: Codable, Equatable, Identifiable {
@@ -90,15 +73,95 @@ struct AdventureMilestone: Codable, Equatable, Identifiable {
     var id: Int { level.id }
 }
 
+struct AdventureSkill: Codable, Equatable {
+    private(set) var correctCount = 0
+    private(set) var missedCount = 0
+    private(set) var pendingReview = false
+    private(set) var lastAttempt: Date?
+    private(set) var lastMiss: Date?
+
+    mutating func record(correct: Bool, isReview: Bool, date: Date) {
+        if correct {
+            if correctCount < Int.max { correctCount += 1 }
+            if isReview { pendingReview = false }
+        } else {
+            if missedCount < Int.max { missedCount += 1 }
+            pendingReview = true
+            lastMiss = date
+        }
+        lastAttempt = date
+    }
+}
+
 struct AdventureProgress: Codable, Equatable {
     var experience: AdventureExperience
     var avatar = AdventureAvatar()
     private(set) var completedCount = 0
     private(set) var milestones: [AdventureMilestone]?
+    private var vocabulary: [AdventureTerm: AdventureSkill]?
+
+    init(experience: AdventureExperience, avatar: AdventureAvatar = AdventureAvatar()) {
+        self.experience = experience
+        self.avatar = avatar
+    }
 
     var next: BreakfastLevel? { BreakfastLevel(rawValue: completedCount) }
     func isComplete(_ level: BreakfastLevel) -> Bool { level.rawValue < completedCount }
     func canOpen(_ level: BreakfastLevel) -> Bool { isComplete(level) || next == level }
+    func hasFinished(_ chapter: AdventureChapter) -> Bool { chapter.levels.allSatisfy(isComplete) }
+
+    func skill(for term: AdventureTerm) -> AdventureSkill { vocabulary?[term] ?? AdventureSkill() }
+
+    var needsReview: [AdventureTerm] {
+        AdventureTerm.allCases.filter { skill(for: $0).pendingReview }.sorted { first, second in
+            let firstMiss = skill(for: first).lastMiss ?? .distantPast
+            let secondMiss = skill(for: second).lastMiss ?? .distantPast
+            return firstMiss == secondMiss ? first.rawValue < second.rawValue : firstMiss < secondMiss
+        }
+    }
+
+    mutating func recordAttempt(question: AdventureQuestion, correct: Bool, on date: Date = .now) {
+        var updated = vocabulary ?? [:]
+        updated[question.target, default: AdventureSkill()].record(correct: correct, isReview: question.isReview, date: date)
+        vocabulary = updated
+    }
+
+    func tier(readingLevel: Int?) -> AdventureTier {
+        let base: AdventureTier
+        switch readingLevel ?? 0 {
+        case 1...2: base = .guided
+        case 3...4: base = .practice
+        case 5...6: base = .challenge
+        default:
+            switch experience {
+            case .beginner, .unsure: base = .guided
+            case .words: base = .practice
+            case .sentences: base = .challenge
+            }
+        }
+        if needsReview.count >= 2 {
+            return base == .challenge ? .practice : .guided
+        }
+        return base
+    }
+
+    func plan(for level: BreakfastLevel, readingLevel: Int?) -> AdventureLessonPlan {
+        let lesson = level.lesson
+        let tier = skill(for: lesson.target).pendingReview ? .guided : tier(readingLevel: readingLevel)
+        let priorTerms = Set(BreakfastLevel.allCases.filter {
+            $0.rawValue < level.rawValue && isComplete($0)
+        }.map(\.target))
+        let reviewTerm = needsReview.first { priorTerms.contains($0) && $0 != lesson.target }
+        let review = reviewTerm.map { AdventureQuestion.review($0, at: level) }
+        var pages = lesson.storyPages
+        var icons = lesson.storyIcons
+        if let reviewTerm, level.isStory {
+            pages.append(reviewTerm.recapLine)
+            icons.append(reviewTerm.icon)
+        }
+        return AdventureLessonPlan(tier: tier, quiz: lesson.question(for: tier), review: review,
+                                   storyPages: pages, storyIcons: icons)
+    }
 
     @discardableResult
     mutating func complete(_ level: BreakfastLevel, on date: Date = .now, duration: Double = 0) -> Bool {

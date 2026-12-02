@@ -11,6 +11,7 @@ struct AdventureOnboardingView: View {
     @State private var ageBand: LearningAgeBand?
     @State private var experience: AdventureExperience = .unsure
     @State private var avatar = AdventureAvatar()
+    @State private var portraitRevision = UUID()
     @State private var problem: String?
 
     var body: some View {
@@ -96,7 +97,15 @@ struct AdventureOnboardingView: View {
     private var character: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("选择你的主人公").font(.title.bold())
-            AvatarOptions(avatar: $avatar)
+            AvatarOptions(avatar: $avatar, showsPreview: false)
+            if let profile = library.family?.profileID {
+                ParentAccessLink("用照片制作形象", systemImage: "photo") {
+                    AdventurePortraitSettings(profile: profile, onChange: { portraitRevision = UUID() })
+                }
+                AdventurePortraitBadge(profile: profile, avatar: avatar, size: 88)
+                    .id(portraitRevision)
+                    .frame(maxWidth: .infinity)
+            }
             Button("开始第一章", systemImage: "flag.fill") {
                 guard let ageBand, library.family != nil,
                       !FamilySignInView.isConfigured || family.isParentSession else { return }
@@ -186,10 +195,11 @@ struct AdventureAvatarBadge: View {
 
 struct AvatarOptions: View {
     @Binding var avatar: AdventureAvatar
+    var showsPreview = true
 
     var body: some View {
         VStack(spacing: 15) {
-            AdventureAvatarBadge(avatar: avatar, size: 128)
+            if showsPreview { AdventureAvatarBadge(avatar: avatar, size: 128) }
             Picker("发型", selection: $avatar.hair) {
                 ForEach(AdventureAvatar.Hair.allCases) { Text($0.label).tag($0) }
             }.pickerStyle(.segmented)
@@ -225,47 +235,120 @@ struct AdventureAvatarView: View {
 struct BreakfastMapView: View {
     @Binding var progress: AdventureProgress
     let ageBand: LearningAgeBand?
+    let profile: UUID?
+    let readingLevel: Int?
+    let record: (AdventureQuestion, Bool) -> Bool
     let finish: (BreakfastLevel, Double) -> Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                AdventureAvatarBadge(avatar: progress.avatar, size: 96, apron: progress.next == nil)
-                    .frame(maxWidth: .infinity)
-                ProgressView(value: Double(progress.completedCount), total: Double(BreakfastLevel.allCases.count))
-                    .accessibilityLabel("已完成 \(progress.completedCount) 关")
-                ForEach(BreakfastLevel.allCases) { level in
-                    HStack(alignment: .center, spacing: 10) {
-                        Image(systemName: progress.isComplete(level) ? "checkmark.circle.fill" : "circle.inset.filled")
-                            .foregroundStyle(progress.canOpen(level) ? Color.teal : Color.secondary)
-                            .font(.title3)
-                            .accessibilityHidden(true)
-                        if progress.canOpen(level) {
-                        NavigationLink {
-                            BreakfastChallengeView(level: level, avatar: progress.avatar, ageBand: ageBand,
-                                                   experience: progress.experience, finish: finish)
-                        } label: {
-                            SproutTileLabel(title: "\(level.rawValue + 1). \(level.title)", symbol: progress.isComplete(level) ? "checkmark.seal.fill" : level.icon)
-                        }
-                        .buttonStyle(SproutButtonStyle(color: progress.isComplete(level) ? .mint : .sunshine, wide: true))
-                        .accessibilityHint(progress.isComplete(level) ? "已完成，可再玩" : "下一关")
-                        } else {
-                            Label("\(level.rawValue + 1). \(level.title)", systemImage: "lock.fill")
-                                .font(.headline).foregroundStyle(.secondary)
-                                .padding(13).accessibilityHint("完成上一关后解锁")
-                        }
+                mapSummary
+                if !progress.needsReview.isEmpty {
+                    NavigationLink {
+                        AdventureReviewView(terms: progress.needsReview, record: record)
+                    } label: {
+                        SproutTileLabel(title: "复习学过的词", symbol: "arrow.clockwise")
                     }
+                    .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
                 }
-                if progress.next == nil {
-                    Label("早餐章已完成，获得小厨师围裙。", systemImage: "star.circle.fill")
-                        .font(.headline).padding(.vertical, 6)
+                ForEach(AdventureChapter.allCases) { chapter in
+                    chapterCard(chapter)
                 }
             }
             .padding(20)
             .frame(maxWidth: 500)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("早餐小厨房")
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("冒险地图")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var mapSummary: some View {
+        HStack(spacing: 14) {
+            AdventurePortraitBadge(profile: profile, avatar: progress.avatar, size: 65,
+                                   apron: progress.hasFinished(.breakfast))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("已完成 \(progress.completedCount) / \(BreakfastLevel.allCases.count) 关")
+                    .font(.headline)
+                ProgressView(value: Double(progress.completedCount), total: Double(BreakfastLevel.allCases.count))
+                    .tint(.teal)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func chapterCard(_ chapter: AdventureChapter) -> some View {
+        let accent = accent(for: chapter)
+        let completed = chapter.levels.filter { progress.isComplete($0) }.count
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: chapter.icon)
+                    .font(.title2)
+                    .frame(width: 43, height: 43)
+                    .background(.white.opacity(0.65), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(chapter.title)
+                        .font(.system(.title3, design: .rounded, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(completed) / \(chapter.levels.count) 关")
+                        .font(.subheadline)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(accent.ink)
+            .padding(12)
+            .background(accent.surface, in: RoundedRectangle(cornerRadius: 17))
+            ForEach(chapter.levels) { level in
+                levelRow(level, in: chapter, accent: accent)
+            }
+            if progress.hasFinished(chapter) {
+                Label("已解锁 " + chapter.reward, systemImage: "star.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    @ViewBuilder
+    private func levelRow(_ level: BreakfastLevel, in chapter: AdventureChapter, accent: SproutColor) -> some View {
+        let number = (chapter.levels.firstIndex(of: level) ?? 0) + 1
+        let complete = progress.isComplete(level)
+        if progress.canOpen(level) {
+            NavigationLink {
+                BreakfastChallengeView(level: level, avatar: progress.avatar, ageBand: ageBand,
+                                       profile: profile, plan: progress.plan(for: level, readingLevel: readingLevel),
+                                       record: record, finish: finish)
+            } label: {
+                SproutTileLabel(title: "\(number). \(level.title)",
+                                symbol: complete ? "checkmark.seal.fill" : level.icon)
+            }
+            .buttonStyle(SproutButtonStyle(color: complete ? .mint : accent, wide: true))
+            .accessibilityHint(complete ? "已完成，可再玩" : "当前可挑战")
+        } else {
+            Label("\(number). \(level.title)", systemImage: "lock.fill")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 15)
+                .frame(minHeight: 42, alignment: .leading)
+                .accessibilityHint("完成上一关后解锁")
+        }
+    }
+
+    private func accent(for chapter: AdventureChapter) -> SproutColor {
+        switch chapter {
+        case .breakfast: .sunshine
+        case .park: .mint
+        case .rain: .sky
+        }
     }
 }
 
@@ -273,60 +356,68 @@ struct BreakfastChallengeView: View {
     let level: BreakfastLevel
     let avatar: AdventureAvatar
     let ageBand: LearningAgeBand?
-    let experience: AdventureExperience
+    let profile: UUID?
+    let record: (AdventureQuestion, Bool) -> Bool
     let finish: (BreakfastLevel, Double) -> Bool
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @State private var plan: AdventureLessonPlan
     @State private var page = 0
     @State private var storyRead = false
-    @State private var storySeconds: Double?
-    @State private var incorrect = false
-    @State private var solved = false
+    @State private var reviewDone = false
+    @State private var chosen: Int?
+    @State private var tried = Set<Int>()
     @State private var elapsed = 0.0
+    @State private var readingElapsed = 0.0
     @State private var started: ContinuousClock.Instant?
+    @State private var readingStarted: ContinuousClock.Instant?
     @State private var message: String?
     @State private var followAlong = false
 
+    init(level: BreakfastLevel, avatar: AdventureAvatar, ageBand: LearningAgeBand?, profile: UUID?,
+         plan: AdventureLessonPlan, record: @escaping (AdventureQuestion, Bool) -> Bool,
+         finish: @escaping (BreakfastLevel, Double) -> Bool) {
+        self.level = level
+        self.avatar = avatar
+        self.ageBand = ageBand
+        self.profile = profile
+        self.record = record
+        self.finish = finish
+        _plan = State(initialValue: plan)
+    }
+
     private var together: Bool { ageBand == .infant || ageBand == .toddler }
-    private var story: [String] { LibraryTemplate.breakfast.pages }
+    private var hasReview: Bool { !together && !reviewDone && plan.review != nil }
+    private var reading: Bool { !hasReview && level.isStory && !storyRead && !plan.storyPages.isEmpty }
+    private var isRequestLevel: Bool { level == level.chapter.levels.dropFirst().first }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
-                AdventureAvatarBadge(avatar: avatar, size: 100)
-                    .frame(maxWidth: .infinity)
-                if level == .story && !storyRead {
-                    Image(systemName: [BreakfastLevel.cup.icon, BreakfastLevel.request.icon, BreakfastLevel.share.icon][page])
-                        .font(.system(size: 50))
-                        .foregroundStyle(.teal)
+            VStack(alignment: .leading, spacing: 18) {
+                if !reading {
+                    AdventurePortraitBadge(profile: profile, avatar: avatar, size: 92)
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
-                    Text(story[page]).font(.system(.title, design: .rounded, weight: .bold))
-                    AdventureSpeakButton(text: story[page])
-                    Button(page + 1 == story.count ? "读完早餐绘本" : "下一页", systemImage: "arrow.right") {
-                        if page + 1 == story.count {
-                            stopTiming()
-                            storySeconds = elapsed
-                            storyRead = true
-                        } else {
-                            page += 1
-                        }
-                    }
-                    .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-                } else if together {
-                    Text(level.togetherPrompt).font(.title3)
-                    AdventureSpeakButton(text: level.modelLine)
-                    Button("一起做完了", systemImage: "checkmark.circle.fill", action: complete)
-                        .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-                } else {
-                    quiz
                 }
-                if let message { Text(message).foregroundStyle(.red) }
+                if hasReview, let review = plan.review {
+                    questionView(review, isReview: true)
+                } else if reading {
+                    storyView
+                } else if together {
+                    togetherView
+                } else {
+                    questionView(plan.quiz, isReview: false)
+                }
+                if let message { Text(message).foregroundStyle(.red).accessibilityAddTraits(.updatesFrequently) }
             }
             .padding(22)
-            .frame(maxWidth: 520).frame(maxWidth: .infinity)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(level.title)
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $followAlong) {
             NavigationStack {
                 LearningPracticeView(sentences: [level.modelLine], contractions: LearningCatalog.shared.contractions) { _ in
@@ -335,88 +426,167 @@ struct BreakfastChallengeView: View {
             }
         }
         .onChange(of: followAlong) { _, open in
-            if open { stopTiming() } else if phase == .active { started = .now }
+            if open { stopTiming() } else { startTiming() }
         }
-        .onAppear { if phase == .active { started = .now } }
+        .onAppear { startTiming() }
         .onDisappear { stopTiming() }
         .onChange(of: phase) { _, next in
-            if next == .active { started = .now } else { stopTiming() }
+            if next == .active { startTiming() } else { stopTiming() }
+        }
+        .onChange(of: reading) { _, active in
+            if active { startTiming() } else { stopReadingTiming() }
         }
     }
 
-    private var options: (prompt: String, items: [String], correct: Int, hint: String) {
-        switch level {
-        case .cup: ("听一听，哪个是 cup？", ["🍎 苹果", "☕ 杯子", "🥣 碗"], 1, "Cup 是用来喝水的杯子。")
-        case .request: ("想请朋友给你一点水，可以说哪一句？", ["Water, please.", "Good night.", "It is red."], 0, "想想礼貌地请求时，可以在后面说 please。")
-        case .story: ("故事里，主人公看到的是什么？", ["🧸 玩具", "📚 书", "☕ 杯子"], 2, "开头说的是 Here is a cup.")
-        case .share: ("你递水给朋友时，可以说哪一句？", ["Good night.", "Here you are.", "I see a cat."], 1, "Here you are. 是把东西递给别人时说的「给你」。")
-        }
-    }
-
-    private var quiz: some View {
-        let question = options
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(question.prompt).font(.title2.bold())
-            AdventureSpeakButton(text: level.modelLine)
-            ForEach(question.items.indices, id: \.self) { index in
-                Button(question.items[index]) {
-                    solved = index == question.correct
-                    incorrect = !solved
-                }
-                .buttonStyle(SproutButtonStyle(color: SproutColor.allCases[index], wide: true,
-                                               selected: solved && index == question.correct))
-                .disabled(solved)
+    private var storyView: some View {
+        let text = plan.storyPages[page]
+        return VStack(alignment: .leading, spacing: 16) {
+            ZStack(alignment: .bottomLeading) {
+                let accent = level.chapter == .rain ? SproutColor.sky : SproutColor.mint
+                RoundedRectangle(cornerRadius: 26).fill(accent.surface)
+                Image(systemName: plan.storyIcons.indices.contains(page) ? plan.storyIcons[page] : level.chapter.icon)
+                    .font(.system(size: 55))
+                    .foregroundStyle(accent.ink.opacity(0.88))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .padding(.trailing, 28)
+                    .accessibilityHidden(true)
+                AdventurePortraitBadge(profile: profile, avatar: avatar, size: 100)
+                    .padding(17)
+                    .accessibilityHidden(true)
             }
-            if incorrect || (experience == .beginner && !solved) {
-                Text(question.hint).font(.callout).foregroundStyle(.secondary)
+            .frame(height: 165)
+            Text("第 \(page + 1) 页，共 \(plan.storyPages.count) 页")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(.title2, design: .rounded, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            AdventureSpeakButton(text: text)
+                .id(page)
+            if page > 0 {
+                Button("上一页", systemImage: "arrow.left") { page -= 1 }
+                    .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
+            }
+            Button(page + 1 == plan.storyPages.count ? "读完绘本" : "下一页", systemImage: "arrow.right") {
+                if page + 1 == plan.storyPages.count {
+                    stopReadingTiming()
+                    storyRead = true
+                } else {
+                    page += 1
+                }
+            }
+            .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+        }
+        .padding(16)
+        .background(.background, in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    private var togetherView: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text("一起做").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text(level.togetherPrompt).font(.title3)
+            AdventureSpeakButton(text: level.modelLine)
+            Button("一起做完了", systemImage: "checkmark.circle.fill", action: complete)
+                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+        }
+    }
+
+    private func questionView(_ question: AdventureQuestion, isReview: Bool) -> some View {
+        let solved = chosen == question.correct
+        return VStack(alignment: .leading, spacing: 14) {
+            if isReview {
+                Label("先练一个学过的词", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(question.prompt).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            AdventureSpeakButton(text: question.modelLine).id(question.id)
+            ForEach(question.items.indices, id: \.self) { index in
+                Button {
+                    guard record(question, index == question.correct) else {
+                        message = "这次练习未能保存，请重试。"
+                        return
+                    }
+                    message = nil
+                    chosen = index
+                    tried.insert(index)
+                } label: {
+                    HStack {
+                        Text(question.items[index])
+                        Spacer(minLength: 0)
+                        if solved && index == question.correct {
+                            Image(systemName: "checkmark.circle.fill").accessibilityLabel("正确")
+                        } else if tried.contains(index) {
+                            Image(systemName: "xmark.circle").accessibilityLabel("再试一次")
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(SproutButtonStyle(color: solved && index == question.correct ? .mint : .sky, wide: true,
+                                               selected: chosen == index))
+                .disabled(solved || tried.contains(index))
+            }
+            if !solved && (!tried.isEmpty || plan.tier == .guided) {
+                Text(question.hint)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.updatesFrequently)
             }
             if solved {
-                if level == .request {
-                    Button("试试跟读（可选）", systemImage: "waveform") { followAlong = true }
-                        .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
-                }
-                Button("完成这一关", systemImage: "star.fill", action: complete)
+                if isReview {
+                    Button("继续本关", systemImage: "arrow.right") {
+                        chosen = nil
+                        tried.removeAll()
+                        reviewDone = true
+                    }
                     .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+                } else {
+                    if isRequestLevel {
+                        Button("试试跟读（可选）", systemImage: "waveform") { followAlong = true }
+                            .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
+                    }
+                    Button("完成这一关", systemImage: "star.fill", action: complete)
+                        .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+                }
             }
         }
+        .padding(16)
+        .background(.background, in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    private func startTiming() {
+        guard phase == .active, !followAlong else { return }
+        if started == nil { started = .now }
+        if reading && readingStarted == nil { readingStarted = .now }
+    }
+
+    private func stopReadingTiming() {
+        if let readingStarted { readingElapsed += seconds(since: readingStarted) }
+        readingStarted = nil
     }
 
     private func stopTiming() {
-        if let started {
-            let span = started.duration(to: .now).components
-            elapsed += Double(span.seconds) + Double(span.attoseconds) / 1e18
-        }
+        if let started { elapsed += seconds(since: started) }
         started = nil
+        stopReadingTiming()
+    }
+
+    private func seconds(since start: ContinuousClock.Instant) -> Double {
+        let span = start.duration(to: .now).components
+        return Double(span.seconds) + Double(span.attoseconds) / 1e18
     }
 
     private func complete() {
         stopTiming()
-        if finish(level, storySeconds ?? elapsed) { dismiss() }
-        else { message = "关卡进度暂未保存，请再试一次。" }
-    }
-}
-
-struct AdventureReportView: View {
-    let progress: AdventureProgress
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("早餐小厨房", value: "\(progress.completedCount) / 4 关")
-                LabeledContent("初始英语基础", value: progress.experience.label)
-            }
-            Section("已完成的关卡") {
-                if (progress.milestones ?? []).isEmpty { Text("完成第一关后会出现学习记录。") }
-                ForEach(progress.milestones ?? []) { item in
-                    LabeledContent(item.level.title, value: item.date.formatted(date: .abbreviated, time: .omitted))
-                }
-            }
+        if finish(level, level.isStory ? readingElapsed : elapsed) {
+            dismiss()
+        } else {
+            message = "关卡进度暂未保存，请再试一次。"
+            startTiming()
         }
-        .navigationTitle("闯关记录")
     }
 }
 
-private struct AdventureSpeakButton: View {
+struct AdventureSpeakButton: View {
     let text: String
     @State private var narrator = DevicePageNarrator()
     @State private var work: Task<Void, Never>?

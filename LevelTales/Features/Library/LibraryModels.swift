@@ -129,6 +129,29 @@ struct LibraryTemplate {
         pages: ["Here is a cup.", "Water, please. Here you are!", "We share our breakfast."]
     )
 
+    static let park = LibraryTemplate(
+        id: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709904")!,
+        versionID: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709914")!,
+        title: "主人公的公园", locale: "en-US", pages: BreakfastLevel.parkStory.storyPages
+    )
+
+    static let rain = LibraryTemplate(
+        id: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709905")!,
+        versionID: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709915")!,
+        title: "主人公的雨天", locale: "en-US", pages: BreakfastLevel.rainStory.storyPages
+    )
+
+    static let adventures = [breakfast, park, rain]
+
+    static func adventureStory(for level: BreakfastLevel) -> LibraryTemplate? {
+        switch level {
+        case .story: breakfast
+        case .parkStory: park
+        case .rainStory: rain
+        default: nil
+        }
+    }
+
     static let originals = [
         LibraryTemplate(
             id: UUID(uuidString: "31E74A08-7442-47AE-B067-D2D73B709901")!,
@@ -147,7 +170,7 @@ struct LibraryTemplate {
     ]
 
     func makeBook() -> LibraryBook {
-        let isAdventure = id == Self.breakfast.id
+        let isAdventure = Self.adventures.contains { $0.id == id }
         return LibraryBook(id: id, versionID: versionID, title: title, language: locale, minAgeMonths: isAdventure ? 0 : 24,
                     maxAgeMonths: isAdventure ? Int.max : 71, pages: pages,
                     category: isAdventure ? "英语冒险" : "自然观察",

@@ -79,6 +79,10 @@
 		AE817D4E5D8656D0C58A7AF1 /* AdventureProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */; };
 		4268A9FDECB6294563E17F9C /* AdventureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */; };
 		0BC7325AD7111C2AB8070651 /* AdventureProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2191E3FF5DDBC64A7570FA /* AdventureProgressTests.swift */; };
+		3F603BB236F762A9D944A731 /* AdventureLearningReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E6422E892463548773E4C9 /* AdventureLearningReport.swift */; };
+		D2669A0548502F1D9BF6744A /* AdventureLessons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD6AF2975A1E87A167AE0A9 /* AdventureLessons.swift */; };
+		91536D34A483F3B8786D2513 /* AdventurePortraitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F65082CD9BEE4F3BDBE68DE7 /* AdventurePortraitViews.swift */; };
+		B63A10EC258EA5FBDB8049BE /* AdventureReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B8F2B52DE48895120C4485 /* AdventureReviewView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -167,6 +171,10 @@
 		77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureProgress.swift; sourceTree = "<group>"; };
 		1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureViews.swift; sourceTree = "<group>"; };
 		7C2191E3FF5DDBC64A7570FA /* AdventureProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureProgressTests.swift; sourceTree = "<group>"; };
+		73E6422E892463548773E4C9 /* AdventureLearningReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureLearningReport.swift; sourceTree = "<group>"; };
+		6AD6AF2975A1E87A167AE0A9 /* AdventureLessons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureLessons.swift; sourceTree = "<group>"; };
+		F65082CD9BEE4F3BDBE68DE7 /* AdventurePortraitViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventurePortraitViews.swift; sourceTree = "<group>"; };
+		A3B8F2B52DE48895120C4485 /* AdventureReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdventureReviewView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -192,6 +200,10 @@
 		A60000000000000000000003 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				A3B8F2B52DE48895120C4485 /* AdventureReviewView.swift */,
+				F65082CD9BEE4F3BDBE68DE7 /* AdventurePortraitViews.swift */,
+				6AD6AF2975A1E87A167AE0A9 /* AdventureLessons.swift */,
+				73E6422E892463548773E4C9 /* AdventureLearningReport.swift */,
 				1F0B6CE1B93DA7A57EA8E880 /* AdventureViews.swift */,
 				77AF98D77A659BE75AD27D48 /* AdventureProgress.swift */,
 				D6FB2DBBF794170AA19EEF01 /* contractions.json */,
@@ -403,6 +415,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B63A10EC258EA5FBDB8049BE /* AdventureReviewView.swift in Sources */,
+				91536D34A483F3B8786D2513 /* AdventurePortraitViews.swift in Sources */,
+				D2669A0548502F1D9BF6744A /* AdventureLessons.swift in Sources */,
+				3F603BB236F762A9D944A731 /* AdventureLearningReport.swift in Sources */,
 				4268A9FDECB6294563E17F9C /* AdventureViews.swift in Sources */,
 				AE817D4E5D8656D0C58A7AF1 /* AdventureProgress.swift in Sources */,
 				DC624D4BBBCD8514B16234D3 /* StoryPageArtwork.swift in Sources */,
@@ -532,14 +548,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = LevelTales/App/DebugNetworking.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用麦克风进行本机英语跟读。家庭绘本声音录制仅用于本人明确授权的成年家庭成员。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "在设备上识别英语跟读，比较文本后删除临时录音。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -549,14 +565,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = LevelTales/App/BackgroundAudio.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用麦克风进行本机英语跟读。家庭绘本声音录制仅用于本人明确授权的成年家庭成员。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "在设备上识别英语跟读，比较文本后删除临时录音。";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = app.leveltales;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
