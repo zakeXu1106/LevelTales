@@ -90,25 +90,32 @@ struct ReadAlongStudioView: View {
     private static let planRoute = "/read-along/plans"
 
     var body: some View {
-        Group {
-            if let plan, client.isParentSession {
-                outlineScreen(plan)
-            } else {
-                studioForm
+        studioLifecycle
+        .navigationTitle(plan == nil ? "AI 生成一本" : "审核大纲")
+        .task(id: outlineTaskID) { await monitorOutline() }
+        .privacySensitive()
+        .task(id: client.isParentSession) {
+            guard client.isParentSession else { return }
+            await loadJobs()
+            await loadPlans()
+            await loadAllowance()
+        }
+        .task(id: segmentJob?.id) {
+            guard let current = segmentJob else { return }
+            await watchSegment(current)
+        }
+        .task(id: (job?.id ?? "") + "|" + (job?.state ?? "")) {
+            if let job, job.running { await poll(job.id) }
+            if let job, job.state == "ready", job.versionId != savedVersion, operation == nil {
+                run { try await save(job) }
             }
         }
-        .navigationTitle(plan == nil ? "AI 生成一本" : "审核大纲")
-        .task(id: (plan?.id ?? "") + "|" + (plan?.state ?? "")) {
-            guard let plan, plan.running else { return }
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(1))
-                    let updated = try await client.decode(ReadAlongOutline.self, Self.planRoute + "/" + plan.id)
-                    if updated.state != plan.state { showOutline(updated); return }
-                }
-            } catch is CancellationError {} catch { problem = error.localizedDescription }
-        }
-        .privacySensitive()
+    }
+
+    private var outlineTaskID: String { (plan?.id ?? "") + "|" + (plan?.state ?? "") }
+
+    private var studioLifecycle: some View {
+        studioContent
         .onDisappear { operation?.cancel(); operation = nil; stopSegmentPreview() }
         .onChange(of: phase) { if phase != .active { stopSegmentPreview() } }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
@@ -135,22 +142,27 @@ struct ReadAlongStudioView: View {
             providerDisclosure = false
             problem = nil
         }
-        .task(id: client.isParentSession) {
-            guard client.isParentSession else { return }
-            await loadJobs()
-            await loadPlans()
-            await loadAllowance()
-        }
-        .task(id: segmentJob?.id) {
-            guard let current = segmentJob else { return }
-            await watchSegment(current)
-        }
-        .task(id: (job?.id ?? "") + "|" + (job?.state ?? "")) {
-            if let job, job.running { await poll(job.id) }
-            if let job, job.state == "ready", job.versionId != savedVersion, operation == nil {
-                run { try await save(job) }
+    }
+
+    private var studioContent: some View {
+        Group {
+            if let plan, client.isParentSession {
+                outlineScreen(plan)
+            } else {
+                studioForm
             }
         }
+    }
+
+    private func monitorOutline() async {
+        guard let plan, plan.running else { return }
+        do {
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(1))
+                let updated = try await client.decode(ReadAlongOutline.self, Self.planRoute + "/" + plan.id)
+                if updated.state != plan.state { showOutline(updated); return }
+            }
+        } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 
     private var studioForm: some View {
@@ -197,28 +209,7 @@ struct ReadAlongStudioView: View {
                     Button("重试大纲") { run { showOutline(try await sendPlan("/" + entry.id + "/retry")) } }
                 }
                 ForEach(outlinePages.indices, id: \.self) { index in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("第 \(index + 1) 页").font(.headline)
-                            if outlinePages[index] != entry.pages[index] ||
-                                (entry.edited.indices.contains(index) && entry.edited[index]) {
-                                Text("已编辑").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if entry.state == "draft" {
-                                Button(editingPage == index ? "完成编辑" : "编辑") {
-                                    editingPage = editingPage == index ? nil : index
-                                }.font(.subheadline)
-                            }
-                        }
-                        if editingPage == index {
-                            TextField("一句话情节", text: $outlinePages[index], axis: .vertical)
-                                .accessibilityLabel("第 \(index + 1) 页情节")
-                        } else {
-                            Text(outlinePages[index])
-                        }
-                    }
-                    .padding(14).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    outlineCard(entry, index: index)
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if entry.state == "draft" {
@@ -239,25 +230,57 @@ struct ReadAlongStudioView: View {
                 Button("返回我的创作") { closeOutline(); run { await loadPlans() } }
             }.padding(20)
         }
-        .safeAreaInset(edge: .bottom) {
-            if entry.state == "draft" || entry.state == "confirmed" {
-                Button(entry.state == "confirmed" ? "打开生成进度" : "就按这个生成 · 暂占 1 个名额") {
-                    run {
-                        let next = entry.state == "confirmed" ? entry : try await sendPlan(
-                            "/" + entry.id + "/confirm", ["pages": outlinePages])
-                        guard let story = next.storyId else { throw LibraryError.invalidBook }
-                        showOutline(next)
-                        let progress = try await client.decode(ReadAlongStoryJob.self, Self.route + "/" + story)
-                        closeOutline()
-                        select(progress)
-                        await loadAllowance()
-                    }
+        .safeAreaInset(edge: .bottom) { outlineConfirmation(entry) }
+    }
+
+    private func outlineCard(_ entry: ReadAlongOutline, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("第 \(index + 1) 页").font(.headline)
+                if outlinePages[index] != entry.pages[index] ||
+                    (entry.edited.indices.contains(index) && entry.edited[index]) {
+                    Text("已编辑").font(.caption).foregroundStyle(.secondary)
                 }
-                .disabled(operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
-                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-                .padding(18).background(.regularMaterial)
+                Spacer()
+                if entry.state == "draft" {
+                    Button(editingPage == index ? "完成编辑" : "编辑") {
+                        editingPage = editingPage == index ? nil : index
+                    }.font(.subheadline)
+                }
+            }
+            if editingPage == index {
+                TextField("一句话情节", text: $outlinePages[index], axis: .vertical)
+                    .accessibilityLabel("第 \(index + 1) 页情节")
+            } else {
+                Text(outlinePages[index])
             }
         }
+        .padding(14).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder private func outlineConfirmation(_ entry: ReadAlongOutline) -> some View {
+        if entry.state == "draft" || entry.state == "confirmed" {
+            let title = entry.state == "confirmed" ? "打开生成进度" : "就按这个生成 · 暂占 1 个名额"
+            Button(title) { run { try await confirmOutline(entry) } }
+            .disabled(operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+            .padding(18).background(.regularMaterial)
+        }
+    }
+
+    private func confirmOutline(_ entry: ReadAlongOutline) async throws {
+        let confirmed: ReadAlongOutline
+        if entry.state == "confirmed" {
+            confirmed = entry
+        } else {
+            confirmed = try await sendPlan("/" + entry.id + "/confirm", ["pages": outlinePages])
+        }
+        guard let story = confirmed.storyId else { throw LibraryError.invalidBook }
+        showOutline(confirmed)
+        let progress = try await client.decode(ReadAlongStoryJob.self, Self.route + "/" + story)
+        closeOutline()
+        select(progress)
+        await loadAllowance()
     }
 
     private func showOutline(_ entry: ReadAlongOutline) {
@@ -330,7 +353,18 @@ struct ReadAlongStudioView: View {
         .onChange(of: narrator) { request = UUID() }
     }
 
-    @ViewBuilder private func workflow(_ story: ReadAlongStoryJob) -> some View {
+    private func workflow(_ story: ReadAlongStoryJob) -> some View {
+        Group {
+            storyProgress(story)
+            storyTextReview(story)
+            storyArtReview(story)
+            storyRestartActions(story)
+            storyAudioAndSave(story)
+            returnToStoriesButton
+        }
+    }
+
+    private func storyProgress(_ story: ReadAlongStoryJob) -> some View {
         Section {
             LabeledContent(story.title ?? story.brief.theme, value: status(story.state))
             if story.state == "review_art" {
@@ -348,6 +382,9 @@ struct ReadAlongStudioView: View {
                     .disabled(operation != nil)
             }
         }
+    }
+
+    @ViewBuilder private func storyTextReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_text" || story.state == "review_art" {
             Section("审核文字") {
                 ForEach(edited.indices, id: \.self) { index in
@@ -370,6 +407,9 @@ struct ReadAlongStudioView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private func storyArtReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_art" && edited == story.pages {
             Section("逐页审核插图") {
                 ForEach(story.art, id: \.self) { page in
@@ -396,6 +436,9 @@ struct ReadAlongStudioView: View {
                 }.disabled(operation != nil || ["queued", "running"].contains(segmentJob?.state ?? ""))
             }
         }
+    }
+
+    @ViewBuilder private func storyRestartActions(_ story: ReadAlongStoryJob) -> some View {
         if ["review_text", "review_art", "failed"].contains(story.state), story.bookId == nil {
             if let remaining = story.restartsRemaining, remaining > 0 {
                 Button("整本重走 · 余 \(remaining) 次，不另扣") {
@@ -416,6 +459,9 @@ struct ReadAlongStudioView: View {
                 }
             }.disabled(operation != nil)
         }
+    }
+
+    @ViewBuilder private func storyAudioAndSave(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "failed" {
             Button("从失败步骤重试") { run { select(try await update(story, "retry")) } }.disabled(operation != nil)
         }
@@ -438,6 +484,9 @@ struct ReadAlongStudioView: View {
                 Button("保存到我的书架") { run { try await save(story) } }.disabled(operation != nil)
             }
         }
+    }
+
+    private var returnToStoriesButton: some View {
         Button("返回我的创作") {
             job = nil
             segmentJob = nil

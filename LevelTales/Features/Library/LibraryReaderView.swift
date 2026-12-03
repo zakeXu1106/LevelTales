@@ -70,68 +70,20 @@ struct LibraryReaderView: View {
     }
 
     var body: some View {
-        ScrollView {
-            if canRead {
-                VStack(alignment: .leading, spacing: 20) {
-                    if sleepMode {
-                        Label(book.title, systemImage: "moon.stars.fill")
-                            .font(.system(.title2, design: .rounded, weight: .bold))
-                        Text("正在使用睡前音频模式").font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        StoryPageArtwork(profileID: scope == nil ? store.family?.profileID : nil, bookID: book.id,
-                                         versionID: book.versionID, page: page, fallbackStyle: book.art)
-                    }
-                    Text("第 \(page + 1) 页，共 \(book.pages.count) 页")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    if !sleepMode {
-                        if readAlong { sentenceDisplay } else {
-                            Text(book.pages[page]).font(.system(.title2, design: .serif))
-                        }
-                        if (store.ageMonths ?? book.minAgeMonths) < 24 {
-                            Text("家长可以放下屏幕，抱着宝宝轻声讲这一页。")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    if canNarrate { narrationControls }
-                    pageLayout {
-                        Button("上一页", systemImage: "arrow.left") { movePage(by: -1) }
-                            .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
-                            .disabled(page == 0)
-                        if page + 1 == book.pages.count {
-                            Button("完成共读", systemImage: "star.fill") {
-                                stopAudio()
-                                save(finish: true)
-                                if visit?.finishedAt != nil { dismiss() }
-                            }
-                            .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
-                            .disabled(visit == nil)
-                        } else {
-                            Button("下一页", systemImage: "arrow.right") { movePage(by: 1) }
-                                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-                        }
-                    }
-                    if let message = store.message { Text(message).foregroundStyle(.red) }
-                }
-                .padding()
-                .frame(maxWidth: 560)
-            } else if let problem {
-                ContentUnavailableView {
-                    Label("暂时无法打开", systemImage: "book.closed")
-                } description: {
-                    Text(problem)
-                } actions: {
-                    Button("重新检查") { retry += 1 }
-                }
-            } else {
-                ProgressView("正在打开绘本").padding()
-            }
-        }
+        readerLifecycle
         .overlay {
             if bedtimeScreen && sleepMode { bedtimeDisplay }
         }
         .toolbar(bedtimeScreen && sleepMode ? .hidden : .visible, for: .navigationBar)
         .navigationTitle("共读")
         .navigationBarTitleDisplayMode(.inline)
+        .background(sleepMode ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color.clear)
+        .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
+        .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
+    }
+
+    private var readerLifecycle: some View {
+        readerNotifications
         .onAppear {
             visit = store.open(book, scope: scope)
             page = min(max(visit?.page ?? 0, 0), max(0, book.pages.count - 1))
@@ -165,6 +117,10 @@ struct LibraryReaderView: View {
             audioDuration = nil
             speechIndex = 0
         }
+    }
+
+    private var readerNotifications: some View {
+        readerContent
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                let event = AVAudioSession.InterruptionType(rawValue: raw) {
@@ -185,25 +141,91 @@ struct LibraryReaderView: View {
                 pauseAudio()
             }
         }
+    }
+
+    private var readerContent: some View {
+        ScrollView {
+            if canRead {
+                readerPage
+            } else if let problem {
+                ContentUnavailableView {
+                    Label("暂时无法打开", systemImage: "book.closed")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("重新检查") { retry += 1 }
+                }
+            } else {
+                ProgressView("正在打开绘本").padding()
+            }
+        }
         .task(id: readKey) { await monitorAccessAndProgress() }
         .task(id: narrationKey) { await refreshNarrations() }
         .task(id: cachedPlaybackEdition) { await monitorCachedPlayback() }
-        .task(id: listeningStarted != nil) {
-            guard readAlong else { return }
-            while listeningStarted != nil {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                if !recordListening() {
-                    pauseAudio()
-                    nowPlaying.disconnect()
-                    audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
-                    return
-                }
+        .task(id: listeningStarted != nil) { await monitorListeningBudget() }
+        .task(id: sleepDeadline) { await runSleepTimer() }
+    }
+
+    private func monitorListeningBudget() async {
+        guard readAlong else { return }
+        while listeningStarted != nil {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            if !recordListening() {
+                pauseAudio()
+                nowPlaying.disconnect()
+                audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
+                return
             }
         }
-        .task(id: sleepDeadline) { await runSleepTimer() }
-        .background(sleepMode ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color.clear)
-        .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
-        .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
+    }
+
+    private var readerPage: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if sleepMode {
+                Label(book.title, systemImage: "moon.stars.fill")
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                Text("正在使用睡前音频模式").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                StoryPageArtwork(profileID: scope == nil ? store.family?.profileID : nil, bookID: book.id,
+                                 versionID: book.versionID, page: page, fallbackStyle: book.art)
+            }
+            Text("第 \(page + 1) 页，共 \(book.pages.count) 页")
+                .font(.subheadline).foregroundStyle(.secondary)
+            if !sleepMode {
+                if readAlong { sentenceDisplay } else {
+                    Text(book.pages[page]).font(.system(.title2, design: .serif))
+                }
+                if (store.ageMonths ?? book.minAgeMonths) < 24 {
+                    Text("家长可以放下屏幕，抱着宝宝轻声讲这一页。")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if canNarrate { narrationControls }
+            pageControls
+            if let message = store.message { Text(message).foregroundStyle(.red) }
+        }
+        .padding()
+        .frame(maxWidth: 560)
+    }
+
+    private var pageControls: some View {
+        pageLayout {
+            Button("上一页", systemImage: "arrow.left") { movePage(by: -1) }
+                .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
+                .disabled(page == 0)
+            if page + 1 == book.pages.count {
+                Button("完成共读", systemImage: "star.fill") {
+                    stopAudio()
+                    save(finish: true)
+                    if visit?.finishedAt != nil { dismiss() }
+                }
+                .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
+                .disabled(visit == nil)
+            } else {
+                Button("下一页", systemImage: "arrow.right") { movePage(by: 1) }
+                    .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+            }
+        }
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -325,39 +347,8 @@ struct LibraryReaderView: View {
 
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !narrations.isEmpty {
-                Picker("绘本旁白", selection: Binding(get: { selectedEdition }, set: { next in
-                    stopAudio()
-                    hasChosenNarration = true
-                    selectedEdition = next
-                    position = 0
-                    audioDuration = nil
-                    speechIndex = 0
-                    savedAudio = nil
-                    updateLockScreen(force: true)
-                })) {
-                    Text("设备朗读").tag(nil as String?)
-                    ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
-                }
-            }
-            if readAlong && selectedEdition == nil {
-                let choices = ReadAlongDeviceAudio.systemVoices(locale: book.language)
-                Picker("设备旁白", selection: Binding(get: { deviceVoiceID }, set: { deviceVoicesByLanguage[book.language] = $0 })) {
-                    Text("默认离线旁白").tag("")
-                    ForEach(choices, id: \.identifier) { voice in Text(voice.name).tag(voice.identifier) }
-                }
-                .onChange(of: deviceVoiceID) {
-                    if playback != nil { pauseAudio() }
-                    position = 0
-                    speechIndex = 0
-                    audioDuration = nil
-                    highlightedSentence = nil
-                }
-                if choices.count < 3 {
-                    Text("可在 iPhone 的语音设置中下载更多本书语言的系统音色。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            if !narrations.isEmpty { familyNarrationPicker }
+            if readAlong && selectedEdition == nil { deviceNarrationPicker }
             if readAlong { readAlongControls }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
             Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
@@ -386,6 +377,47 @@ struct LibraryReaderView: View {
                 Text("家庭服务测试音效").font(.caption).foregroundStyle(.secondary)
             }
             if let audioError { Text(audioError).font(.callout).foregroundStyle(.red) }
+        }
+    }
+
+    private var familyNarrationPicker: some View {
+        Picker("绘本旁白", selection: Binding(get: { selectedEdition }, set: { next in
+            stopAudio()
+            hasChosenNarration = true
+            selectedEdition = next
+            position = 0
+            audioDuration = nil
+            speechIndex = 0
+            savedAudio = nil
+            updateLockScreen(force: true)
+        })) {
+            Text("设备朗读").tag(nil as String?)
+            ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
+        }
+    }
+
+    private var deviceNarrationPicker: some View {
+        let choices = ReadAlongDeviceAudio.systemVoices(locale: book.language)
+        let selection = Binding<String>(
+            get: { deviceVoiceID },
+            set: { deviceVoicesByLanguage[book.language] = $0 }
+        )
+        return Group {
+            Picker("设备旁白", selection: selection) {
+                Text("默认离线旁白").tag("")
+                ForEach(choices, id: \.identifier) { voice in Text(voice.name).tag(voice.identifier) }
+            }
+            .onChange(of: deviceVoiceID) {
+                if playback != nil { pauseAudio() }
+                position = 0
+                speechIndex = 0
+                audioDuration = nil
+                highlightedSentence = nil
+            }
+            if choices.count < 3 {
+                Text("可在 iPhone 的语音设置中下载更多本书语言的系统音色。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 

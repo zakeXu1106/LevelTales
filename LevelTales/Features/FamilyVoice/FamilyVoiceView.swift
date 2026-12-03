@@ -195,102 +195,7 @@ private struct VoiceDetail: View {
     private var voice: FamilyVoice? { client.voices.first { $0.id == voiceID } }
 
     var body: some View {
-        Form {
-            if let voice {
-                LabeledContent(voice.label, value: voiceStatus(voice.status, mode: voice.mode))
-                if let relation = voice.relation { LabeledContent("关系", value: relation.label) }
-                if voice.owned && voice.status == "needs_recording" {
-                    Text("供应商已找不到该模型，旧旁白已停用。重录后可生成新版本。")
-                    NavigationLink("重新录制") { VoiceEnrollmentView() }
-                }
-                if voice.owned {
-                    if ["preview_ready", "active", "inactive"].contains(voice.status) {
-                        if let script = voice.comparisonText {
-                            Section("同一段话，听听区别") {
-                                Text(script)
-                                HStack {
-                                    Button(originalPlaying && previewTask != nil ? "停止原声" : "我的原声") {
-                                        if originalPlaying && previewTask != nil { stopPreview() }
-                                        else { listen(voice, original: true) }
-                                    }
-                                    .disabled(voice.originalAvailable != true || busy)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    Button(!originalPlaying && previewTask != nil ? "停止克隆声" : "克隆声") {
-                                        if !originalPlaying && previewTask != nil { stopPreview() }
-                                        else { listen(voice) }
-                                    }
-                                    .disabled(busy)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                }.buttonStyle(.bordered)
-                                if voice.originalAvailable != true {
-                                    Text("原声试听已过期，仍可试听克隆声。").font(.caption)
-                                }
-                                if voice.mode == "fixture" {
-                                    Text("当前克隆声是测试音效。").font(.caption)
-                                }
-                                NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
-                            }
-                        } else {
-                            Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
-                                if previewTask == nil { listen(voice) } else { stopPreview() }
-                            }.disabled(busy)
-                        }
-                        if voice.status != "active" {
-                            Button("我已试听，确认在家庭内启用") {
-                                perform("/voices/" + voiceID + "/activate", body: ["previewConfirmed": true])
-                            }.disabled(!heard || busy || (voice.originalAvailable == true && !heardOriginal))
-                        } else {
-                            Button("暂停家庭使用") { perform("/voices/" + voiceID + "/deactivate") }
-                            NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
-                        }
-                    }
-                    if voice.mode == "cosyvoice" && ["active", "preview_ready"].contains(voice.status) {
-                        Section("分享 AI 试听片段") {
-                            Button("创建 15 分钟试听链接") { confirmShare = true }.disabled(busy)
-                            if let shareURL {
-                                ShareLink(item: shareURL, subject: Text("小芽伴读 · AI 合成试听"))
-                            }
-                        }
-                    }
-                    if let receipt = voice.deletionReceipt {
-                        Section("删除回执") {
-                            if let requested = receipt.requestedAt {
-                                LabeledContent("撤回时间", value: receiptDate(requested))
-                            }
-                            if let completed = receipt.deletedAt {
-                                LabeledContent("清理完成", value: receiptDate(completed))
-                            }
-                            if voice.mode == "fixture" {
-                                Text("这是模拟音色的删除记录。")
-                            } else if let confirmed = receipt.providerConfirmedAt, receipt.providerConfirmed {
-                                LabeledContent("云端模型删除已核验", value: receiptDate(confirmed))
-                            } else {
-                                Text("云端模型删除尚未核验。")
-                            }
-                            LabeledContent("请求编号", value: receipt.requestId).textSelection(.enabled)
-                            if let auditId = receipt.auditId {
-                                LabeledContent("审计编号", value: auditId).textSelection(.enabled)
-                            }
-                        }
-                    }
-                    if let id = voice.deletionJobId ?? pendingJob {
-                        VoiceJobView(jobID: id) { _ in reload() }
-                    } else if let id = voice.jobId, ["cloning", "failed"].contains(voice.status) {
-                        VoiceJobView(jobID: id) { _ in reload() }
-                    }
-                    if !["deleted", "deleting", "revoked"].contains(voice.status) {
-                        Section("本人授权") {
-                            if voice.sourceAssetId != nil && voice.status != "cloning" {
-                                Button("仅删除原始样本", role: .destructive) { destructive = "sample" }
-                            }
-                            Button("删除音色", role: .destructive) { destructive = "delete" }
-                            Button("撤销我的授权", role: .destructive) { destructive = "revoke" }
-                        }
-                    }
-                }
-            } else { Text("当前会话无法查看此音色。") }
-            if let message { Text(message).foregroundStyle(.red) }
-        }
+        detailForm
         .navigationTitle("音色详情")
         .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即停用声音，清理家中服务的样本与音轨，并请求真实删除已建立的云端模型。删除结果可在此页查看。", isPresented: Binding(
             get: { destructive != nil }, set: { if !$0 { destructive = nil } }
@@ -319,6 +224,125 @@ private struct VoiceDetail: View {
         .onChange(of: client.generation) { stopPreview(); heard = false; heardOriginal = false; shareURL = nil }
         .onDisappear { stopPreview() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stopPreview() }
+    }
+
+    private var detailForm: some View {
+        Form {
+            if let voice {
+                LabeledContent(voice.label, value: voiceStatus(voice.status, mode: voice.mode))
+                if let relation = voice.relation { LabeledContent("关系", value: relation.label) }
+                if voice.owned && voice.status == "needs_recording" {
+                    Text("供应商已找不到该模型，旧旁白已停用。重录后可生成新版本。")
+                    NavigationLink("重新录制") { VoiceEnrollmentView() }
+                }
+                if voice.owned {
+                    previewSection(voice)
+                    shareSection(voice)
+                    deletionReceiptSection(voice)
+                    voiceJobSection(voice)
+                    authorizationSection(voice)
+                }
+            } else { Text("当前会话无法查看此音色。") }
+            if let message { Text(message).foregroundStyle(.red) }
+        }
+    }
+
+    @ViewBuilder private func previewSection(_ voice: FamilyVoice) -> some View {
+        if ["preview_ready", "active", "inactive"].contains(voice.status) {
+            if let script = voice.comparisonText {
+                Section("同一段话，听听区别") {
+                    Text(script)
+                    HStack {
+                        Button(originalPlaying && previewTask != nil ? "停止原声" : "我的原声") {
+                            if originalPlaying && previewTask != nil { stopPreview() }
+                            else { listen(voice, original: true) }
+                        }
+                        .disabled(voice.originalAvailable != true || busy)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        Button(!originalPlaying && previewTask != nil ? "停止克隆声" : "克隆声") {
+                            if !originalPlaying && previewTask != nil { stopPreview() }
+                            else { listen(voice) }
+                        }
+                        .disabled(busy)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.bordered)
+                    if voice.originalAvailable != true {
+                        Text("原声试听已过期，仍可试听克隆声。").font(.caption)
+                    }
+                    if voice.mode == "fixture" {
+                        Text("当前克隆声是测试音效。").font(.caption)
+                    }
+                    NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                }
+            } else {
+                Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
+                    if previewTask == nil { listen(voice) } else { stopPreview() }
+                }.disabled(busy)
+            }
+            if voice.status != "active" {
+                Button("我已试听，确认在家庭内启用") {
+                    perform("/voices/" + voiceID + "/activate", body: ["previewConfirmed": true])
+                }.disabled(!heard || busy || (voice.originalAvailable == true && !heardOriginal))
+            } else {
+                Button("暂停家庭使用") { perform("/voices/" + voiceID + "/deactivate") }
+                NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+            }
+        }
+    }
+
+    @ViewBuilder private func shareSection(_ voice: FamilyVoice) -> some View {
+        if voice.mode == "cosyvoice" && ["active", "preview_ready"].contains(voice.status) {
+            Section("分享 AI 试听片段") {
+                Button("创建 15 分钟试听链接") { confirmShare = true }.disabled(busy)
+                if let shareURL {
+                    ShareLink(item: shareURL, subject: Text("小芽伴读 · AI 合成试听"))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func deletionReceiptSection(_ voice: FamilyVoice) -> some View {
+        if let receipt = voice.deletionReceipt {
+            Section("删除回执") {
+                if let requested = receipt.requestedAt {
+                    LabeledContent("撤回时间", value: receiptDate(requested))
+                }
+                if let completed = receipt.deletedAt {
+                    LabeledContent("清理完成", value: receiptDate(completed))
+                }
+                if voice.mode == "fixture" {
+                    Text("这是模拟音色的删除记录。")
+                } else if let confirmed = receipt.providerConfirmedAt, receipt.providerConfirmed {
+                    LabeledContent("云端模型删除已核验", value: receiptDate(confirmed))
+                } else {
+                    Text("云端模型删除尚未核验。")
+                }
+                LabeledContent("请求编号", value: receipt.requestId).textSelection(.enabled)
+                if let auditId = receipt.auditId {
+                    LabeledContent("审计编号", value: auditId).textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func voiceJobSection(_ voice: FamilyVoice) -> some View {
+        if let id = voice.deletionJobId ?? pendingJob {
+            VoiceJobView(jobID: id) { _ in reload() }
+        } else if let id = voice.jobId, ["cloning", "failed"].contains(voice.status) {
+            VoiceJobView(jobID: id) { _ in reload() }
+        }
+    }
+
+    @ViewBuilder private func authorizationSection(_ voice: FamilyVoice) -> some View {
+        if !["deleted", "deleting", "revoked"].contains(voice.status) {
+            Section("本人授权") {
+                if voice.sourceAssetId != nil && voice.status != "cloning" {
+                    Button("仅删除原始样本", role: .destructive) { destructive = "sample" }
+                }
+                Button("删除音色", role: .destructive) { destructive = "delete" }
+                Button("撤销我的授权", role: .destructive) { destructive = "revoke" }
+            }
+        }
     }
 
     private func createShare() {
