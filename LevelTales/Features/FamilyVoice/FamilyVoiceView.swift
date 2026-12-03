@@ -119,6 +119,7 @@ private func voiceStatus(_ status: String, mode: String?) -> String {
     case "revoked", "deleting": "已禁用，删除处理中"
     case "deleted": "已删除"
     case "failed": "创建失败"
+    case "needs_recording": "需重录"
     default: status
     }
 }
@@ -182,10 +183,14 @@ private struct VoiceDetail: View {
     @State private var preview: AVAudioPlayer?
     @State private var previewTask: Task<Void, Never>?
     @State private var heard = false
+    @State private var heardOriginal = false
+    @State private var originalPlaying = false
     @State private var busy = false
     @State private var message: String?
     @State private var destructive: String?
     @State private var pendingJob: String?
+    @State private var shareURL: URL?
+    @State private var confirmShare = false
     @Environment(\.scenePhase) private var phase
     private var voice: FamilyVoice? { client.voices.first { $0.id == voiceID } }
 
@@ -193,17 +198,79 @@ private struct VoiceDetail: View {
         Form {
             if let voice {
                 LabeledContent(voice.label, value: voiceStatus(voice.status, mode: voice.mode))
+                if let relation = voice.relation { LabeledContent("关系", value: relation.label) }
+                if voice.owned && voice.status == "needs_recording" {
+                    Text("供应商已找不到该模型，旧旁白已停用。重录后可生成新版本。")
+                    NavigationLink("重新录制") { VoiceEnrollmentView() }
+                }
                 if voice.owned {
                     if ["preview_ready", "active", "inactive"].contains(voice.status) {
-                        Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
-                            if previewTask == nil { listen(voice) } else { stopPreview() }
-                        }.disabled(busy)
+                        if let script = voice.comparisonText {
+                            Section("同一段话，听听区别") {
+                                Text(script)
+                                HStack {
+                                    Button(originalPlaying && previewTask != nil ? "停止原声" : "我的原声") {
+                                        if originalPlaying && previewTask != nil { stopPreview() }
+                                        else { listen(voice, original: true) }
+                                    }
+                                    .disabled(voice.originalAvailable != true || busy)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    Button(!originalPlaying && previewTask != nil ? "停止克隆声" : "克隆声") {
+                                        if !originalPlaying && previewTask != nil { stopPreview() }
+                                        else { listen(voice) }
+                                    }
+                                    .disabled(busy)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                }.buttonStyle(.bordered)
+                                if voice.originalAvailable != true {
+                                    Text("原声试听已过期，仍可试听克隆声。").font(.caption)
+                                }
+                                if voice.mode == "fixture" {
+                                    Text("当前克隆声是测试音效。").font(.caption)
+                                }
+                                NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                            }
+                        } else {
+                            Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
+                                if previewTask == nil { listen(voice) } else { stopPreview() }
+                            }.disabled(busy)
+                        }
                         if voice.status != "active" {
                             Button("我已试听，确认在家庭内启用") {
                                 perform("/voices/" + voiceID + "/activate", body: ["previewConfirmed": true])
-                            }.disabled(!heard || busy)
+                            }.disabled(!heard || busy || (voice.originalAvailable == true && !heardOriginal))
                         } else {
                             Button("暂停家庭使用") { perform("/voices/" + voiceID + "/deactivate") }
+                            NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                        }
+                    }
+                    if voice.mode == "cosyvoice" && ["active", "preview_ready"].contains(voice.status) {
+                        Section("分享 AI 试听片段") {
+                            Button("创建 15 分钟试听链接") { confirmShare = true }.disabled(busy)
+                            if let shareURL {
+                                ShareLink(item: shareURL, subject: Text("小芽伴读 · AI 合成试听"))
+                            }
+                        }
+                    }
+                    if let receipt = voice.deletionReceipt {
+                        Section("删除回执") {
+                            if let requested = receipt.requestedAt {
+                                LabeledContent("撤回时间", value: receiptDate(requested))
+                            }
+                            if let completed = receipt.deletedAt {
+                                LabeledContent("清理完成", value: receiptDate(completed))
+                            }
+                            if voice.mode == "fixture" {
+                                Text("这是模拟音色的删除记录。")
+                            } else if let confirmed = receipt.providerConfirmedAt, receipt.providerConfirmed {
+                                LabeledContent("云端模型删除已核验", value: receiptDate(confirmed))
+                            } else {
+                                Text("云端模型删除尚未核验。")
+                            }
+                            LabeledContent("请求编号", value: receipt.requestId).textSelection(.enabled)
+                            if let auditId = receipt.auditId {
+                                LabeledContent("审计编号", value: auditId).textSelection(.enabled)
+                            }
                         }
                     }
                     if let id = voice.deletionJobId ?? pendingJob {
@@ -225,7 +292,7 @@ private struct VoiceDetail: View {
             if let message { Text(message).foregroundStyle(.red) }
         }
         .navigationTitle("音色详情")
-        .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即禁止播放，并清理音色及派生音频。", isPresented: Binding(
+        .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即停用声音，清理家中服务的样本与音轨，并请求真实删除已建立的云端模型。删除结果可在此页查看。", isPresented: Binding(
             get: { destructive != nil }, set: { if !$0 { destructive = nil } }
         ), titleVisibility: .visible) {
             if let voice, let action = destructive {
@@ -241,19 +308,48 @@ private struct VoiceDetail: View {
                 }
             }
         }
+        .alert("分享 AI 合成片段？", isPresented: $confirmShare) {
+            Button("创建链接") { createShare() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("持有链接的人可在 15 分钟内试听 AI 合成片段。页面不包含孩子信息或原声录音。")
+        }
         .task { try? await client.refresh() }
         .onChange(of: phase) { _, value in if value != .active { stopPreview() } }
-        .onChange(of: client.generation) { stopPreview(); heard = false }
+        .onChange(of: client.generation) { stopPreview(); heard = false; heardOriginal = false; shareURL = nil }
         .onDisappear { stopPreview() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stopPreview() }
     }
 
-    private func listen(_ voice: FamilyVoice) {
-        heard = false
+    private func createShare() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let response = try await client.object("/voices/" + voiceID + "/share", "POST", ["confirmed": true])
+                let path = try voiceField("path", in: response)
+                guard path.hasPrefix("/voice-audition/"), let base = URL(string: client.address),
+                      let url = URL(string: path, relativeTo: base)?.absoluteURL else {
+                    throw VoiceFailure("试听链接暂时不可用。")
+                }
+                shareURL = url
+            } catch is CancellationError {} catch { message = error.localizedDescription }
+        }
+    }
+
+    private func receiptDate(_ seconds: Int) -> String {
+        Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func listen(_ voice: FamilyVoice, original: Bool = false) {
+        stopPreview()
+        originalPlaying = original
+        if original { heardOriginal = false } else { heard = false }
         message = nil
         previewTask = Task {
             do {
-                let audio = try await client.preview(voice)
+                let audio = original ? try await client.originalPreview(voice) : try await client.preview(voice)
                 try Task.checkCancellation()
                 let player = try AVAudioPlayer(data: audio)
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
@@ -264,7 +360,8 @@ private struct VoiceDetail: View {
                     try await Task.sleep(for: .milliseconds(60))
                 }
                 try Task.checkCancellation()
-                heard = ContinuousClock.now >= expected.advanced(by: .milliseconds(-80))
+                let completed = ContinuousClock.now >= expected.advanced(by: .milliseconds(-80))
+                if original { heardOriginal = completed } else { heard = completed }
             } catch is CancellationError { return }
             catch { message = error.localizedDescription }
             preview = nil

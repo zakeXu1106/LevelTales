@@ -98,6 +98,7 @@
 		A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */; };
 		5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */; };
 		CB05F2B5C07150CE76D67774 /* ReadAlongDeviceAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */; };
+		28AD474EA09F7FA890FA5130 /* ReadAlongListeningSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -205,6 +206,7 @@
 		023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongStudioView.swift; sourceTree = "<group>"; };
 		1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongPurchaseView.swift; sourceTree = "<group>"; };
 		81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDeviceAudio.swift; sourceTree = "<group>"; };
+		5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongListeningSettings.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -345,6 +347,7 @@
 		BE7B10820128104513AB84E0 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */,
 				81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */,
 				BC73D51254D1DB2E26457AC0 /* ReadAlongCatalog.swift */,
 				1086F7AE2FF99158B054F799 /* SleepPlaybackState.swift */,
@@ -460,6 +463,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				28AD474EA09F7FA890FA5130 /* ReadAlongListeningSettings.swift in Sources */,
 				CB05F2B5C07150CE76D67774 /* ReadAlongDeviceAudio.swift in Sources */,
 				5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */,
 				A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */,

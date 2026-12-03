@@ -38,4 +38,10 @@ final class SleepPlaybackStateTests: XCTestCase {
         XCTAssertNil(SleepPlaybackState.adjacentPage(1, current: 0, pageCount: 0))
         XCTAssertEqual(SleepPlaybackState.adjacentPage(-1, current: 10, pageCount: 11), 9)
     }
+    func testSleepFadeIsTenSecondsAndCarriesVolumeAcrossPages() {
+        XCTAssertEqual(SleepPlaybackState.fadeSeconds, 10)
+        XCTAssertEqual(SleepPlaybackState.fadeVolume(remaining: 14), 1)
+        XCTAssertEqual(SleepPlaybackState.fadeVolume(remaining: 5), 0.5)
+        XCTAssertEqual(SleepPlaybackState.fadeVolume(remaining: -1), 0)
+    }
 }

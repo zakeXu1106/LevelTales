@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from server import app, core, read_along_story, test_voice_queue, voice
 from server.story_provider import MockStoryProvider
+from server.provider import FakeProvider, ProviderError
 
 
 class InterruptArt(MockStoryProvider):
@@ -47,6 +48,8 @@ class StoryTests(TestCase):
         self.fail("unfinished work")
 
     def test_english_and_chinese_ready_only_after_confirming_illustrations(self):
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?, ?, 1, 0)", ("fixture", self.parent["familyId"]))
         for language, edit in (("en", "A tiny rabbit finds a seed."), ("zh-Hans", "小兔找到一颗种子。")):
             job = self.create(language)
             path = "/" + job["id"]
@@ -112,6 +115,125 @@ class StoryTests(TestCase):
             self.assertEqual(self.request("GET", path)["state"], "ready")
             manifest = self.call(self.child, "GET", f"/editions/{job['editionId']}/manifest")
             self.assertEqual([page["sentenceStarts"] for page in manifest["pages"]], [[0.0]] * 8)
+
+    def test_outline_is_free_and_confirm_is_owned_idempotent_and_uses_edits(self):
+        data = {"theme": "A garden", "language": "en", "pageCount": 8, "requestId": core.new_id()}
+        route = "/v1/read-along/plans"
+        def request(method, path="", body=None, actor=None):
+            return app.dispatch(self.db, method, route + path, body or {},
+                                bearer=(actor or self.parent)["token"])[1]
+        queued = request("POST", body=data)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 0)
+        self.assertEqual(request("POST", body=data)["id"], queued["id"])
+        self.assertTrue(read_along_story.plan_worker(self.db))
+        path = "/" + queued["id"]
+        draft = request("GET", path)
+        with self.assertRaises(core.APIError):
+            request("GET", path, actor=self.child)
+        pages = draft["pages"]
+        pages[0] = "A blue leaf rests in the garden."
+        archived = request("POST", path + "/archive", {"pages": pages})
+        self.assertEqual(archived["state"], "discarded")
+        self.assertTrue(request("POST", path + "/restore")["edited"][0])
+        confirmed = request("POST", path + "/confirm", {"pages": pages})
+        self.assertEqual(request("POST", path + "/confirm", {"pages": pages})["storyId"], confirmed["storyId"])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 1)
+        self.drain()
+        self.assertEqual(self.request("GET", "/" + confirmed["storyId"])["pages"][0], pages[0])
+
+    def test_segment_retry_reuses_only_requested_clip_and_checks_revocation(self):
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?, ?, 1, 0)", ("fixture", self.parent["familyId"]))
+        class Speaker(FakeProvider):
+            def __init__(self):
+                self.calls = []
+                self.fail = True
+            def synthesize(self, profile, text, locale, speed=1):
+                self.calls.append(text)
+                if self.fail:
+                    self.fail = False
+                    raise ProviderError("test_failure", retryable=True)
+                return super().synthesize(profile, text, locale, speed)
+
+        with self.db:
+            self.owner = core.provision(self.db, role="adult", family=self.parent["familyId"], adult=True)
+        self.call = lambda actor, method, path, body=None: app.dispatch(
+            self.db, method, "/v1" + path, body or {}, bearer=actor["token"])[1]
+        media = Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent / "media"
+        with patch.dict("os.environ", {"LEVELTALES_MEDIA_ROOT": str(media)}):
+            test_voice_queue.VoiceWorkerTests.submit_voice(self)
+            voice.worker(self.db, max_jobs=20)
+            self.call(self.owner, "POST", self.voice_path + "/preview")
+            self.call(self.owner, "GET", self.voice_path + "/preview")
+            self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+            path = "/" + self.create("en")["id"]
+            self.drain()
+            self.request("POST", path + "/illustrate")
+            self.drain()
+            existing = self.request("GET", path)
+            pages = existing["pages"]
+            pages[0] = "A bird finds a blue seed. It sings softly."
+            edited = self.request("POST", path + "/edit", {"pages": pages, "keepArt": True})
+            self.assertEqual(edited["art"], list(range(1, 9)))
+            render = self.request("POST", path + "/revoice/1", {
+                "segment": 1, "requestId": core.new_id(), "voiceRevisionId": self.v["voiceRevisionId"]})
+            clip = "/read-along/segments/" + render["id"]
+            engine = Speaker()
+            self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
+            self.assertEqual(self.call(self.parent, "GET", clip)["state"], "failed")
+            self.call(self.parent, "POST", clip + "/retry")
+            self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
+            self.assertEqual(engine.calls, ["It sings softly."] * 2)
+            self.assertTrue(self.call(self.parent, "GET", clip + "/listen").startswith(b"RIFF"))
+            with self.assertRaises(core.APIError):
+                self.call(self.child, "GET", clip + "/listen")
+            job = self.request("POST", path + "/publish",
+                               {"confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
+            engine.calls.clear()
+            voice.worker(self.db, provider=engine, max_jobs=20)
+            self.assertEqual(self.request("GET", path)["state"], "ready")
+            self.assertEqual(len(engine.calls), 8)
+            self.assertNotIn("It sings softly.", engine.calls)
+            plan = self.call(self.parent, "POST", "/read-along/plans", {
+                "theme": "A leaf", "language": "en", "pageCount": 6,
+                "requestId": core.new_id(), "voiceRevisionId": self.v["voiceRevisionId"],
+            })
+            self.assertTrue(read_along_story.plan_worker(self.db))
+            saved = self.call(self.parent, "GET", "/read-along/plans/" + plan["id"])
+            started = self.call(self.parent, "POST", "/read-along/plans/" + plan["id"] + "/confirm",
+                                {"pages": saved["pages"]})
+            self.drain()
+            planned_path = "/" + started["storyId"]
+            self.assertEqual(self.request("GET", planned_path)["state"], "preparing_audio")
+            self.assertIsNone(self.request("GET", planned_path)["bookId"])
+            with self.assertRaises(core.APIError):
+                self.request("POST", planned_path + "/publish", {"confirm": True})
+            engine.fail = True
+            for _ in range(6):
+                self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
+            review = self.request("GET", planned_path)
+            self.assertEqual(review["state"], "review_art")
+            self.assertEqual(review["error"], "story_segment_preparation_failed")
+            self.assertEqual(len(review["segmentClips"]), 5)
+            self.request("POST", planned_path + "/retryaudio")
+            self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
+            self.assertEqual(len(self.request("GET", planned_path)["segmentClips"]), 6)
+            self.call(self.owner, "POST", "/voice-consents/" + self.consent + "/revoke")
+            with self.assertRaises(core.APIError):
+                self.call(self.parent, "GET", clip + "/listen")
+            self.assertTrue(job["editionId"])
+
+    def test_whole_story_restart_is_idempotent_and_limited_to_three(self):
+        path = "/" + self.create("en")["id"]
+        for left in (2, 1, 0):
+            self.drain()
+            request = {"requestId": core.new_id()}
+            for _ in range(2):
+                self.assertEqual(self.request("POST", path + "/restart", request)["restartsRemaining"], left)
+        self.drain()
+        with self.assertRaisesRegex(core.APIError, "story_restart_limit"):
+            self.request("POST", path + "/restart", {"requestId": core.new_id()})
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 1)
 
     def test_model_content_rejected_before_review(self):
         class Unsafe(MockStoryProvider):

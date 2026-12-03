@@ -39,22 +39,29 @@ def _limit(key, default, floor):
 
 def snapshot(db, family):
     paid = active(db, family)
-    stories = db.execute("SELECT COUNT(*) FROM read_along_story WHERE family=?", (family,)).fetchone()[0]
+    usage = db.execute("""
+        SELECT
+          COALESCE(SUM(s.state='ready' OR (s.state='audio' AND j.status='succeeded')),0) AS spent,
+          COALESCE(SUM(s.state IN ('queued_text','writing','review_text','queued_art','drawing','review_art')
+           OR (s.state='audio' AND j.status IN ('queued','running','retry_wait'))),0) AS reserved
+        FROM read_along_story s LEFT JOIN voice_job j ON j.id=s.audio_job
+        WHERE s.family=?
+    """, (family,)).fetchone()
     voices = db.execute("""
         SELECT COUNT(*) FROM voice_revision r JOIN voice v ON r.voice_id=v.id
         JOIN voice_consent c ON r.consent_id=c.id
         WHERE v.family_id=? AND c.revoked_at IS NULL AND c.expires_at>?
-          AND r.state NOT IN ('deleting','deleted')
+          AND r.state NOT IN ('deleting','deleted','needs_recording')
     """, (family, core.now())).fetchone()[0]
-    return {"paid": paid, "storiesUsed": stories, "voicesUsed": voices,
-            "storyLimit": _limit("LEVELTALES_PAID_STORIES", 100, 4) if paid else 3,
+    return {"paid": paid, "storiesUsed": usage["spent"], "storiesReserved": usage["reserved"], "voicesUsed": voices,
+            "storyLimit": _limit("LEVELTALES_PAID_STORIES", 100, 2) if paid else 1,
             "voiceLimit": _limit("LEVELTALES_PAID_VOICES", 8, 2) if paid else 1,
             "bundledVoice": paid}
 
 
 def require_story_slot(db, family):
     info = snapshot(db, family)
-    if info["storiesUsed"] >= info["storyLimit"]:
+    if info["storiesUsed"] + info["storiesReserved"] >= info["storyLimit"]:
         raise core.APIError(403, "read_along_story_limit")
 
 

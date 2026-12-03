@@ -42,9 +42,6 @@ class EntitlementTests(TestCase):
         return SimpleNamespace(**(values | overrides))
 
     def test_duplicate_and_concurrent_requests_spend_one_available_slot(self):
-        first = core.new_id()
-        self.assertEqual(self.submit(first)["id"], self.submit(first)["id"])
-        self.submit()
         gate = Barrier(2)
 
         def candidate():
@@ -59,12 +56,12 @@ class EntitlementTests(TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: candidate(), range(2)))
         self.assertCountEqual(results, ["accepted", "read_along_story_limit"])
-        self.assertEqual(self.call("GET", "/read-along/entitlements")["storiesUsed"], 3)
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 3)
+        allowance = self.call("GET", "/read-along/entitlements")
+        self.assertEqual((allowance["storiesUsed"], allowance["storiesReserved"]), (0, 1))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 1)
 
     def test_verified_purchase_restore_family_binding_and_refund(self):
-        for _ in range(3):
-            self.submit()
+        self.submit()
         with self.assertRaises(core.APIError):
             self.submit()
         with patch.object(entitlements, "verify_transaction", return_value=self.proof()):
@@ -82,13 +79,54 @@ class EntitlementTests(TestCase):
         self.assertFalse(self.call("GET", "/read-along/entitlements")["paid"])
         with patch.object(entitlements, "verify_transaction", return_value=self.proof()):
             self.assertFalse(self.call("POST", "/read-along/storekit", {"transaction": "old"})["paid"])
-        self.assertEqual(self.call("GET", "/read-along/entitlements")["storiesUsed"], 4)
+        self.assertEqual(self.call("GET", "/read-along/entitlements")["storiesReserved"], 2)
+
+    def test_first_story_reservation_released_on_failure_and_consumed_once_on_publish(self):
+        request = core.new_id()
+        draft = self.submit(request)
+        self.assertEqual(self.submit(request)["id"], draft["id"])
+        with self.db:
+            self.db.execute("UPDATE read_along_story SET state='failed',failed_stage='queued_text' WHERE id=?",
+                            (draft["id"],))
+        self.assertEqual(self.call("GET", "/read-along/entitlements")["storiesReserved"], 0)
+        book = self.submit()
+        path = "/read-along/stories/" + book["id"]
+        with self.assertRaisesRegex(core.APIError, "read_along_story_limit"):
+            self.call("POST", "/read-along/stories/" + draft["id"] + "/retry")
+        from server import read_along_story
+        while read_along_story.worker(self.db):
+            pass
+        self.call("POST", path + "/illustrate")
+        while read_along_story.worker(self.db):
+            pass
+        for _ in range(2):
+            self.call("POST", path + "/publish", {"confirm": True})
+        allowance = self.call("GET", "/read-along/entitlements")
+        self.assertEqual((allowance["storiesUsed"], allowance["storiesReserved"]), (1, 0))
+        with self.assertRaisesRegex(core.APIError, "read_along_story_limit"):
+            self.submit()
+
+    def test_report_is_parent_gated_and_ops_can_refer_it(self):
+        with self.db:
+            admin = core.provision(self.db, role="admin_ops", adult=True)
+            child = core.provision(self.db, role="child", family=self.parent["familyId"])
+        payload = {"bookId": core.new_id(), "versionId": core.new_id(), "reason": "illustration"}
+        with self.assertRaises(core.APIError):
+            self.call("POST", "/read-along/reports", payload, actor=child)
+        report = self.call("POST", "/read-along/reports", payload)
+        self.assertEqual(self.call("POST", "/read-along/reports", payload)["id"], report["id"])
+        with self.assertRaises(core.APIError):
+            self.call("GET", "/admin/read-along-reports")
+        self.call("POST", "/admin/read-along-reports/" + report["id"], {"status": "referred"}, actor=admin)
+        entries = self.call("GET", "/admin/read-along-reports", actor=admin)["items"]
+        self.assertEqual(entries[0]["status"], "referred")
+        self.assertNotIn("member", entries[0])
 
     def test_free_voice_and_bundled_narration_limits(self):
         family = self.parent["familyId"]
         version = "63b8939c-185b-44d5-8c1e-8b8479630001"
         limits = self.call("GET", "/read-along/entitlements")
-        self.assertEqual((limits["voiceLimit"], limits["storyLimit"]), (1, 3))
+        self.assertEqual((limits["voiceLimit"], limits["storyLimit"]), (1, 1))
         with self.assertRaisesRegex(core.APIError, "read_along_bundled_voice_paid"):
             entitlements.require_bundled_voice(self.db, family, version)
         with patch.object(entitlements, "snapshot", return_value={"voicesUsed": 1, "voiceLimit": 1}):

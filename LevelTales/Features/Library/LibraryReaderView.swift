@@ -12,6 +12,7 @@ struct LibraryReaderView: View {
     @State private var queuedBook: LibraryBook?
     @State private var queue = ReadAlongQueue()
     @State private var playbackSpeed = 1.0
+    @State private var bedtimeScreen = false
     @State private var sleepMinutes = 0
     @State private var sleepDeadline: ContinuousClock.Instant?
     @State private var highlightedSentence: Int?
@@ -26,6 +27,10 @@ struct LibraryReaderView: View {
         self.canNarrate = canNarrate
     }
     @State private var selectedEdition: String?
+    @State private var deviceVoicesByLanguage: [String: String] = [:]
+    @State private var listeningStarted: ContinuousClock.Instant?
+    private var deviceVoiceID: String { deviceVoicesByLanguage[book.language] ?? "" }
+    private let listeningBudget = ReadAlongListeningBudget(preferences: .standard)
     @State private var narrations: [FamilyVoiceClient.Narration] = []
     @State private var hasChosenNarration = false
     @State private var autoFlip = !ProductScope.current.learningEnabled
@@ -121,6 +126,10 @@ struct LibraryReaderView: View {
                 ProgressView("正在打开绘本").padding()
             }
         }
+        .overlay {
+            if bedtimeScreen && sleepMode { bedtimeDisplay }
+        }
+        .toolbar(bedtimeScreen && sleepMode ? .hidden : .visible, for: .navigationBar)
         .navigationTitle("共读")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -179,6 +188,18 @@ struct LibraryReaderView: View {
         .task(id: readKey) { await monitorAccessAndProgress() }
         .task(id: narrationKey) { await refreshNarrations() }
         .task(id: cachedPlaybackEdition) { await monitorCachedPlayback() }
+        .task(id: listeningStarted != nil) {
+            guard readAlong else { return }
+            while listeningStarted != nil {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                if !recordListening() {
+                    pauseAudio()
+                    nowPlaying.disconnect()
+                    audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
+                    return
+                }
+            }
+        }
         .task(id: sleepDeadline) { await runSleepTimer() }
         .background(sleepMode ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color.clear)
         .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
@@ -257,18 +278,42 @@ struct LibraryReaderView: View {
                 }
                 .onChange(of: sleepMinutes) {
                     sleepDeadline = sleepMinutes > 0 ? .now.advanced(by: .seconds(sleepMinutes * 60)) : nil
-                    familyAudio.fadeDeadline = nil
+                    familyAudio.cancelFade()
                 }
             }
         }
     }
 
+    private var bedtimeDisplay: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            VStack(spacing: 10) {
+                Text(book.title).font(.title3.weight(.medium))
+                if let deadline = sleepDeadline {
+                    let seconds = max(0, ContinuousClock.now.duration(to: deadline).components.seconds)
+                    Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
+                        .font(.callout.monospacedDigit())
+                        .accessibilityLabel("定时剩余 \(seconds) 秒")
+                }
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+        }
+        .background { Color.black.ignoresSafeArea() }
+        .transition(.opacity)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation { bedtimeScreen = false } }
+        .accessibilityAction(named: Text("显示睡前播放控制")) { withAnimation { bedtimeScreen = false } }
+    }
+
     private func runSleepTimer() async {
         guard let deadline = sleepDeadline else { return }
         do {
-            try await Task.sleep(until: deadline.advanced(by: .seconds(-5)), clock: .continuous)
+            try await Task.sleep(until: deadline.advanced(by: .seconds(-SleepPlaybackState.fadeSeconds)), clock: .continuous)
             guard sleepDeadline == deadline else { return }
-            familyAudio.fadeOut(over: 5)
+            let remaining = ContinuousClock.now.duration(to: deadline).components
+            familyAudio.fadeOut(over: max(0, Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18))
             try await Task.sleep(until: deadline, clock: .continuous)
             guard sleepDeadline == deadline else { return }
             pauseAudio()
@@ -295,6 +340,24 @@ struct LibraryReaderView: View {
                     ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
                 }
             }
+            if readAlong && selectedEdition == nil {
+                let choices = ReadAlongDeviceAudio.systemVoices(locale: book.language)
+                Picker("设备旁白", selection: Binding(get: { deviceVoiceID }, set: { deviceVoicesByLanguage[book.language] = $0 })) {
+                    Text("默认离线旁白").tag("")
+                    ForEach(choices, id: \.identifier) { voice in Text(voice.name).tag(voice.identifier) }
+                }
+                .onChange(of: deviceVoiceID) {
+                    if playback != nil { pauseAudio() }
+                    position = 0
+                    speechIndex = 0
+                    audioDuration = nil
+                    highlightedSentence = nil
+                }
+                if choices.count < 3 {
+                    Text("可在 iPhone 的语音设置中下载更多本书语言的系统音色。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if readAlong { readAlongControls }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
             Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
@@ -302,18 +365,21 @@ struct LibraryReaderView: View {
                     stopAudio()
                     nowPlaying.disconnect()
                     sleepMode = false
+                    bedtimeScreen = false
                     sleepDeadline = nil
                     sleepMinutes = 0
                 }
                 else {
                     stopAudio()
                     sleepMode = true
-                    startAudio()
                 }
             }
             .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
-            Button(playback == nil ? "播放旁白" : "暂停", systemImage: playback == nil ? "play.fill" : "pause.fill") {
-                if playback == nil { startAudio() } else { pauseAudio() }
+            Button(playback == nil ? (sleepMode ? "开始睡前播放" : "播放旁白") : "暂停", systemImage: playback == nil ? "play.fill" : "pause.fill") {
+                if playback == nil {
+                    startAudio()
+                    if sleepMode && playback != nil { withAnimation(.easeIn(duration: 1.2)) { bedtimeScreen = true } }
+                } else { pauseAudio() }
             }
             .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             if narrations.contains(where: { $0.editionId == selectedEdition && $0.isFixture }) {
@@ -356,7 +422,20 @@ struct LibraryReaderView: View {
         }
     }
 
+    @discardableResult
+    private func recordListening(ending: Bool = false) -> Bool {
+        guard readAlong, let from = listeningStarted else { return true }
+        let now = ContinuousClock.now
+        let elapsed = from.duration(to: now).components
+        listeningStarted = ending ? nil : now
+        return listeningBudget.allowed(seconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+    }
+
     private func startAudio() {
+        if readAlong && !listeningBudget.allowed() {
+            audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
+            return
+        }
         guard playback == nil, canNarrate, book.pages.indices.contains(page),
               phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
               canRead || sleepMode, sleepPlayback.start() else { return }
@@ -372,6 +451,7 @@ struct LibraryReaderView: View {
         playback = Task {
             defer {
                 if playbackID == id {
+                    recordListening(ending: true)
                     playback = nil
                     playbackID = nil
                     cachedPlaybackEdition = nil
@@ -415,7 +495,12 @@ struct LibraryReaderView: View {
                     if edition == nil {
                         try await playDevice(playingPage: playingPage, playbackID: id)
                     }
+                    let hasTime = recordListening(ending: true)
                     try Task.checkCancellation()
+                    if !hasTime {
+                        audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
+                        return
+                    }
                     switch sleepPlayback.pageEnd(completed: playingPage, current: page, pageCount: book.pages.count,
                                                  advances: bedtime || autoFlip || !queue.editions.isEmpty) {
                     case .ignore:
@@ -459,8 +544,19 @@ struct LibraryReaderView: View {
     }
 
     private func playDevice(playingPage: Int, playbackID id: UUID) async throws {
-        let track: (URL, [Double])?
-        if let entry = ReadAlongBook.title(book.versionID), entry.pages.indices.contains(playingPage),
+        let voiceID = deviceVoiceID.isEmpty ? nil : deviceVoiceID
+        var track: (URL, [Double])?
+        if let voiceID, let profile = store.family?.profileID, scope == nil {
+            track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: playingPage, voiceID: voiceID)
+            if track == nil {
+                do {
+                    try await ReadAlongDeviceAudio().prepare(book: book.id, revision: book.versionID, profile: profile,
+                                                            locale: book.language, pages: book.pages, voiceID: voiceID, pageOnly: playingPage)
+                    track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: playingPage, voiceID: voiceID)
+                } catch is CancellationError { throw CancellationError() }
+                catch { audioError = "当前系统音色无法离线合成，将尝试即时朗读。" }
+            }
+        } else if voiceID == nil, let entry = ReadAlongBook.title(book.versionID), entry.pages.indices.contains(playingPage),
            let url = ReadAlongBook.media(entry.pages[playingPage].audio) {
             track = (url, entry.pages[playingPage].starts)
         } else if let profile = store.family?.profileID, scope == nil {
@@ -469,6 +565,7 @@ struct LibraryReaderView: View {
             track = nil
         }
         if let (url, starts) = track {
+            if readAlong { listeningStarted = .now }
             try await familyAudio.playLocal(url: url, from: position) { duration in
                 guard playbackID == id, page == playingPage else { return }
                 audioDuration = duration
@@ -484,7 +581,8 @@ struct LibraryReaderView: View {
 
         let text = book.pages[playingPage]
         let sentences = ReadAlongTimeline.sentences(text)
-        try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex) { offset in
+        if readAlong { listeningStarted = .now }
+        try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex, voiceID: voiceID) { offset in
             guard playbackID == id, page == playingPage else { return }
             speechIndex = offset
             let prefix = String(decoding: text.utf16.prefix(offset), as: UTF16.self)
@@ -517,6 +615,7 @@ struct LibraryReaderView: View {
     private func playFamilyEdition(_ edition: String, playingPage: Int, playbackID id: UUID) async throws {
         let prepared: (Double) -> Void = { duration in
             guard playbackID == id, page == playingPage else { return }
+            if readAlong && listeningStarted == nil { listeningStarted = .now }
             audioDuration = duration
             updateLockScreen(force: true)
         }
@@ -556,6 +655,7 @@ struct LibraryReaderView: View {
     }
 
     private func stopAudio(pause: Bool = false, keepSession: Bool = false) {
+        recordListening(ending: true)
         if pause { sleepPlayback.pause() } else { sleepPlayback.stop() }
         guard playbackID != nil else {
             updateLockScreen(force: true)

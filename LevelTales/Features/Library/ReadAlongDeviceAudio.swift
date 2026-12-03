@@ -1,31 +1,46 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 
 @MainActor
 final class ReadAlongDeviceAudio {
     private let speaker = AVSpeechSynthesizer()
 
-    func prepare(book: UUID, revision: UUID, profile: UUID, locale: String, pages: [String]) async throws {
-        guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
+    static func systemVoices(locale: String) -> [AVSpeechSynthesisVoice] {
+        let installed = AVSpeechSynthesisVoice.speechVoices().filter {
             $0.language.caseInsensitiveCompare(locale) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
-        }) else { throw VoiceFailure("这台设备暂时没有这本绘本所需的朗读声音。") }
+        }
+        return Array(installed.sorted {
+            if $0.quality != $1.quality { return $0.quality.rawValue > $1.quality.rawValue }
+            return $0.identifier < $1.identifier
+        }.prefix(3))
+    }
 
-        let folder = Self.directory(profile: profile, key: Self.key(book, revision))
+    func prepare(book: UUID, revision: UUID, profile: UUID, locale: String, pages: [String],
+                 voiceID: String? = nil, pageOnly: Int? = nil) async throws {
+        let voice = voiceID == nil
+            ? AVSpeechSynthesisVoice.speechVoices().first {
+                $0.language.caseInsensitiveCompare(locale) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
+            }
+            : Self.systemVoices(locale: locale).first { $0.identifier == voiceID }
+        guard let voice else { throw VoiceFailure("这台设备暂时没有这本绘本所选的朗读声音。") }
+
+        let folder = Self.directory(profile: profile, key: Self.key(book, revision, voiceID))
         var root = Self.root
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: protection)
         var resource = URLResourceValues()
         resource.isExcludedFromBackup = true
         try root.setResourceValues(resource)
-        for (index, text) in pages.enumerated() {
+        for (index, text) in pages.enumerated() where pageOnly == nil || pageOnly == index {
             try Task.checkCancellation()
-            if Self.track(book: book, revision: revision, profile: profile, page: index) != nil { continue }
+            if Self.track(book: book, revision: revision, profile: profile, page: index, voiceID: voiceID) != nil { continue }
             try await render(text, voice: voice, index: index, folder: folder)
         }
     }
 
-    static func track(book: UUID, revision: UUID, profile: UUID, page: Int) -> (URL, [Double])? {
-        let folder = directory(profile: profile, key: key(book, revision))
+    static func track(book: UUID, revision: UUID, profile: UUID, page: Int, voiceID: String? = nil) -> (URL, [Double])? {
+        let folder = directory(profile: profile, key: key(book, revision, voiceID))
         let audio = folder.appending(path: "\(page).caf")
         let timing = folder.appending(path: "\(page).json")
         guard FileManager.default.fileExists(atPath: audio.path),
@@ -91,8 +106,11 @@ final class ReadAlongDeviceAudio {
         .applicationSupportDirectory.appending(path: "LevelTales/PrivateDeviceNarration", directoryHint: .isDirectory)
     }
 
-    private static func key(_ book: UUID, _ revision: UUID) -> ReadAlongAudioKey {
-        .init(book: book, revision: revision, voice: "device-render-v1")
+    private static func key(_ book: UUID, _ revision: UUID, _ voiceID: String?) -> ReadAlongAudioKey {
+        let voice = voiceID.map { identifier in
+            "device-render-v1-" + SHA256.hash(data: Data(identifier.utf8)).map { String(format: "%02x", $0) }.joined()
+        } ?? "device-render-v1"
+        return .init(book: book, revision: revision, voice: voice)
     }
 
     private static func directory(profile: UUID, key: ReadAlongAudioKey) -> URL {

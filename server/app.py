@@ -13,7 +13,7 @@ import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from . import core, identity, read_along_entitlements, read_along_story, voice
+from . import core, identity, read_along_entitlements, read_along_reports, read_along_story, voice
 from .core import APIError
 
 MAX_UPLOAD_JSON = 8 * 1024 * 1024 + 4096
@@ -27,6 +27,7 @@ OPS_FILES = {"/ops": ("ops.html", "text/html; charset=utf-8"),
 def install(db):
     core.install(db)
     identity.install(db)
+    read_along_reports.install(db)
     read_along_story.install(db)
     read_along_entitlements.install(db)
     voice.install(db)
@@ -99,7 +100,7 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
     with db:
         # Authentication, authorization and mutation share a single database snapshot.
         # Preview reads also record the owner's acknowledgement.
-        writing = method != "GET" or path.endswith("/preview")
+        writing = method != "GET" or path.endswith(("/preview", "/original"))
         db.execute("BEGIN IMMEDIATE" if writing else "BEGIN")
         if method == "POST" and path in {"/sessions/nonce", "/sessions/apple"}:
             result = identity.public(db, method, path, body)
@@ -122,6 +123,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
                 result = read_along_story.handle(db, actor, method, path, body)
             if result is None:
                 result = read_along_entitlements.handle(db, actor, method, path, body)
+            if result is None:
+                result = read_along_reports.handle(db, actor, method, path, body)
         if result is None:
             raise APIError(404, "not_found")
         return result
@@ -180,6 +183,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run(self):
         try:
+            audition = re.fullmatch(r"/voice-audition/([A-Za-z0-9_-]{43})(/audio)?", self.path)
+            if self.command == "GET" and audition:
+                with closing(core.connect(self.server.db_path)) as db:
+                    clip = voice.shared_audition(db, audition[1])
+                if audition[2]:
+                    status, data, extra = audio_segment(clip, self.headers.get("Range"), required=False)
+                    self._response(status, data, "audio/wav", extra)
+                else:
+                    document = ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
+                                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                                "<title>小芽伴读试听</title><h1>小芽伴读</h1><p>AI 合成声音试听</p>"
+                                f"<audio controls preload='none' src='/voice-audition/{audition[1]}/audio'></audio></html>")
+                    self._response(200, document.encode(), "text/html; charset=utf-8",
+                                   {"Content-Security-Policy": "default-src 'none'; media-src 'self'; frame-ancestors 'none'"})
+                return
             if self.command == "GET" and self.path in OPS_FILES:
                 name, mime = OPS_FILES[self.path]
                 data = Path(__file__).with_name(name).read_bytes()
@@ -228,6 +246,8 @@ def review_voice_recordings(db, revision_id):
         row, phrase, binding, recordings = voice.recording_review(db, revision_id)
     print("Expected challenge:", phrase)
     print("Expected authorization statement:", voice.STATEMENT)
+    if db.execute("SELECT 1 FROM voice_comparison WHERE revision=?", (revision_id,)).fetchone():
+        print("Expected comparison passage:", voice.AB_TEXT)
     print("Verify the adult's identity independently and confirm the same speaker in all recordings.")
     for name in ("challenge", "statement", "sample"):
         print("Playing:", name, flush=True)
@@ -255,6 +275,7 @@ def main(argv=None):
     worker.add_argument("--once", action="store_true", help="drain currently available work and exit")
     record = commands.add_parser("review-recording", help="verify a pending real voice enrollment locally with ffplay")
     record.add_argument("--revision", required=True)
+    commands.add_parser("check-cosyvoice", help="check older active CosyVoice models without synthesizing audio")
     commands.add_parser("seed", help="install original, licensed demo books")
     commands.add_parser("seed-read-along", help="install the ten iOS read-along books")
     provision = commands.add_parser("provision", help="issue a private, temporary test credential")
@@ -290,12 +311,20 @@ def main(argv=None):
         elif args.command == "worker":
             while True:
                 voice_count = voice.worker(db, max_jobs=10)
+                plan_work = read_along_story.plan_worker(db)
                 story_work = read_along_story.worker(db)
-                if voice_count or story_work:
+                revoice_work = read_along_story.revoice_worker(db)
+                if voice_count or plan_work or story_work or revoice_work:
                     continue
                 if args.once:
                     break
                 time.sleep(0.5)
+        elif args.command == "check-cosyvoice":
+            from .provider import ProviderError
+            try:
+                print(json.dumps(voice.probe_provider_voices(db)))
+            except ProviderError as error:
+                parser.error(error.code)
         elif args.command == "review-recording":
             try:
                 review_voice_recordings(db, args.revision)

@@ -179,3 +179,28 @@ async function records(kind) {
 for (const key of ["jobs","deletions","audit"]) event(el(key), "click", () => records(key));
 event(el("loadCatalog"), "click", () => catalog());
 event(el("moreBooks"), "click", () => catalog(true));
+
+
+async function bookReports() {
+  const result = await api("/admin/read-along-reports");
+  const list = el("records");
+  list.replaceChildren();
+  if (!result.items.length) paragraph(list, "p", "暂无绘本举报。");
+  const reasons = {inappropriate: "不适龄", illustration: "插图", audio: "旁白", other: "其他"};
+  const states = {open: "待处理", reviewed: "已检查", referred: "已转交内容复审"};
+  for (const report of result.items) {
+    const row = document.createElement("article");
+    list.append(row);
+    paragraph(row, "h2", (reasons[report.reason] || "举报") + " · " + states[report.status]);
+    paragraph(row, "p", "书目 " + report.bookId + " · 版本 " + report.versionId);
+    if (report.status !== "reviewed") action(row, "标记已检查", async () => {
+      await api("/admin/read-along-reports/" + report.id, "POST", {status: "reviewed"});
+      await bookReports();
+    });
+    if (report.status === "open") action(row, "转交内容复审", async () => {
+      await api("/admin/read-along-reports/" + report.id, "POST", {status: "referred"});
+      await bookReports();
+    });
+  }
+}
+event(el("bookReports"), "click", bookReports);

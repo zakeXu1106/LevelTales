@@ -3,8 +3,10 @@ import base64
 import json
 import os
 import re
+from collections import Counter
 
-from . import core, read_along_entitlements, voice
+from . import core, read_along_entitlements, voice, voice_store
+from .provider import ProviderError, quality_check
 from .story_provider import MAX_IMAGE, configured_provider
 
 SCHEMA = """
@@ -15,6 +17,19 @@ CREATE TABLE IF NOT EXISTS read_along_story (
     title TEXT, anchor TEXT, pages TEXT, lease TEXT, due INTEGER, error TEXT, failed_stage TEXT,
     book TEXT, version TEXT, hash TEXT, edition TEXT, audio_job TEXT,
     UNIQUE(member,request)
+);
+CREATE TABLE IF NOT EXISTS read_along_plan (
+    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES family(id),
+    member TEXT NOT NULL REFERENCES member(id), request TEXT NOT NULL,
+    brief TEXT NOT NULL, provider TEXT NOT NULL, state TEXT NOT NULL,
+    created INTEGER NOT NULL, pages TEXT, original_pages TEXT, lease TEXT, due INTEGER,
+    archived_at INTEGER, error TEXT, story TEXT REFERENCES read_along_story(id) ON DELETE CASCADE,
+    UNIQUE(member,request)
+);
+CREATE TABLE IF NOT EXISTS read_along_story_restart (
+    story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
+    request TEXT NOT NULL,
+    PRIMARY KEY(story,request)
 );
 CREATE TABLE IF NOT EXISTS read_along_art (
     story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
@@ -60,6 +75,7 @@ def _owned(db, actor, identifier):
 
 def _status(db, row):
     state, error = row["state"], row["error"]
+    restarts = db.execute("SELECT COUNT(*) FROM read_along_story_restart WHERE story=?", (row["id"],)).fetchone()[0]
     if state == "audio":
         job = db.execute("SELECT * FROM voice_job WHERE id=?", (row["audio_job"],)).fetchone()
         if job and job["status"] == "succeeded":
@@ -67,11 +83,33 @@ def _status(db, row):
         elif not job or job["status"] in {"failed", "cancelled"}:
             state = "audio_failed"
             error = job["error"] if job else "audio_unavailable"
+    segment_progress = None
+    if state == "review_art":
+        planned = db.execute("""SELECT page,segment,text,state FROM read_along_revoice
+            WHERE story=? AND request LIKE 'plan-%'""", (row["id"],)).fetchall()
+        counts = Counter(item["state"] for item in planned if _current_segment(row, item))
+        if counts.get("queued", 0) or counts.get("running", 0):
+            state = "preparing_audio"
+            segment_progress = {"completed": counts.get("succeeded", 0), "total": sum(counts.values())}
+        elif counts.get("failed", 0):
+            error = "story_segment_preparation_failed"
+    clips = []
+    if state == "review_art":
+        rows = db.execute("""SELECT r.* FROM read_along_revoice r JOIN voice_media m ON m.id=r.asset
+            WHERE r.story=? AND r.state='succeeded' AND m.expires_at>? AND m.deleted_at IS NULL
+            ORDER BY r.created DESC,r.rowid DESC""", (row["id"], core.now())).fetchall()
+        seen = set()
+        for clip in rows:
+            mark = (clip["page"], clip["segment"], clip["revision"])
+            if mark not in seen and _current_segment(row, clip):
+                seen.add(mark)
+                clips.append({"id": clip["id"], "page": clip["page"], "segment": clip["segment"],
+                              "voiceRevisionId": clip["revision"]})
     art = [item["page"] for item in db.execute("SELECT page FROM read_along_art WHERE story=? ORDER BY page", (row["id"],))]
     return {"id": row["id"], "state": state, "title": row["title"], "brief": json.loads(row["brief"]),
             "pages": json.loads(row["pages"]) if row["pages"] else [], "art": art, "error": error,
             "bookId": row["book"], "versionId": row["version"], "contentHash": row["hash"],
-            "editionId": row["edition"], "audioJobId": row["audio_job"]}
+            "editionId": row["edition"], "audioJobId": row["audio_job"], "segmentProgress": segment_progress, "segmentClips": clips, "restartsRemaining": max(0, 3 - restarts)}
 
 
 def _publish(db, actor, row, body):
@@ -81,6 +119,7 @@ def _publish(db, actor, row, body):
     if row["state"] == "audio":
         status = _status(db, row)
         if body.get("voiceRevisionId") is None and status["state"] == "audio_failed":
+            read_along_entitlements.require_story_slot(db, actor["family"])
             db.execute("UPDATE read_along_story SET state='ready',edition=NULL,audio_job=NULL WHERE id=?", (row["id"],))
             return
         if status["state"] == "audio_failed" and body.get("voiceRevisionId") is not None:
@@ -91,7 +130,10 @@ def _publish(db, actor, row, body):
         return
     if row["state"] != "review_art" or body.get("confirm") is not True:
         raise core.APIError(409, "story_review_required")
-    if len(_status(db, row)["art"]) != brief["pageCount"]:
+    overview = _status(db, row)
+    if overview["state"] == "preparing_audio":
+        raise core.APIError(409, "story_audio_in_progress")
+    if len(overview["art"]) != brief["pageCount"]:
         raise core.APIError(409, "story_art_incomplete")
     _, book = core._create_book(db, actor, {
         "title": row["title"], "language": brief["language"], "ageBand": "24-47",
@@ -108,13 +150,174 @@ def _publish(db, actor, row, body):
                 edition["editionId"] if edition else None, edition["jobId"] if edition else None, row["id"]))
 
 
+PLAN_ROUTE = re.compile(r"/read-along/plans(?:/([a-f0-9-]+)(?:/(confirm|archive|restore|retry|regenerate))?)?\Z")
+PLAN_RETENTION = 7 * 24 * 60 * 60
+
+
+def _plan_json(row):
+    pages = json.loads(row["pages"]) if row["pages"] else []
+    initial = json.loads(row["original_pages"]) if row["original_pages"] else []
+    return {"id": row["id"], "state": row["state"], "brief": json.loads(row["brief"]),
+            "pages": pages, "edited": [a != b for a, b in zip(pages, initial)],
+            "error": row["error"], "storyId": row["story"]}
+
+
+def _plan_pages(body, brief):
+    pages = body.get("pages")
+    if not isinstance(pages, list) or len(pages) != brief["pageCount"]:
+        raise core.APIError(422, "invalid_story_format")
+    for line in pages:
+        if not isinstance(line, str) or not 1 <= len(line.strip()) <= 160 or "\n" in line:
+            raise core.APIError(422, "invalid_story_format")
+        core._safety(line)
+    return [line.strip() for line in pages]
+
+
+def _find_plan(db, actor, identifier):
+    row = db.execute("SELECT * FROM read_along_plan WHERE id=? AND family=? AND member=?",
+                     (identifier, actor["family"], actor["member"])).fetchone()
+    if not row or (row["archived_at"] is not None and core.now() - row["archived_at"] >= PLAN_RETENTION):
+        raise core.APIError(404, "not_found")
+    return row
+
+
+def _plan_route(db, actor, method, match, body):
+    identifier, action = match.groups()
+    if identifier is None and method == "GET":
+        rows = db.execute("""SELECT * FROM read_along_plan WHERE family=? AND member=? AND state<>'confirmed'
+            AND (archived_at IS NULL OR archived_at>?) ORDER BY created DESC LIMIT 20""",
+                          (actor["family"], actor["member"], core.now() - PLAN_RETENTION))
+        return 200, {"items": [_plan_json(row) for row in rows]}
+    if identifier is None and method == "POST":
+        request = body.get("requestId")
+        if not isinstance(request, str) or not SUBMIT.fullmatch(request):
+            raise core.APIError(422, "invalid_request_id")
+        options = _brief(body)
+        requested_voice = body.get("voiceRevisionId")
+        if requested_voice is not None:
+            if not isinstance(requested_voice, str):
+                raise core.APIError(422, "invalid_story_segment")
+            voice.active_revision(db, requested_voice, actor["family"])
+            options["voiceRevisionId"] = requested_voice
+        brief = json.dumps(options, ensure_ascii=False, sort_keys=True)
+        existing = db.execute("SELECT * FROM read_along_plan WHERE member=? AND request=?",
+                              (actor["member"], request)).fetchone()
+        if existing:
+            if existing["brief"] != brief:
+                raise core.APIError(409, "idempotency_conflict")
+            return 200, _plan_json(_find_plan(db, actor, existing["id"]))
+        count = db.execute("SELECT COUNT(*) FROM read_along_plan WHERE family=? AND state IN ('queued','running')",
+                           (actor["family"],)).fetchone()[0]
+        if count >= 3:
+            raise core.APIError(429, "outline_limit")
+        identifier = core.new_id()
+        db.execute("""INSERT INTO read_along_plan(id,family,member,request,brief,provider,state,created)
+            VALUES (?,?,?,?,?,?,'queued',?)""", (identifier, actor["family"], actor["member"],
+            request, brief, os.environ.get("LEVELTALES_STORY_PROVIDER", "fixture"), core.now()))
+        return 202, _plan_json(_find_plan(db, actor, identifier))
+
+    row = _find_plan(db, actor, identifier)
+    if method == "GET" and action is None:
+        return 200, _plan_json(row)
+    if method != "POST":
+        raise core.APIError(404, "not_found")
+    state = row["state"]
+    if action == "confirm":
+        if state not in {"draft", "confirmed"}:
+            raise core.APIError(409, "story_state_conflict")
+        brief = json.loads(row["brief"])
+        pages = _plan_pages(body, brief)
+        if state == "confirmed":
+            if json.loads(row["pages"]) != pages:
+                raise core.APIError(409, "idempotency_conflict")
+            return 200, _plan_json(row)
+        if brief.get("voiceRevisionId"):
+            voice.active_revision(db, brief["voiceRevisionId"], actor["family"])
+        read_along_entitlements.require_story_slot(db, actor["family"])
+        story = core.new_id()
+        brief["outline"] = pages
+        db.execute("""INSERT INTO read_along_story(id,family,member,request,brief,provider,state,created)
+            VALUES (?,?,?,?,?,?,'queued_text',?)""", (story, actor["family"], actor["member"],
+            story, json.dumps(brief, ensure_ascii=False), row["provider"], core.now()))
+        db.execute("UPDATE read_along_plan SET state='confirmed',story=?,pages=? WHERE id=?",
+                   (story, json.dumps(pages, ensure_ascii=False), identifier))
+    elif action == "archive" and state == "draft":
+        pages = _plan_pages(body if "pages" in body else {"pages": json.loads(row["pages"])}, json.loads(row["brief"]))
+        db.execute("UPDATE read_along_plan SET state='discarded',archived_at=?,pages=? WHERE id=?",
+                   (core.now(), json.dumps(pages, ensure_ascii=False), identifier))
+    elif action == "restore" and state == "discarded":
+        db.execute("UPDATE read_along_plan SET state='draft',archived_at=NULL WHERE id=?", (identifier,))
+    elif (action == "retry" and state == "failed") or (action == "regenerate" and state == "draft"):
+        db.execute("UPDATE read_along_plan SET state='queued',error=NULL WHERE id=?", (identifier,))
+    else:
+        raise core.APIError(409, "story_state_conflict")
+    return 200, _plan_json(_find_plan(db, actor, identifier))
+
+
+def plan_worker(db, provider=None):
+    with voice.write_transaction(db):
+        now = core.now()
+        db.execute("DELETE FROM read_along_plan WHERE archived_at<=?", (now - PLAN_RETENTION,))
+        row = db.execute("""SELECT * FROM read_along_plan WHERE state='queued' OR (state='running' AND due<=?)
+                            ORDER BY created,id LIMIT 1""", (now,)).fetchone()
+        if not row:
+            return False
+        lease = core.new_id()
+        db.execute("UPDATE read_along_plan SET state='running',lease=?,due=? WHERE id=?",
+                   (lease, now + 180, row["id"]))
+    try:
+        if row["provider"] != os.environ.get("LEVELTALES_STORY_PROVIDER", "fixture"):
+            raise core.APIError(409, "story_provider_mode_changed")
+        engine = provider if provider is not None else configured_provider()
+        brief = json.loads(row["brief"])
+        pages = json.dumps(_plan_pages({"pages": engine.outline(brief)}, brief), ensure_ascii=False)
+        with voice.write_transaction(db):
+            db.execute("""UPDATE read_along_plan SET state='draft',pages=?,original_pages=?,lease=NULL,due=NULL
+                          WHERE id=? AND lease=?""", (pages, pages, row["id"], lease))
+    except core.APIError as error:
+        with voice.write_transaction(db):
+            db.execute("""UPDATE read_along_plan SET state='failed',error=?,lease=NULL,due=NULL
+                          WHERE id=? AND lease=?""", (error.code, row["id"], lease))
+    return True
+
+
+def restart_story(db, actor, row, body):
+    identifier = row["id"]
+    request = body.get("requestId")
+    if not isinstance(request, str) or not SUBMIT.fullmatch(request):
+        raise core.APIError(422, "invalid_request_id")
+    if db.execute("SELECT 1 FROM read_along_story_restart WHERE story=? AND request=?",
+                  (identifier, request)).fetchone():
+        return
+    if row["state"] not in {"review_art", "review_text", "failed"} or row["book"] is not None:
+        raise core.APIError(409, "story_state_conflict")
+    if db.execute("SELECT COUNT(*) FROM read_along_story_restart WHERE story=?", (identifier,)).fetchone()[0] >= 3:
+        raise core.APIError(409, "story_restart_limit")
+    if row["state"] == "failed":
+        read_along_entitlements.require_story_slot(db, actor["family"])
+    for clip in db.execute("SELECT asset FROM read_along_revoice WHERE story=? AND asset IS NOT NULL",
+                           (identifier,)).fetchall():
+        voice_store.deletion_queued(db, actor, clip["asset"], [("media", clip["asset"], None)])
+    db.execute("DELETE FROM read_along_revoice WHERE story=?", (identifier,))
+    db.execute("DELETE FROM read_along_art WHERE story=?", (identifier,))
+    db.execute("INSERT INTO read_along_story_restart VALUES (?,?)", (identifier, request))
+    db.execute("""UPDATE read_along_story SET state='queued_text',title=NULL,anchor=NULL,pages=NULL,
+                  error=NULL,failed_stage=NULL,lease=NULL,due=NULL WHERE id=?""", (identifier,))
+
+
 def handle(db, actor, method, path, body):
+    plan = PLAN_ROUTE.fullmatch(path)
     match = ROUTE.fullmatch(path)
-    if not match:
+    regen = re.fullmatch(r"/read-along/segments/([a-f0-9-]+)(?:/(listen|retry))?", path)
+    if not match and not plan and not regen:
         return None
     core._parent(actor)
     if not actor["adult"]:
         raise core.APIError(403, "adult_verification_required")
+    if regen:
+        return revoice_route(db, actor, method, regen)
+    if plan:
+        return _plan_route(db, actor, method, plan, body)
     identifier, action, page = match.groups()
     if identifier is None:
         if method == "GET":
@@ -152,20 +355,34 @@ def handle(db, actor, method, path, body):
     if method != "POST" or not action:
         raise core.APIError(404, "not_found")
     state = row["state"]
-    if action == "edit" and state in {"review_text", "review_art"}:
+    if action == "discard" and row["book"] is None and state in {"review_text", "review_art", "failed"}:
+        db.execute("UPDATE read_along_story SET state='discarded' WHERE id=?", (identifier,))
+    elif action == "restart":
+        restart_story(db, actor, row, body)
+    elif action == "retryaudio" and state == "review_art":
+        missing = db.execute("""SELECT * FROM read_along_revoice
+            WHERE story=? AND request LIKE 'plan-%' AND state='failed'""", (identifier,)).fetchall()
+        db.executemany("UPDATE read_along_revoice SET state='queued',error=NULL WHERE id=?",
+                       [(clip["id"],) for clip in missing if _current_segment(row, clip)])
+    elif action == "revoice" and page:
+        return queue_revoice(db, actor, row, int(page), body)
+    elif action == "edit" and state in {"review_text", "review_art"}:
         original = json.loads(row["pages"])
         title, pages = _validate_text(body.get("pages"), json.loads(row["brief"]), body.get("title", row["title"]))
-        for index, (before, after) in enumerate(zip(original, pages), 1):
-            if before != after:
-                db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, index))
-        db.execute("UPDATE read_along_story SET state='review_text',title=?,pages=? WHERE id=?",
-                   (title, json.dumps(pages, ensure_ascii=False), identifier))
+        keep_art = state == "review_art" and body.get("keepArt") is True
+        if not keep_art:
+            for index, (before, after) in enumerate(zip(original, pages), 1):
+                if before != after:
+                    db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, index))
+        db.execute("UPDATE read_along_story SET state=?,title=?,pages=? WHERE id=?",
+                   (state if keep_art else "review_text", title, json.dumps(pages, ensure_ascii=False), identifier))
     elif action == "illustrate" and state == "review_text":
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
     elif action == "redraw" and state == "review_art" and page and 1 <= int(page) <= len(json.loads(row["pages"])):
         db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, int(page)))
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
     elif action == "retry" and state == "failed":
+        read_along_entitlements.require_story_slot(db, actor["family"])
         db.execute("UPDATE read_along_story SET state=?,error=NULL,failed_stage=NULL WHERE id=?",
                    (row["failed_stage"], identifier))
     elif action == "publish":
@@ -175,7 +392,140 @@ def handle(db, actor, method, path, body):
     return 200, _status(db, _owned(db, actor, identifier))
 
 
+def prep_outline_audio(db, row, pages):
+    narrator = json.loads(row["brief"]).get("voiceRevisionId")
+    if not narrator:
+        return
+    try:
+        actor = voice_store.member_actor(db, row["family"], row["member"])
+        voice.require_adult(actor, ("parent",))
+        speaker = voice.active_revision(db, narrator, row["family"])
+    except core.APIError:
+        return
+    for page, text in enumerate(pages, 1):
+        for segment, sentence in enumerate(voice.split_sentences(text)):
+            token = f"plan-{page}-{segment}"
+            db.execute("""INSERT OR IGNORE INTO read_along_revoice
+                (id,story,family,member,page,segment,text,revision,epoch,request,state,created)
+                VALUES (?,?,?,?,?,?,?,?,?,?,'queued',?)""", (core.new_id(), row["id"], row["family"],
+                row["member"], page, segment, sentence, narrator, speaker["epoch"], token, core.now()))
+
+
+def _segment_text(story, page, segment):
+    pages = json.loads(story["pages"]) if story["pages"] else []
+    if not 1 <= page <= len(pages):
+        raise core.APIError(422, "invalid_story_segment")
+    parts = voice.split_sentences(pages[page - 1])
+    if not 0 <= segment < len(parts):
+        raise core.APIError(422, "invalid_story_segment")
+    return parts[segment]
+
+
+def _current_segment(story, clip):
+    try:
+        return _segment_text(story, clip["page"], clip["segment"]) == clip["text"]
+    except core.APIError:
+        return False
+
+
+def queue_revoice(db, actor, story, page, body):
+    if story["state"] not in {"review_art", "review_text"}:
+        raise core.APIError(409, "story_review_required")
+    request, segment, revision = body.get("requestId"), body.get("segment"), body.get("voiceRevisionId")
+    if not isinstance(request, str) or not SUBMIT.fullmatch(request) or type(segment) is not int or not isinstance(revision, str):
+        raise core.APIError(422, "invalid_story_segment")
+    text = _segment_text(story, page, segment)
+    speaker = voice.active_revision(db, revision, actor["family"])
+    existing = db.execute("SELECT * FROM read_along_revoice WHERE story=? AND request=?",
+                          (story["id"], request)).fetchone()
+    if existing:
+        if (existing["page"], existing["segment"], existing["revision"], existing["text"]) != (page, segment, revision, text):
+            raise core.APIError(409, "idempotency_conflict")
+        return 200, _revoice_json(existing)
+    count = db.execute("SELECT COUNT(*) FROM read_along_revoice WHERE story=?", (story["id"],)).fetchone()[0]
+    if count >= 48:
+        raise core.APIError(429, "story_segment_limit")
+    identifier = core.new_id()
+    db.execute("""INSERT INTO read_along_revoice(id,story,family,member,page,segment,text,revision,epoch,request,state,created)
+        VALUES (?,?,?,?,?,?,?,?,?,?,'queued',?)""", (identifier, story["id"], actor["family"], actor["member"], page,
+        segment, text, revision, speaker["epoch"], request, core.now()))
+    return 202, {"id": identifier, "state": "queued"}
+
+
+def _revoice_json(row):
+    return {"id": row["id"], "state": row["state"], "error": row["error"]}
+
+
+def revoice_access(db, actor, row):
+    if row is None or row["family"] != actor["family"] or row["member"] != actor["member"]:
+        raise core.APIError(404, "not_found")
+    story = _owned(db, actor, row["story"])
+    if _segment_text(story, row["page"], row["segment"]) != row["text"]:
+        raise core.APIError(409, "story_segment_changed")
+    return story, voice.active_revision(db, row["revision"], actor["family"], row["epoch"])
+
+
+def revoice_route(db, actor, method, match):
+    identifier, action = match.groups()
+    row = db.execute("SELECT * FROM read_along_revoice WHERE id=?", (identifier,)).fetchone()
+    revoice_access(db, actor, row)
+    if method == "GET" and action is None:
+        return 200, _revoice_json(row)
+    if method == "GET" and action == "listen" and row["state"] == "succeeded":
+        return 200, voice_store.read_media(db, row["asset"], actor["family"])
+    if method == "POST" and action == "retry" and row["state"] == "failed":
+        db.execute("UPDATE read_along_revoice SET state='queued',error=NULL WHERE id=?", (identifier,))
+        return 200, {"id": identifier, "state": "queued"}
+    raise core.APIError(409, "story_state_conflict")
+
+
+def revoice_worker(db, provider=None):
+    with voice.write_transaction(db):
+        db.execute("DELETE FROM read_along_revoice WHERE created<=?", (core.now() - 24 * 60 * 60,))
+        row = db.execute("""SELECT * FROM read_along_revoice WHERE state='queued'
+            OR (state='running' AND due<=?) ORDER BY created,id LIMIT 1""", (core.now(),)).fetchone()
+        if not row:
+            return False
+        lease = core.new_id()
+        db.execute("UPDATE read_along_revoice SET state='running',lease=?,due=? WHERE id=?",
+                   (lease, core.now()+180, row["id"]))
+    try:
+        actor = voice_store.member_actor(db, row["family"], row["member"])
+        voice.require_adult(actor, ("parent",))
+        story, speaker = revoice_access(db, actor, row)
+        engine = voice._provider_for(provider, speaker["provider_name"])
+        brief = json.loads(story["brief"])
+        locale = "en-US" if brief["language"] == "en" else "zh-CN"
+        audio = voice.synthesize_with_tracking(db, engine, speaker, speaker["speaker_ref"], row["text"], locale)
+        duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
+        with voice.write_transaction(db):
+            held = db.execute("SELECT * FROM read_along_revoice WHERE id=? AND lease=?", (row["id"], lease)).fetchone()
+            if held:
+                actor = voice_store.member_actor(db, row["family"], row["member"])
+                voice.require_adult(actor, ("parent",))
+                revoice_access(db, actor, held)
+                asset = voice_store.store_media(db, actor, "preview", audio, round(duration * 1000),
+                                                expires_at=core.now() + 30 * 60)
+                db.execute("UPDATE read_along_revoice SET state='succeeded',asset=?,lease=NULL WHERE id=?",
+                           (asset, row["id"]))
+                if not row["request"].startswith("plan-"):
+                    db.execute("""UPDATE read_along_revoice SET state='superseded'
+                        WHERE story=? AND page=? AND segment=? AND text=? AND revision=?
+                        AND request LIKE 'plan-%' AND state='failed'""",
+                               (row["story"], row["page"], row["segment"], row["text"], row["revision"]))
+    except (core.APIError, ProviderError) as error:
+        with voice.write_transaction(db):
+            db.execute("""UPDATE read_along_revoice SET state='failed',error=?,lease=NULL
+                          WHERE id=? AND lease=?""", (error.code, row["id"], lease))
+    return True
+
+
 def erase_member(db, member):
+    for row in db.execute("SELECT family, asset FROM read_along_revoice WHERE member=? AND asset IS NOT NULL", (member,)).fetchall():
+        voice_store.deletion_queued(db, {"family": row["family"], "member": member},
+                                    row["asset"], [("media", row["asset"], None)])
+    db.execute("DELETE FROM read_along_revoice WHERE member=?", (member,))
+    db.execute("DELETE FROM read_along_plan WHERE member=?", (member,))
     db.execute("DELETE FROM read_along_story WHERE member=?", (member,))
 
 
@@ -218,9 +568,10 @@ def worker(db, provider=None):
             held = db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?", (identifier, lease)).fetchone()
             if held:
                 if writing:
-                    db.execute("""UPDATE read_along_story SET state='review_text',title=?,pages=?,anchor=?,
+                    db.execute("""UPDATE read_along_story SET state=?,title=?,pages=?,anchor=?,
                                   lease=NULL,due=NULL WHERE id=?""",
-                               (title, json.dumps(texts, ensure_ascii=False), anchor, identifier))
+                               ("queued_art" if brief.get("outline") else "review_text",
+                                title, json.dumps(texts, ensure_ascii=False), anchor, identifier))
                 elif index is None:
                     db.execute("UPDATE read_along_story SET state='review_art',lease=NULL,due=NULL WHERE id=?", (identifier,))
                 else:
@@ -228,6 +579,8 @@ def worker(db, provider=None):
                     complete = db.execute("SELECT COUNT(*) FROM read_along_art WHERE story=?", (identifier,)).fetchone()[0]
                     db.execute("UPDATE read_along_story SET state=?,lease=NULL,due=NULL WHERE id=?",
                                ("review_art" if complete == len(pages) else "queued_art", identifier))
+                    if complete == len(pages):
+                        prep_outline_audio(db, row, pages)
     except core.APIError as error:
         with voice.write_transaction(db):
             db.execute("""UPDATE read_along_story SET state='failed',error=?,failed_stage=?,lease=NULL,due=NULL

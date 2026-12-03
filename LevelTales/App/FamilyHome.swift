@@ -137,7 +137,8 @@ struct FamilyHome: View {
         List {
             NavigationLink("声音管理") { FamilyVoiceView() }
             NavigationLink("管理绘本") { LibraryView(store: store) }
-            NavigationLink("宝宝档案") { ProfileView(store: store) }
+            NavigationLink("收听设置") { ReadAlongListeningSettings() }
+            NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
             NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
             NavigationLink("购买与恢复") { ReadAlongPurchaseView(purchase: purchase) }
         }
@@ -365,6 +366,7 @@ struct FamilyHome: View {
         try StoryDraftStorage(profileID: profile).removeAll()
         try StoryIllustrationStore.removeAll(for: profile)
         try ReadAlongDeviceAudio.removeAll(profile: profile)
+        ReadAlongListeningBudget(preferences: .standard).clear()
         try AdventurePortraitDisk.delete(for: profile)
         guard learning.clearLearning() else { throw LocalCleanupError.unavailable }
         LearningReadingDefinition.clear()

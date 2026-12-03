@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -6,6 +7,19 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let theme: String
         let language: String
         let pageCount: Int
+        let voiceRevisionId: String?
+    }
+
+    struct SegmentProgress: Decodable {
+        let completed: Int
+        let total: Int
+    }
+
+    struct SegmentClip: Decodable, Identifiable {
+        let id: String
+        let page: Int
+        let segment: Int
+        let voiceRevisionId: String
     }
 
     let id: String
@@ -20,14 +34,35 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let contentHash: String?
     let editionId: String?
     let audioJobId: String?
+    let restartsRemaining: Int?
+    let segmentProgress: SegmentProgress?
+    let segmentClips: [SegmentClip]?
 
-    var running: Bool { ["queued_text", "writing", "queued_art", "drawing", "audio"].contains(state) }
+    var running: Bool { ["queued_text", "writing", "queued_art", "drawing", "preparing_audio", "audio"].contains(state) }
+}
+
+private struct ReadAlongOutline: Decodable, Identifiable {
+    let id: String
+    let brief: ReadAlongStoryJob.Brief
+    let pages: [String]
+    let edited: [Bool]
+    let state: String
+    let error: String?
+    let storyId: String?
+
+    var running: Bool { ["queued", "running"].contains(state) }
+}
+
+private struct ReadAlongSegmentJob: Decodable {
+    let id: String
+    let state: String
 }
 
 @MainActor
 struct ReadAlongStudioView: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var client = FamilyVoiceClient.shared
+    @Environment(\.scenePhase) private var phase
     @State private var theme = ""
     @State private var character = ""
     @State private var language = "zh-Hans"
@@ -35,43 +70,62 @@ struct ReadAlongStudioView: View {
     @State private var providerDisclosure = false
     @State private var jobs: [ReadAlongStoryJob] = []
     @State private var job: ReadAlongStoryJob?
+    @State private var plan: ReadAlongOutline?
+    @State private var plans = [ReadAlongOutline]()
+    @State private var outlinePages = [String]()
+    @State private var editingPage: Int?
     @State private var edited = [String]()
     @State private var narrator = ""
+    @State private var segmentJob: ReadAlongSegmentJob?
+    @State private var segmentTarget: String?
+    @State private var segmentPlayer: AVAudioPlayer?
     @State private var problem: String?
     @State private var request = UUID()
     @State private var operation: Task<Void, Never>?
+    @State private var restartRequest = UUID()
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
     private let prompts = ["睡前", "动物", "日常习惯", "想象冒险", "节日", "哄睡安抚"]
     private static let route = "/read-along/stories"
+    private static let planRoute = "/read-along/plans"
 
     var body: some View {
-        Form {
-            if !client.connected || !client.isParentSession {
-                NavigationLink("连接已核验的家庭账号") { FamilyVoiceView() }
-            } else if let job {
-                workflow(job)
+        Group {
+            if let plan, client.isParentSession {
+                outlineScreen(plan)
             } else {
-                creationForm
-                if !jobs.isEmpty {
-                    Section("我的创作") {
-                        ForEach(jobs) { previous in
-                            Button(previous.title ?? previous.brief.theme) { select(previous) }
-                        }
-                    }
-                }
+                studioForm
             }
-            if operation != nil { ProgressView() }
-            if let problem { Text(problem).foregroundStyle(.red) }
         }
-        .navigationTitle("AI 生成一本")
+        .navigationTitle(plan == nil ? "AI 生成一本" : "审核大纲")
+        .task(id: (plan?.id ?? "") + "|" + (plan?.state ?? "")) {
+            guard let plan, plan.running else { return }
+            do {
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .seconds(1))
+                    let updated = try await client.decode(ReadAlongOutline.self, Self.planRoute + "/" + plan.id)
+                    if updated.state != plan.state { showOutline(updated); return }
+                }
+            } catch is CancellationError {} catch { problem = error.localizedDescription }
+        }
         .privacySensitive()
-        .onDisappear { operation?.cancel(); operation = nil }
+        .onDisappear { operation?.cancel(); operation = nil; stopSegmentPreview() }
+        .onChange(of: phase) { if phase != .active { stopSegmentPreview() } }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            stopSegmentPreview()
+        }
         .onChange(of: client.generation) {
             operation?.cancel()
             operation = nil
+            stopSegmentPreview()
+            segmentJob = nil
+            segmentTarget = nil
+            narrator = ""
             job = nil
             jobs = []
+            plan = nil
+            plans = []
+            outlinePages = []
             savedVersion = nil
             allowance = nil
             edited = []
@@ -84,7 +138,12 @@ struct ReadAlongStudioView: View {
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
             await loadJobs()
+            await loadPlans()
             await loadAllowance()
+        }
+        .task(id: segmentJob?.id) {
+            guard let current = segmentJob else { return }
+            await watchSegment(current)
         }
         .task(id: (job?.id ?? "") + "|" + (job?.state ?? "")) {
             if let job, job.running { await poll(job.id) }
@@ -92,6 +151,137 @@ struct ReadAlongStudioView: View {
                 run { try await save(job) }
             }
         }
+    }
+
+    private var studioForm: some View {
+        Form {
+            if !client.connected || !client.isParentSession {
+                NavigationLink("连接已核验的家庭账号") { FamilyVoiceView() }
+            } else if let job {
+                workflow(job)
+            } else {
+                creationForm
+                if !plans.isEmpty {
+                    Section("已有大纲") {
+                        ForEach(plans) { entry in
+                            Button(entry.state == "discarded" ? "\(entry.brief.theme)（已归档）" : entry.brief.theme) {
+                                showOutline(entry)
+                            }
+                        }
+                    }
+                }
+                if !jobs.isEmpty {
+                    Section("我的创作") {
+                        ForEach(jobs) { previous in
+                            Button(previous.title ?? previous.brief.theme) { select(previous) }
+                        }
+                    }
+                }
+            }
+            if operation != nil { ProgressView() }
+            if let problem { Text(problem).foregroundStyle(.red) }
+        }
+    }
+
+    private func outlineScreen(_ entry: ReadAlongOutline) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(entry.brief.theme).font(.title2.bold())
+                if entry.state == "draft" {
+                    Text("大纲免费，可反复重生。确认生成先暂占 1 个名额，上架才扣除，失败会释放。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if entry.running { ProgressView("正在准备每页情节") }
+                if entry.state == "failed" {
+                    Text(errorText(entry.error ?? "")).foregroundStyle(.secondary)
+                    Button("重试大纲") { run { showOutline(try await sendPlan("/" + entry.id + "/retry")) } }
+                }
+                ForEach(outlinePages.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("第 \(index + 1) 页").font(.headline)
+                            if outlinePages[index] != entry.pages[index] ||
+                                (entry.edited.indices.contains(index) && entry.edited[index]) {
+                                Text("已编辑").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if entry.state == "draft" {
+                                Button(editingPage == index ? "完成编辑" : "编辑") {
+                                    editingPage = editingPage == index ? nil : index
+                                }.font(.subheadline)
+                            }
+                        }
+                        if editingPage == index {
+                            TextField("一句话情节", text: $outlinePages[index], axis: .vertical)
+                                .accessibilityLabel("第 \(index + 1) 页情节")
+                        } else {
+                            Text(outlinePages[index])
+                        }
+                    }
+                    .padding(14).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                }
+                if let problem { Text(problem).foregroundStyle(.red) }
+                if entry.state == "draft" {
+                    Button("重生大纲 · 免费") {
+                        run { showOutline(try await sendPlan("/" + entry.id + "/regenerate")) }
+                    }.disabled(operation != nil)
+                    Button("归档并返回参数") {
+                        run {
+                            _ = try await sendPlan("/" + entry.id + "/archive", ["pages": outlinePages])
+                            closeOutline()
+                            await loadPlans()
+                        }
+                    }
+                }
+                if entry.state == "discarded" {
+                    Button("恢复大纲") { run { showOutline(try await sendPlan("/" + entry.id + "/restore")) } }
+                }
+                Button("返回我的创作") { closeOutline(); run { await loadPlans() } }
+            }.padding(20)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if entry.state == "draft" || entry.state == "confirmed" {
+                Button(entry.state == "confirmed" ? "打开生成进度" : "就按这个生成 · 暂占 1 个名额") {
+                    run {
+                        let next = entry.state == "confirmed" ? entry : try await sendPlan(
+                            "/" + entry.id + "/confirm", ["pages": outlinePages])
+                        guard let story = next.storyId else { throw LibraryError.invalidBook }
+                        showOutline(next)
+                        let progress = try await client.decode(ReadAlongStoryJob.self, Self.route + "/" + story)
+                        closeOutline()
+                        select(progress)
+                        await loadAllowance()
+                    }
+                }
+                .disabled(operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
+                .padding(18).background(.regularMaterial)
+            }
+        }
+    }
+
+    private func showOutline(_ entry: ReadAlongOutline) {
+        plan = entry
+        outlinePages = entry.pages
+        editingPage = nil
+    }
+
+    private func closeOutline() {
+        plan = nil
+        outlinePages = []
+        request = UUID()
+    }
+
+    private func sendPlan(_ path: String, _ body: [String: Any] = [:]) async throws -> ReadAlongOutline {
+        let response = try await client.object(Self.planRoute + path, "POST", body)
+        return try JSONDecoder().decode(ReadAlongOutline.self, from: JSONSerialization.data(withJSONObject: response))
+    }
+
+    private func loadPlans() async {
+        struct Response: Decodable { let items: [ReadAlongOutline] }
+        do { plans = try await client.decode(Response.self, Self.planRoute).items }
+        catch is CancellationError {}
+        catch { problem = error.localizedDescription }
     }
 
     private var creationForm: some View {
@@ -108,41 +298,55 @@ struct ReadAlongStudioView: View {
                 ForEach([6, 8, 12], id: \.self) { count in Text("\(count) 页").tag(count) }
             }
             TextField("虚构主角名字（选填）", text: $character)
+            Picker("旁白", selection: $narrator) {
+                Text("设备朗读").tag("")
+                ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
+            }
             Toggle("我同意发送主题和虚构角色名用于绘本生成", isOn: $providerDisclosure)
             Text("配置了百炼的服务会使用云端模型生成文字和插图。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
             if let allowance {
-                Text(allowance.storiesUsed >= allowance.storyLimit
+                Text(allowance.availableStories == 0
                      ? "绘本额度已用完。可在家长空间的「购买与恢复」解锁更多故事。"
-                     : "绘本已用 \(allowance.storiesUsed) / \(allowance.storyLimit)")
+                     : "可用绘本名额 \(allowance.availableStories) / \(allowance.storyLimit)")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Button("开始写故事") {
+            Button("先看故事大纲") {
                 run {
-                    let result: ReadAlongStoryJob = try await send(Self.route, body: [
+                    var input: [String: Any] = [
                         "theme": theme, "character": character, "language": language,
                         "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
-                    ])
-                    select(result)
-                    await loadAllowance()
+                    ]
+                    if !narrator.isEmpty { input["voiceRevisionId"] = narrator }
+                    showOutline(try await sendPlan("", input))
                 }
             }
-            .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil
-                      || allowance.map { $0.storiesUsed >= $0.storyLimit } == true)
+            .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
         }
         .onChange(of: theme) { request = UUID() }
         .onChange(of: character) { request = UUID() }
         .onChange(of: language) { request = UUID() }
         .onChange(of: pageCount) { request = UUID() }
+        .onChange(of: narrator) { request = UUID() }
     }
 
     @ViewBuilder private func workflow(_ story: ReadAlongStoryJob) -> some View {
         Section {
             LabeledContent(story.title ?? story.brief.theme, value: status(story.state))
+            if story.state == "review_art" {
+                Text("确认后，孩子就能在书架听这本绘本。").font(.footnote).foregroundStyle(.secondary)
+            }
             if story.state == "queued_art" || story.state == "drawing" {
                 ProgressView(value: Double(story.art.count), total: Double(story.brief.pageCount))
             }
+            if let progress = story.segmentProgress, progress.total > 0 {
+                ProgressView(value: Double(progress.completed), total: Double(progress.total))
+            }
             if let error = story.error { Text(errorText(error)).foregroundStyle(.red) }
+            if story.error == "story_segment_preparation_failed" {
+                Button("重试未成功的旁白片段") { run { select(try await update(story, "retryaudio")) } }
+                    .disabled(operation != nil)
+            }
         }
         if story.state == "review_text" || story.state == "review_art" {
             Section("审核文字") {
@@ -151,10 +355,16 @@ struct ReadAlongStudioView: View {
                         .accessibilityLabel("编辑第 \(index + 1) 页")
                 }
                 if story.state == "review_text" || edited != story.pages {
-                    Button("保存文字并生成插图") {
+                    Button(story.state == "review_art" ? "保存改字" : "保存文字并生成插图") {
+                        stopSegmentPreview()
+                        segmentJob = nil
                         run {
-                            _ = try await update(story, "edit", ["pages": edited])
-                            select(try await update(story, "illustrate"))
+                            if story.state == "review_art" {
+                                select(try await update(story, "edit", ["pages": edited, "keepArt": true]))
+                            } else {
+                                _ = try await update(story, "edit", ["pages": edited])
+                                select(try await update(story, "illustrate"))
+                            }
                         }
                     }.disabled(operation != nil)
                 }
@@ -164,16 +374,18 @@ struct ReadAlongStudioView: View {
             Section("逐页审核插图") {
                 ForEach(story.art, id: \.self) { page in
                     ReadAlongIllustrationPreview(path: path(story) + "/art/\(page)", number: page)
-                    Button("重绘第 \(page) 页") { run { select(try await update(story, "redraw/\(page)")) } }
+                    Button("重绘第 \(page) 页 · 不另扣") { run { select(try await update(story, "redraw/\(page)")) } }
                         .disabled(operation != nil)
                 }
             }
             Section("选择旁白") {
+                segmentStatus
                 Picker("声音", selection: $narrator) {
                     Text("设备朗读").tag("")
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
-                Button("确认绘本并保存") {
+                Button("确认上架 · 使用已预留的名额") {
+                    stopSegmentPreview()
                     run {
                         var body: [String: Any] = ["confirm": true]
                         if !narrator.isEmpty { body["voiceRevisionId"] = narrator }
@@ -181,8 +393,28 @@ struct ReadAlongStudioView: View {
                         select(next)
                         if next.state == "ready" { try await save(next) }
                     }
+                }.disabled(operation != nil || ["queued", "running"].contains(segmentJob?.state ?? ""))
+            }
+        }
+        if ["review_text", "review_art", "failed"].contains(story.state), story.bookId == nil {
+            if let remaining = story.restartsRemaining, remaining > 0 {
+                Button("整本重走 · 余 \(remaining) 次，不另扣") {
+                    let token = restartRequest.uuidString.lowercased()
+                    run {
+                        select(try await update(story, "restart", ["requestId": token]))
+                        restartRequest = UUID()
+                        segmentJob = nil
+                    }
                 }.disabled(operation != nil)
             }
+            Button("放弃本次生成并释放名额", role: .destructive) {
+                run {
+                    _ = try await update(story, "discard")
+                    job = nil
+                    await loadJobs()
+                    await loadAllowance()
+                }
+            }.disabled(operation != nil)
         }
         if story.state == "failed" {
             Button("从失败步骤重试") { run { select(try await update(story, "retry")) } }.disabled(operation != nil)
@@ -208,9 +440,85 @@ struct ReadAlongStudioView: View {
         }
         Button("返回我的创作") {
             job = nil
+            segmentJob = nil
+            segmentTarget = nil
+            stopSegmentPreview()
             request = UUID()
             run { await loadJobs() }
         }.disabled(operation != nil)
+    }
+
+    private func revoiceMenu(_ story: ReadAlongStoryJob, page: Int) -> some View {
+        let text = ReadAlongTimeline.sentences(story.pages[page - 1])
+        return Menu("重读第 \(page) 页的某段 · 不另扣", systemImage: "waveform") {
+            ForEach(Array(text.enumerated()), id: \.offset) { index, sentence in
+                Button(sentence) {
+                    stopSegmentPreview()
+                    segmentTarget = "第 \(page) 页 · 第 \(index + 1) 段"
+                    run {
+                        let result = try await client.object(path(story) + "/revoice/\(page)", "POST", [
+                            "segment": index, "voiceRevisionId": narrator,
+                            "requestId": UUID().uuidString.lowercased(),
+                        ])
+                        segmentJob = try JSONDecoder().decode(ReadAlongSegmentJob.self, from: JSONSerialization.data(withJSONObject: result))
+                    }
+                }
+            }
+        }
+        .disabled(operation != nil || ["queued", "running"].contains(segmentJob?.state ?? ""))
+    }
+
+    @ViewBuilder private var segmentStatus: some View {
+        if let segmentJob, let segmentTarget {
+            LabeledContent(segmentTarget, value: segmentJob.state == "succeeded" ? "重读已完成" :
+                         segmentJob.state == "failed" ? "重读失败" : "正在重读")
+            if segmentJob.state == "succeeded" {
+                Button("试听重读音频") {
+                    run {
+                        try await playSegment(segmentJob.id)
+                    }
+                }.disabled(operation != nil)
+                Button("停止试听") { stopSegmentPreview() }
+            } else if segmentJob.state == "failed" {
+                Button("重试这一段") {
+                    run {
+                        let result = try await client.object("/read-along/segments/" + segmentJob.id + "/retry", "POST", [:])
+                        let next = try JSONDecoder().decode(ReadAlongSegmentJob.self, from: JSONSerialization.data(withJSONObject: result))
+                        self.segmentJob = next
+                        await watchSegment(next)
+                    }
+                }.disabled(operation != nil)
+            }
+        }
+    }
+
+    private func watchSegment(_ item: ReadAlongSegmentJob) async {
+        var current = item
+        do {
+            while ["queued", "running"].contains(current.state) {
+                try await Task.sleep(for: .seconds(1))
+                current = try await client.decode(ReadAlongSegmentJob.self, "/read-along/segments/" + item.id)
+                guard segmentJob?.id == item.id else { return }
+                segmentJob = current
+            }
+        } catch is CancellationError {} catch {
+            if segmentJob?.id == item.id { segmentJob = nil; problem = error.localizedDescription }
+        }
+    }
+
+    private func playSegment(_ id: String) async throws {
+        let audio = try await client.storySegmentAudio(id)
+        guard phase == .active else { return }
+        stopSegmentPreview()
+        let player = try AVAudioPlayer(data: audio)
+        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        guard player.play() else { throw VoiceFailure("暂时无法播放重读音频。") }
+        segmentPlayer = player
+    }
+
+    private func stopSegmentPreview() {
+        segmentPlayer?.stop()
+        segmentPlayer = nil
     }
 
     private func path(_ story: ReadAlongStoryJob) -> String { Self.route + "/" + story.id }
@@ -251,8 +559,13 @@ struct ReadAlongStudioView: View {
     }
 
     private func select(_ selection: ReadAlongStoryJob) {
+        let isNewStory = job?.id != selection.id
         job = selection
         edited = selection.pages
+        if isNewStory {
+            let preferred = selection.brief.voiceRevisionId
+            narrator = client.activeVoices.first { $0.voiceRevisionId == preferred }?.voiceRevisionId ?? ""
+        }
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
@@ -314,11 +627,12 @@ struct ReadAlongStudioView: View {
 
     private func status(_ state: String) -> String {
         switch state {
+        case "discarded": "已放弃"
         case "queued_text", "writing": "正在写故事"
         case "review_text": "等待审核文字"
         case "queued_art", "drawing": "正在画插图"
         case "review_art": "等待审核插图"
-        case "audio": "正在合成声音"
+        case "preparing_audio", "audio": "正在合成声音"
         case "audio_failed": "合成暂未完成"
         case "ready": "生成完成"
         default: "生成暂未完成"
@@ -329,6 +643,8 @@ struct ReadAlongStudioView: View {
         switch error {
         case "content_safety_rejected", "content_exceeds_age_band":
             "故事未通过内容或适龄检查，无法进入儿童书架。"
+        case "story_segment_preparation_failed":
+            "部分旁白未合成。可以重读相应片段，或用设备朗读。"
         case "story_provider_mode_changed":
             "声音伴读服务配置已更新，请返回并重新提交。"
         default:

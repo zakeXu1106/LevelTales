@@ -61,6 +61,31 @@ CREATE TABLE IF NOT EXISTS voice_revision (
     preview_requested INTEGER NOT NULL DEFAULT 0,
     preview_heard INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS voice_audition_share (
+    token_hash TEXT PRIMARY KEY,
+    revision TEXT NOT NULL REFERENCES voice_revision(id),
+    expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS voice_provider_activity (
+    revision TEXT PRIMARY KEY REFERENCES voice_revision(id),
+    last_used INTEGER, checked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS voice_comparison (
+    revision TEXT PRIMARY KEY REFERENCES voice_revision(id), relation TEXT NOT NULL,
+    original_until INTEGER, original_requested_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS voice_retake (
+    candidate TEXT PRIMARY KEY REFERENCES voice_revision(id),
+    original TEXT NOT NULL REFERENCES voice(id)
+);
+CREATE TABLE IF NOT EXISTS read_along_revoice (
+    id TEXT PRIMARY KEY, story TEXT NOT NULL, family TEXT NOT NULL, member TEXT NOT NULL,
+    page INTEGER NOT NULL, segment INTEGER NOT NULL, text TEXT NOT NULL,
+    revision TEXT NOT NULL REFERENCES voice_revision(id), epoch INTEGER NOT NULL,
+    request TEXT NOT NULL, state TEXT NOT NULL, lease TEXT, due INTEGER,
+    asset TEXT REFERENCES voice_media(id), error TEXT, created INTEGER NOT NULL,
+    UNIQUE(story,request)
+);
 CREATE TABLE IF NOT EXISTS voice_edition (
     id TEXT PRIMARY KEY, cache_key TEXT NOT NULL UNIQUE, family_id TEXT NOT NULL,
     version_id TEXT NOT NULL, content_hash TEXT NOT NULL,
@@ -492,6 +517,10 @@ def revoke_consent(db, actor, consent, action="consent_revoked", *, record=True)
         db.execute("UPDATE voice_cast_grant SET revoked_at=? WHERE voice_revision_id=? AND revoked_at IS NULL",
                    (now(), row["id"]))
         cancel_work(db, "clone", row["id"])
+        segments = db.execute("SELECT asset FROM read_along_revoice WHERE revision=? AND asset IS NOT NULL",
+                              (row["id"],)).fetchall()
+        entries.extend(("media", segment["asset"], None) for segment in segments)
+        db.execute("DELETE FROM read_along_revoice WHERE revision=?", (row["id"],))
         entries.extend([("media", row["source_asset_id"], None),
                         ("media", row["preview_asset_id"], None),
                         ("provider", row["voice_id"], consent["id"])])

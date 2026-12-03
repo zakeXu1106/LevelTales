@@ -45,13 +45,16 @@ enum ReadAlongTimeline {
     static func sentences(_ page: String) -> [String] {
         var parts = [String]()
         var current = ""
+        let endings = ".!?。！？"
+        var ended = false
         for character in page {
-            current.append(character)
-            if ".!?。！？".contains(character) {
-                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { parts.append(trimmed) }
+            let punctuation = endings.contains(character)
+            if ended && !punctuation {
+                parts.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
                 current = ""
             }
+            current.append(character)
+            ended = punctuation
         }
         let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
         if !tail.isEmpty { parts.append(tail) }

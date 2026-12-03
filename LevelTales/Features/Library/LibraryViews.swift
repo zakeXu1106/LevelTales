@@ -93,6 +93,11 @@ struct LibraryDetailView: View {
                     }
                     .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
                 }
+                if !ProductScope.current.learningEnabled {
+                    ParentAccessLink("举报绘本", systemImage: "flag") {
+                        ReadAlongReportView(book: book.id, version: book.versionID)
+                    }
+                }
                 if ProductScope.current.learningEnabled {
                     ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
                 }

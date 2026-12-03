@@ -18,7 +18,7 @@ from .voice_store import (
     LEASE_SECONDS, MAX_ATTEMPTS, MODE, PREVIEW_TEXT, SAMPLE_SECONDS, STATEMENT, STATEMENT_VERSION, audit, check_consent,
     create_job, deletion_queued, digest, find_job, install, invalidate_versions,
     member_actor, now, one, read_media, revision, revoke_cast_grant, revoke_consent, revoke_member,
-    reconcile_media_files, remove_object, stable_digest, store_media, uid,
+    invalidate_edition, reconcile_media_files, remove_object, stable_digest, store_media, uid,
 )
 
 CAST_CACHE_PREFIX = "cast-v1:"
@@ -28,6 +28,12 @@ MAX_BOOK_AUDIO_BYTES = 96 * 1024 * 1024
 PROVIDER_LEASE_SECONDS = 240
 ENROLLMENT_SETTLE_SECONDS = 300
 PROVIDER_CONFIGURATION_ERRORS = {"cosyvoice_credentials", "cosyvoice_dependency", "provider_disabled"}
+
+
+AB_TEXT = ("月亮升起来了，轻轻照着窗边的小树。小兔把叶子放在桌上，听见风吹过窗台。"
+           "它拉好被角，闭上眼睛。晚安，小树。晚安，月亮。明天再一起散步吧。")
+AB_RELATIONS = {"father", "mother", "grandfather", "grandmother", "other"}
+AB_RETENTION_SECONDS = 30 * 60
 
 
 def enrollment_provider():
@@ -94,9 +100,30 @@ def upload(db, actor, body):
     return 201, {"assetId": asset_id, "durationMs": round(duration * 1000), "mode": enrollment_provider()}
 
 
-def create_challenge(db, actor):
+def replacement_target(db, actor, voice_id):
+    if not isinstance(voice_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", voice_id):
+        raise APIError(422, "invalid_voice_comparison")
+    old = revision(db, "v.id", voice_id)
+    visible_voice(db, actor, old, owner_only=True)
+    check_consent(old)
+    if old["state"] not in {"preview_ready", "active", "inactive"}:
+        raise APIError(409, "voice_state_conflict")
+    pending = one(db, """SELECT 1 FROM voice_retake t JOIN voice_revision r ON r.id=t.candidate
+        JOIN voice_consent c ON c.id=r.consent_id WHERE t.original=? AND c.revoked_at IS NULL
+        AND c.expires_at>? AND r.state IN ('cloning','preview_ready','failed')""", (voice_id, now()))
+    is_candidate = one(db, "SELECT 1 FROM voice_retake WHERE candidate=?", (old["id"],))
+    if pending or (is_candidate and old["state"] == "preview_ready"):
+        raise APIError(409, "voice_retake_pending")
+    return old
+
+
+def create_challenge(db, actor, body=None):
     require_adult(actor)
-    read_along_entitlements.require_voice_slot(db, actor["family"])
+    original = (body or {}).get("replaceVoiceId")
+    if original is None:
+        read_along_entitlements.require_voice_slot(db, actor["family"])
+    else:
+        replacement_target(db, actor, original)
     challenge_id = uid()
     digits = " ".join(str(secrets.randbelow(10)) for _ in range(4))
     phrase = f"请重复读出四个数字：{digits}"
@@ -106,7 +133,7 @@ def create_challenge(db, actor):
                   VALUES (?,?,?,?,?,?,?)""",
                (challenge_id, actor["family"], actor["member"], authenticated_session(actor), phrase, expiry, provider))
     return 201, {"challengeId": challenge_id, "phrase": phrase, "statement": STATEMENT,
-                 "statementVersion": STATEMENT_VERSION, "expiresAt": expiry, "mode": provider}
+                 "statementVersion": STATEMENT_VERSION, "expiresAt": expiry, "mode": provider, "comparisonText": AB_TEXT}
 
 
 def claimable_asset(db, actor, asset_id, kind, challenge_id=None):
@@ -169,20 +196,36 @@ def create_voice(db, actor, body):
     challenge = one(db, "SELECT provider_name FROM voice_challenge WHERE id=?", (consent["challenge_id"],))
     provider = challenge["provider_name"]
     disclose_provider(body, provider)
+    relation = body.get("comparisonRelation")
+    original = body.get("replaceVoiceId")
+    if relation is not None and (not isinstance(relation, str) or relation not in AB_RELATIONS
+                                 or body.get("keepOriginalForComparison") is not True):
+        raise APIError(422, "invalid_voice_comparison")
     existing = revision(db, "c.id", consent["id"])
     if existing is not None:
         if existing["source_asset_id"] != body.get("sampleAssetId") or existing["label"] != label.strip():
             raise APIError(409, "consent_already_used")
+        saved = one(db, "SELECT relation FROM voice_comparison WHERE revision=?", (existing["id"],))
+        retake = one(db, "SELECT original FROM voice_retake WHERE candidate=?", (existing["id"],))
+        if relation != (saved["relation"] if saved else None) or original != (retake["original"] if retake else None):
+            raise APIError(409, "consent_already_used")
         job = find_job(db, "clone", existing["id"])
         return 202, {"voiceId": existing["voice_id"], "voiceRevisionId": existing["id"],
                      "jobId": job["id"], "mode": existing["provider_name"]}
-    read_along_entitlements.require_voice_slot(db, actor["family"])
+    if original is None:
+        read_along_entitlements.require_voice_slot(db, actor["family"])
+    else:
+        replacement_target(db, actor, original)
     source = claimable_asset(db, actor, body.get("sampleAssetId"), "sample")
     voice_id, revision_id = uid(), uid()
     db.execute("INSERT INTO voice VALUES (?,?,?,?)",
                (voice_id, actor["family"], actor["member"], label.strip()))
     db.execute("""INSERT INTO voice_revision(id,voice_id,consent_id,source_asset_id,state,provider_name)
                   VALUES (?,?,?,?,'cloning',?)""", (revision_id, voice_id, consent["id"], source["id"], provider))
+    if original is not None:
+        db.execute("INSERT INTO voice_retake VALUES (?,?)", (revision_id, original))
+    if relation is not None:
+        db.execute("INSERT INTO voice_comparison(revision,relation) VALUES (?,?)", (revision_id, relation))
     db.execute("UPDATE voice_media SET claimed_at=? WHERE id=?", (now(), source["id"]))
     job_id = create_job(db, actor, "clone", revision_id, 2)
     if provider == COSYVOICE:
@@ -238,9 +281,34 @@ def visible_voice(db, actor, row, owner_only=False):
     return False
 
 
+def deletion_receipt(db, row):
+    job_id = row["deletion_job_id"]
+    job = one(db, "SELECT status FROM voice_job WHERE id=?", (job_id,))
+    if job is None:
+        return None
+    confirmed = one(db, """SELECT id,created_at FROM voice_audit WHERE target_id=?
+        AND action='provider_model_deleted' ORDER BY rowid DESC LIMIT 1""", (job_id,))
+    receipt = {"requestId": job_id, "status": job["status"], "requestedAt": row["revoked_at"],
+               "providerConfirmed": confirmed is not None}
+    if confirmed:
+        receipt.update({"auditId": confirmed["id"], "providerConfirmedAt": confirmed["created_at"]})
+    if job["status"] == "succeeded":
+        done = one(db, "SELECT MAX(completed_at) AS at FROM voice_deletion_item WHERE job_id=?", (job_id,))
+        receipt["deletedAt"] = done["at"]
+    return receipt
+
+
 def voice_json(db, row, owned):
     payload = {"voiceId": row["voice_id"], "voiceRevisionId": row["id"], "label": row["label"],
                "status": row["state"], "owned": owned, "mode": row["provider_name"]}
+    comparison = one(db, "SELECT * FROM voice_comparison WHERE revision=?", (row["id"],))
+    if comparison:
+        payload["relation"] = comparison["relation"]
+        if owned and row["state"] == "preview_ready" and row["revoked_at"] is None and row["expires_at"] > now():
+            payload["comparisonText"] = AB_TEXT
+            if (comparison["original_until"] or 0) > now():
+                source = one(db, "SELECT deleted_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
+                payload["originalAvailable"] = bool(source and source["deleted_at"] is None)
     if owned:
         payload.update({"consentId": row["consent_id"], "previewHeard": bool(row["preview_heard"])})
         source = one(db, "SELECT deleted_at,expires_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
@@ -251,6 +319,7 @@ def voice_json(db, row, owned):
             payload["jobId"] = job["id"]
         if row["deletion_job_id"]:
             payload["deletionJobId"] = row["deletion_job_id"]
+            payload["deletionReceipt"] = deletion_receipt(db, row)
     return payload
 
 
@@ -269,6 +338,35 @@ def list_voices(db, actor):
     return 200, {"voices": result, "mode": enrollment_provider()}
 
 
+def create_audition_share(db, actor, row, body):
+    if body.get("confirmed") is not True or row["state"] not in {"active", "preview_ready"}:
+        raise APIError(409, "voice_share_confirmation_required")
+    if row["provider_name"] == MODE:
+        raise APIError(409, "voice_share_fixture")
+    read_media(db, row["preview_asset_id"], actor["family"])
+    db.execute("DELETE FROM voice_audition_share WHERE expires_at<=?", (now(),))
+    db.execute("DELETE FROM voice_audition_share WHERE revision=?", (row["id"],))
+    token = secrets.token_urlsafe(32)
+    expires = min(row["expires_at"], now() + 15 * 60)
+    db.execute("INSERT INTO voice_audition_share VALUES (?,?,?)", (digest(token), row["id"], expires))
+    return 201, {"path": "/voice-audition/" + token, "expiresAt": expires}
+
+
+def shared_audition(db, token):
+    link = one(db, "SELECT revision FROM voice_audition_share WHERE token_hash=? AND expires_at>?",
+               (digest(token), now()))
+    row = revision(db, "r.id", link["revision"]) if link else None
+    if not row or row["state"] not in {"active", "preview_ready"} or row["provider_name"] == MODE:
+        raise APIError(404, "not_found")
+    if row["revoked_at"] is not None or row["expires_at"] <= now():
+        raise APIError(404, "not_found")
+    try:
+        require_adult(member_actor(db, row["family_id"], row["owner_member_id"]))
+        return read_media(db, row["preview_asset_id"], row["family_id"])
+    except APIError:
+        raise APIError(404, "not_found") from None
+
+
 def voice_action(db, actor, voice_id, method, action, body):
     row = revision(db, "v.id", voice_id)
     owned = visible_voice(db, actor, row, owner_only=action is not None or method == "DELETE")
@@ -280,6 +378,15 @@ def voice_action(db, actor, voice_id, method, action, body):
         return 202, {"jobId": job_id, "status": "deleting", "mode": row["provider_name"]}
     require_adult(actor)
     check_consent(row)
+    if action == "share" and method == "POST":
+        return create_audition_share(db, actor, row, body)
+    if action == "original" and method == "GET" and row["state"] == "preview_ready":
+        comparison = one(db, "SELECT * FROM voice_comparison WHERE revision=?", (row["id"],))
+        if comparison and (comparison["original_until"] or 0) > now():
+            audio = read_media(db, row["source_asset_id"], actor["family"])
+            db.execute("UPDATE voice_comparison SET original_requested_at=? WHERE revision=?", (now(), row["id"]))
+            return 200, audio
+        raise APIError(404, "not_found")
     if action == "preview" and row["state"] in ("preview_ready", "active", "inactive"):
         if method == "GET" and row["preview_requested"]:
             audio = read_media(db, row["preview_asset_id"], actor["family"])
@@ -293,8 +400,23 @@ def voice_action(db, actor, voice_id, method, action, body):
             raise APIError(409, "preview_required")
         if body.get("previewConfirmed") is not True:
             raise APIError(422, "preview_confirmation_required")
+        comparison = one(db, "SELECT * FROM voice_comparison WHERE revision=?", (row["id"],))
+        if comparison and (comparison["original_until"] or 0) > now() and comparison["original_requested_at"] is None:
+            source = one(db, "SELECT deleted_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
+            if source and source["deleted_at"] is None:
+                raise APIError(409, "original_preview_required")
         read_media(db, row["preview_asset_id"], actor["family"])
         db.execute("UPDATE voice_revision SET state='active',preview_heard=1 WHERE id=?", (row["id"],))
+        changed = db.execute("UPDATE voice_comparison SET original_until=NULL WHERE revision=? AND original_until IS NOT NULL",
+                             (row["id"],)).rowcount
+        if changed:
+            deletion_queued(db, actor, row["source_asset_id"], [("media", row["source_asset_id"], None)])
+        retake = one(db, "SELECT original FROM voice_retake WHERE candidate=?", (row["id"],))
+        if retake and row["state"] != "active":
+            old = revision(db, "v.id", retake["original"])
+            visible_voice(db, actor, old, owner_only=True)
+            if old["revoked_at"] is None:
+                revoke_consent(db, actor, owner_consent(db, actor, old["consent_id"]), action="voice_replaced")
         audit(db, actor, "voice_activated", voice_id)
         return 200, {"voiceId": voice_id, "status": "active", "mode": row["provider_name"]}
     if method == "POST" and action == "deactivate" and row["state"] in ("active", "inactive"):
@@ -524,12 +646,15 @@ def split_sentences(text):
     return [part.strip() for part in re.findall(r"[^.!?。！？]+[.!?。！？]*|[.!?。！？]+", text) if part.strip()]
 
 
-def synthesize_timed_page(provider, profile, text, locale, speed, check_access):
+def synthesize_timed_page(provider, profile, text, locale, speed, check_access, cached_audio=None, render=None):
     segments = split_sentences(text)
     frames, audio_parts, elapsed, rate = [], [], 0, None
-    for sentence in segments:
+    for index, sentence in enumerate(segments):
         check_access()
-        encoded = provider.synthesize(profile, sentence, locale, speed)
+        encoded = cached_audio(index, sentence) if cached_audio else None
+        if encoded is None:
+            synthesize = render or provider.synthesize
+            encoded = synthesize(profile, sentence, locale, speed)
         try:
             with wave.open(io.BytesIO(encoded), "rb") as reader:
                 detected = reader.getframerate()
@@ -718,6 +843,8 @@ def retry_job(db, actor, job, admin=False):
     if job["status"] not in ("failed", "cancelled") or not job["retryable"] or not _job_has_attempts(job):
         raise APIError(409, "job_not_retryable")
     row = None
+    if job["kind"] == "edition" and one(db, "SELECT 1 FROM read_along_story WHERE audio_job=?", (job["id"],)):
+        read_along_entitlements.require_story_slot(db, job["family_id"])
     if not admin:
         if job["kind"] == "edition":
             require_adult(actor, ("parent",))
@@ -822,7 +949,7 @@ def handle(db, actor, method, path, body):
                 "voiceId": row["voice_id"], "expiresAt": row["expires_at"], "deletionJobId": row["deletion_job_id"]}
                 for row in rows], "mode": MODE}
         if method == "POST" and parts[1:] == ["challenges"]:
-            return create_challenge(db, actor)
+            return create_challenge(db, actor, body)
         if method == "POST" and count == 1:
             return create_consent(db, actor, body)
         if method == "GET" and count == 2:
@@ -967,6 +1094,62 @@ def _reserve_enrollment(db, job):
         _extend_provider_lease(db, job, row["provider_name"])
 
 
+def mark_provider_missing(db, revision_id):
+    row = revision(db, "r.id", revision_id)
+    if not row or row["provider_name"] != COSYVOICE or row["revoked_at"] is not None:
+        return
+    if row["state"] not in {"active", "inactive", "preview_ready", "cloning"}:
+        return
+    actor = {"family": row["family_id"], "member": row["owner_member_id"]}
+    db.execute("UPDATE voice_revision SET state='needs_recording' WHERE id=?", (revision_id,))
+    editions = db.execute("""SELECT * FROM voice_edition WHERE voice_revision_id=? OR id IN (
+        SELECT edition_id FROM voice_edition_cast WHERE voice_revision_id=?)""", (revision_id, revision_id)).fetchall()
+    for edition in editions:
+        invalidate_edition(db, edition, actor)
+    audit(db, actor, "provider_voice_missing", revision_id)
+
+
+def synthesize_with_tracking(db, provider, row, profile, text, locale, speed=1.0):
+    if row["provider_name"] != COSYVOICE:
+        return provider.synthesize(profile, text, locale, speed)
+    try:
+        sound = provider.synthesize(profile, text, locale, speed)
+    except ProviderError as error:
+        if error.code == "cosyvoice_voice_missing":
+            with write_transaction(db):
+                mark_provider_missing(db, row["id"])
+        raise
+    with write_transaction(db):
+        db.execute("""INSERT INTO voice_provider_activity(revision,last_used) VALUES (?,?)
+            ON CONFLICT(revision) DO UPDATE SET last_used=excluded.last_used""", (row["id"], now()))
+    return sound
+
+
+def probe_provider_voices(db, provider=None, limit=20, inactive_days=270):
+    engine = _provider_for(provider, COSYVOICE)
+    stamp = now()
+    targets = db.execute("""SELECT r.id,r.speaker_ref FROM voice_revision r
+        JOIN voice_consent c ON c.id=r.consent_id
+        LEFT JOIN voice_provider_activity a ON a.revision=r.id
+        JOIN voice_job j ON j.kind='clone' AND j.target_id=r.id
+        WHERE r.provider_name='cosyvoice' AND r.state IN ('active','inactive','preview_ready')
+          AND c.revoked_at IS NULL AND c.expires_at>? AND r.speaker_ref IS NOT NULL
+          AND COALESCE(a.last_used,j.created_at)<=? AND COALESCE(a.checked_at,0)<=?
+        ORDER BY COALESCE(a.last_used,j.created_at) LIMIT ?""",
+        (stamp, stamp - inactive_days*86400, stamp - 7*86400, limit)).fetchall()
+    results = {"checked": 0, "missing": 0}
+    for target in targets:
+        exists = engine.profile_exists(target["speaker_ref"])
+        with write_transaction(db):
+            if not exists:
+                mark_provider_missing(db, target["id"])
+                results["missing"] += 1
+            db.execute("""INSERT INTO voice_provider_activity(revision,checked_at) VALUES (?,?)
+                ON CONFLICT(revision) DO UPDATE SET checked_at=excluded.checked_at""", (target["id"], stamp))
+        results["checked"] += 1
+    return results
+
+
 def _clone(db, job, injected, root):
     with write_transaction(db):
         actor, row = _clone_inputs(db, job)
@@ -998,14 +1181,22 @@ def _clone(db, job, injected, root):
             db.execute("UPDATE voice_revision SET speaker_ref=? WHERE id=?", (profile, row["id"]))
             db.execute("UPDATE voice_job SET stage='preview',completed=1 WHERE id=?", (job["id"],))
             _extend_provider_lease(db, job, row["provider_name"])
-    audio = provider.synthesize(profile, PREVIEW_TEXT, "en-US")
+    comparison = one(db, "SELECT relation FROM voice_comparison WHERE revision=?", (row["id"],))
+    audio = synthesize_with_tracking(db, provider, row, profile, AB_TEXT if comparison else PREVIEW_TEXT,
+                                     "zh-CN" if comparison else "en-US")
     duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
     with write_transaction(db):
         _clone_inputs(db, job)
         asset = store_media(db, actor, "preview", audio, round(duration * 1000), root=root)
         db.execute("UPDATE voice_revision SET preview_asset_id=?,state='preview_ready' WHERE id=?",
                    (asset, row["id"]))
-        deletion_queued(db, actor, row["source_asset_id"], [("media", row["source_asset_id"], None)])
+        if comparison:
+            db.execute("UPDATE voice_comparison SET original_until=? WHERE revision=?",
+                       (min(row["expires_at"], now() + AB_RETENTION_SECONDS), row["id"]))
+            db.execute("UPDATE voice_media SET expires_at=? WHERE id=?",
+                       (min(row["expires_at"], now() + AB_RETENTION_SECONDS), row["source_asset_id"]))
+        else:
+            deletion_queued(db, actor, row["source_asset_id"], [("media", row["source_asset_id"], None)])
         _finish(db, job)
 
 
@@ -1082,10 +1273,29 @@ def _edition(db, job, injected, root):
                 with write_transaction(db):
                     _edition_inputs(db, job)
                     _extend_provider_lease(db, job, edition["provider_name"])
+            def cached_audio(index, sentence):
+                if edition["speed"] != 1:
+                    return None
+                with write_transaction(db):
+                    _edition_inputs(db, job)
+                    cached = one(db, """SELECT r.asset FROM read_along_revoice r
+                        JOIN read_along_story s ON s.id=r.story JOIN voice_media m ON m.id=r.asset
+                        WHERE s.version=? AND r.family=? AND r.page=? AND r.segment=? AND r.text=?
+                        AND r.revision=? AND r.epoch=? AND r.state='succeeded'
+                        AND m.deleted_at IS NULL AND m.expires_at>?
+                        ORDER BY r.rowid DESC LIMIT 1""", (edition["version_id"], actor["family"],
+                        page["page_no"], index, sentence, voice["id"], voice["epoch"], now()))
+                    if cached:
+                        return read_media(db, cached["asset"], actor["family"], root)
+                return None
+
             audio, starts = synthesize_timed_page(provider, voice["speaker_ref"], page["text"],
-                                                  edition["locale"], edition["speed"], check_access)
+                                                  edition["locale"], edition["speed"], check_access, cached_audio,
+                                                  lambda profile, text, locale, speed: synthesize_with_tracking(
+                                                      db, provider, voice, profile, text, locale, speed))
         else:
-            audio = provider.synthesize(voice["speaker_ref"], page["text"], edition["locale"], edition["speed"])
+            audio = synthesize_with_tracking(db, provider, voice, voice["speaker_ref"], page["text"],
+                                             edition["locale"], edition["speed"])
         duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
         with write_transaction(db):
             _edition_inputs(db, job)

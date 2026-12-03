@@ -118,7 +118,7 @@ V1.1 以当前 LevelTales 启动工程为基线，仓库内没有另一套已发
 
 本地联调沿用上方服务、Worker 与成年测试者短时凭据的启动步骤。默认供应商为 `fixture`，会生成已标明的测试音，可完成授权、试听、启用、编辑与逐页合成、整本缓存、撤权和删除审计。Mock 不能用于评估音色或英语发音。
 
-获准真实联调后，仅在服务端同时配置 `LEVELTALES_VOICE_PROVIDER=cosyvoice` 与 `DASHSCOPE_API_KEY`，并在 Worker 的 Python 环境安装 `websocket-client>=1.8,<2`。默认使用中国内地网关和 `cosyvoice-v3-flash`，可用 `LEVELTALES_COSYVOICE_MODEL` 选择兼容版本。密钥只放在私有服务的环境配置中。家长按原流程录制，本机服务运营员用 `python3 -m server.app --db <测试数据库> review-recording --revision <音色修订 ID>` 在可信终端核验成年人身份、挑战句、授权声明和样本。需要本机安装能播放音频的 `ffplay`。只有核验匹配并批准后，Worker 才会上传样本。授权声明录音由私有服务保管。用同一供应商配置完成云端删除确认和审计。
+获准真实联调后，仅在服务端同时配置 `LEVELTALES_VOICE_PROVIDER=cosyvoice` 与 `DASHSCOPE_API_KEY`，并在 Worker 的 Python 环境安装 `websocket-client>=1.8,<2`。当前适配器使用中国内地网关，部署时必须通过 `LEVELTALES_COSYVOICE_MODEL` 选定兼容模型。密钥只放在私有服务的环境配置中。家长按原流程录制，本机服务运营员用 `python3 -m server.app --db <测试数据库> review-recording --revision <音色修订 ID>` 在可信终端核验成年人身份、挑战句、授权声明和样本。需要本机安装能播放音频的 `ffplay`。只有核验匹配并批准后，Worker 才会上传样本。授权声明录音由私有服务保管。用同一供应商配置完成云端删除确认和审计。
 
 下载、缓存与播放均按家庭会话与版本授权。缓存整本音轨并验证摘要，随后按服务端给定的 PCM 页边界在 iPhone 本机播放。离线授权最长 60 分钟，从最近一次成功的清单校验起算，还受服务端会话与授权到期时间限制。断网设备将在联网复核、主动退出或授权到期时停止使用该音轨。在线明确拒绝不会延长离线授权。通过授权访问的共享在线绘本文字仍需联网复核。
 
@@ -172,12 +172,12 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 serve
 
 另开终端运行 `python3 -m server.app --db .leveltales-local/family.sqlite3 worker`。内置设备旁白随 App 打包，可脱离家庭服务使用。服务默认使用模拟绘本和音色供应商。编辑过的文字会重新通过内容及适龄检查，改动页的插图需要重新生成和审核。服务端的 `seed-read-along` 会开启声音名额检查。独立开发库也可通过 `LEVELTALES_READ_ALONG=1` 启用这项检查。
 
-服务端为免费家庭保留 1 位音色和 3 个绘本提交名额。同一提交或失败步骤重试沿用原名额。买断可启用内置家庭旁白，并通过服务端 `LEVELTALES_PAID_STORIES`、`LEVELTALES_PAID_VOICES` 配置总额度。家庭旁白离线缓存受 V1.7 的授权期限限制。设备预生成旁白按绘本内容和设备旁白版本保存在本机。新生成的设备旁白依赖 iPhone 提供对应语言的本机朗读声音。
+每个家庭第一本 AI 绘本完整免费，并可克隆 1 位家人。大纲免费，确认成品生成时暂占名额，上架后实扣，失败或放弃会释放。成品确认前可整本重走最多三次，不另收费。买断可启用内置家庭旁白，并通过服务端 `LEVELTALES_PAID_STORIES`、`LEVELTALES_PAID_VOICES` 配置总额度。家庭旁白离线缓存受 V1.7 的授权期限限制。设备预生成旁白按绘本内容和设备旁白版本保存在本机。新生成的设备旁白依赖 iPhone 提供对应语言的本机朗读声音。
 
 ### Apple 与百炼联调配置
 
 - 用 **LevelTales Sandbox** Scheme 在本机测试购买与恢复。仅在隔离的本机测试服务安装官方 Apple `app-store-server-library` 并将 `LEVELTALES_STOREKIT_ENVIRONMENT=xcode`、`LEVELTALES_STOREKIT_ALLOW_XCODE=1` 同时配置给该服务。Xcode 本地签名测试模式仅限开发测试。Apple Sandbox 与生产分别配置 `sandbox` 和 `production`、可信 Apple 根证书路径 `LEVELTALES_STOREKIT_ROOTS`，生产还需要 `LEVELTALES_APPLE_APP_ID`。服务通过已验证的退款事件回收权益，App Store Server Notifications V2 路径为 `/v1/read-along/storekit-notifications`。
-- 获得授权后，在服务端为 Web 进程及 Worker 配置 `LEVELTALES_STORY_PROVIDER=dashscope`、`LEVELTALES_VOICE_PROVIDER=cosyvoice` 及 `DASHSCOPE_API_KEY`。qwen-plus 用于写故事，wan2.6-t2i 用于画插图，CosyVoice 核验和撤回沿用 V1.7。真实付费联调的验证结果单独提交。
+- 获得授权后，在服务端为 Web 进程及 Worker 配置 `LEVELTALES_STORY_PROVIDER=dashscope`、`LEVELTALES_VOICE_PROVIDER=cosyvoice`、`LEVELTALES_COSYVOICE_MODEL` 及 `DASHSCOPE_API_KEY`。qwen-plus 用于写故事，wan2.6-t2i 用于画插图，CosyVoice 核验和撤回沿用 V1.7。真实付费联调的验证结果单独提交。
 
 ### MVP 真机手测
 
@@ -186,7 +186,7 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 serve
 | T0 首页 | 清洁安装后直接打开内置书并播放，合计不超过 3 次点击。儿童侧无法进入学习、家长声音、购买和设置。加入 `--enable-learning` 重开并核对原首页和入口。 | ☐ 通过 / ☐ 失败 |
 | T1 播放器 | 打开任意 10 页内置绘本，核对跳页、逐句高亮、0.8× / 1.0× / 1.25×、两本连播与 AirPlay。回首页核对继续播放页码。 | ☐ 通过 / ☐ 失败 |
 | T1 锁屏 | 播放时锁屏，核对书名、封面、页码、暂停、继续及上下页。完成一整本，插入来电与拔耳机测试，确认无自动续播。 | ☐ 通过 / ☐ 失败 |
-| T1 睡眠定时 | 选 15 分钟档并准备足够长的队列，锁屏等待。最后 5 秒逐渐变轻，到时停止。再测 30、45 分钟与末页停止。 | ☐ 通过 / ☐ 失败 |
+| T1 睡眠定时 | 选 15 分钟档并准备足够长的队列，锁屏等待。最后 10 秒逐渐变轻，到时停止。再测 30、45 分钟与末页停止。 | ☐ 通过 / ☐ 失败 |
 | T1 离线 | 飞行模式冷启动，整本播放内置设备旁白。联网缓存家庭旁白后再次断网，在当前授权期限内验证离线高亮与翻页。 | ☐ 通过 / ☐ 失败 |
 | T2 新用户 | 已核验成年用户完成授权录制、克隆、试听、启用、生成一本内置绘本并播放。用计时器记录总用时，目标 ≤ 5 分钟。确认音色和清晰度。 | ☐ 通过 / ☐ 失败 |
 | T2 撤回 | 撤回一个已启用音色，在百炼侧确认模型不可查询，在运营后台核对删除记录。重新联网后确认旧音轨不能继续播放。 | ☐ 通过 / ☐ 失败 |
@@ -200,3 +200,18 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 serve
 - Python 服务端 65 项测试通过，包含原有 38 项以及模拟故事、句子音轨、撤回、并发额度和买断退款校验。
 - Swift Linux 通过 62 项，其中 57 项可移植单测与 5 项使用兼容加密层的缓存单测。Xcode 原生构建、AVFoundation、AirPlay、StoreKit 原生交易和真机升级验收还需 Apple 环境。
 - 10 本原创绘本共 100 页，已核对 100 张图片、100 段旁白，及音频时长覆盖对应的句子时间戳。CosyVoice、qwen-plus 和 wan2.6-t2i 的真实请求及输出质量待获准联调。
+
+
+### 声音伴读 P0 设计增量
+
+- 家长先审核分页大纲，再确认使用一个绘本生成名额。已归档的大纲可在七天内恢复。新流程确认后依次写正文、画插图，并为预选的家庭音色准备旁白。家长最终确认后绘本才进入儿童书架。
+- 成品审核页支持逐页预览、单页重绘和指定段落重读。保存改字可保留已有画面。相同文字、同一授权声音的有效片段会在整本合成时复用。
+- 原声对比仅对声音本人开放。提交时明确说明临时保留用途，音色启用后进入清理，原声在试听就绪后最长可取 30 分钟。重录保持旧声音可用，新音色确认后通过现有撤回流程清理旧模型。删除回执区分模拟记录与已核验的云端删除。
+- 睡前可以先安排队列与定时再播放。播放后渐暗，轻触黑屏可返回控制区。定时结束前 10 秒逐渐淡出，结束后中止播放。
+- 免费版第一本 AI 绘本完整免费，第二本需要买断。买断价格以 App Store Connect 商品配置为准，客户端显示 StoreKit 返回的本地化价格。
+- 系统旁白最多显示本书语言的 3 个已安装音色。内置旁白仍可离线播放，另选的系统旁白按绘本、修订和音色分别缓存。
+- 声音样本用 24 kHz 单声道录制，指定短文约 15–20 秒，同意声明单独录制。本人可主动创建 15 分钟的 AI 合成试听页。真实试听页需要收听者能连接私有家庭服务。
+- 可在家长空间设置本机每日收听上限，或在绘本详情举报。运营后台可标记已检查或转交复审。
+- 运营可按需运行 `python3 -m server.app --db <数据库> check-cosyvoice`，查询较久未实际使用的模型。明确查无模型时标记为「需重录」，旧旁白失效。查询不生成音频，是否延长供应商保留期需要真实服务确认。
+
+真机与真实供应商的验收方法见 [P0 验收记录](docs/read-along-p0-acceptance.md)。

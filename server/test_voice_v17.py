@@ -68,6 +68,65 @@ class VoiceV17Tests(TestCase):
         self.revoke()
         self.denied(self.child, "GET", path + "/download")
 
+    def test_comparison_original_is_owner_only_and_retake_preserves_old_until_activation(self):
+        base = self.call
+        replacement = None
+
+        def compare(actor, method, path, body=None):
+            if method == "POST" and path == "/voice-consents/challenges" and replacement:
+                body = {"replaceVoiceId": replacement}
+            if method == "POST" and path == "/voices":
+                body = {**body, "comparisonRelation": "mother", "keepOriginalForComparison": True}
+                if replacement:
+                    body["replaceVoiceId"] = replacement
+            return base(actor, method, path, body)
+
+        self.call = compare
+        self.submit_voice()
+        self.run_worker()
+        self.assertTrue(self.call(self.owner, "GET", self.voice_path)["originalAvailable"])
+        self.denied(self.parent, "GET", self.voice_path + "/original")
+        self.assertTrue(self.call(self.owner, "GET", self.voice_path + "/original").startswith(b"RIFF"))
+        self.call(self.owner, "POST", self.voice_path + "/preview")
+        self.call(self.owner, "GET", self.voice_path + "/preview")
+        self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+        self.denied(self.owner, "GET", self.voice_path + "/original")
+        original = self.voice_path
+        replacement = self.v["voiceId"]
+        self.submit_voice()
+        self.run_worker()
+        self.assertEqual(self.call(self.owner, "GET", original)["status"], "active")
+        self.call(self.owner, "POST", self.voice_path + "/preview")
+        self.call(self.owner, "GET", self.voice_path + "/preview")
+        self.denied(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+        self.call(self.owner, "GET", self.voice_path + "/original")
+        self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+        self.assertEqual(self.call(self.owner, "GET", original)["status"], "deleting")
+
+    def test_probe_marks_only_missing_model_and_share_stops_after_revocation(self):
+        class Probe(RecordedProvider):
+            def profile_exists(self, profile):
+                return False
+
+        provider = Probe()
+        with patch.dict(os.environ, {"LEVELTALES_VOICE_PROVIDER": "cosyvoice"}), patch(
+            "server.provider_cosy.CosyVoiceProvider.from_environment", return_value=provider
+        ):
+            self.submit_voice()
+            self.review()
+            self.run_worker()
+            self.denied(self.parent, "POST", self.voice_path + "/share", {"confirmed": True})
+            link = self.call(self.owner, "POST", self.voice_path + "/share", {"confirmed": True})
+            token = link["path"].rsplit("/", 1)[-1]
+            self.assertTrue(voice.shared_audition(self.db, token).startswith(b"RIFF"))
+            self.assertEqual(voice.probe_provider_voices(self.db, provider=provider, inactive_days=0)["missing"], 1)
+            self.assertEqual(self.call(self.owner, "GET", self.voice_path)["status"], "needs_recording")
+            with self.assertRaises(core.APIError):
+                voice.shared_audition(self.db, token)
+            self.revoke()
+            self.run_worker()
+            self.assertEqual(self.call(self.owner, "GET", self.voice_path)["status"], "deleted")
+
     def review(self):
         revision_id = self.v["voiceRevisionId"]
         with self.db:
@@ -101,6 +160,11 @@ class VoiceV17Tests(TestCase):
             self.assertEqual(self.call(self.child, "GET", edition_path + "/manifest")["mode"], "cosyvoice")
 
             deletion = self.revoke()
+            pending = self.call(self.owner, "GET", self.voice_path)["deletionReceipt"]
+            self.assertEqual(pending["requestId"], deletion)
+            self.assertFalse(pending["providerConfirmed"])
+            self.assertNotIn("deletedAt", pending)
+            self.denied(self.parent, "GET", self.voice_path)
             self.denied(self.child, "GET", edition_path + "/download")
             with self.db:
                 admin = core.provision(self.db, role="admin_ops", adult=True)
@@ -119,6 +183,10 @@ class VoiceV17Tests(TestCase):
             items = self.call(admin, "GET", "/admin/deletions")["deletions"]
             job = next(item for item in items if item["jobId"] == deletion)
             self.assertEqual(job["providerDeletion"]["status"], "provider_model_deleted")
+            receipt = self.call(self.owner, "GET", self.voice_path)["deletionReceipt"]
+            self.assertTrue(receipt["providerConfirmed"])
+            self.assertGreaterEqual(receipt["deletedAt"], receipt["providerConfirmedAt"])
+            self.assertTrue(receipt["auditId"])
             self.assertEqual(job["status"], "succeeded")
             self.assertEqual(provider.deletes, [(self.v["voiceId"], self.consent, "simulated-vendor-profile")] * 2)
 

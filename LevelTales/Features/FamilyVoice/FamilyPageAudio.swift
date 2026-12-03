@@ -27,6 +27,11 @@ final class FamilyPageAudio: NSObject, AVAudioPlayerDelegate {
         fadeDeadline = .now.advanced(by: .seconds(seconds))
         active?.player.setVolume(0, fadeDuration: seconds)
     }
+    func cancelFade() {
+        fadeDeadline = nil
+        active?.player.setVolume(1, fadeDuration: 0.15)
+    }
+
     private var monitor: Task<Void, Never>?
 
     func play(edition: String, page: Int, from position: Double,
@@ -88,7 +93,7 @@ final class FamilyPageAudio: NSObject, AVAudioPlayerDelegate {
                 if let fadeDeadline {
                     let remaining = ContinuousClock.now.duration(to: fadeDeadline).components
                     let seconds = max(0, Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18)
-                    player.volume = Float(min(1, seconds / 5))
+                    player.volume = SleepPlaybackState.fadeVolume(remaining: seconds)
                     player.setVolume(0, fadeDuration: seconds)
                 }
                 monitor = Task { [weak self, weak player] in
@@ -154,10 +159,11 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         speaker.usesApplicationAudioSession = true
     }
 
-    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0,
+    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0, voiceID: String? = nil,
                onSpeechIndex: @escaping (Int) -> Void = { _ in }) async throws {
         guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
             $0.language.caseInsensitiveCompare(language) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
+                && (voiceID == nil || $0.identifier == voiceID)
         }) else { throw VoiceFailure("设备上暂时没有本书语言的朗读声音。") }
         let requested = min(max(0, offset), max(0, text.utf16.count - 1))
         let range = Range(NSRange(location: requested, length: 0), in: text)

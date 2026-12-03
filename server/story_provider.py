@@ -15,6 +15,9 @@ STYLE = "Original paper-cut picture book for young children, rounded shapes, war
 
 
 class MockStoryProvider:
+    def outline(self, brief):
+        return self.write(brief)["pages"]
+
     def write(self, brief):
         english = brief["language"] == "en"
         pages = ([
@@ -29,6 +32,9 @@ class MockStoryProvider:
             "朋友拿来一只杯子。", "两个朋友坐在一起。", "小兔轻轻说晚安。",
         ])
         title = "A Quiet Walk" if english else "慢慢走回家"
+        if brief.get("outline"):
+            ending = "." if english else "。"
+            pages = [line if line[-1] in ".!?。！？" else line + ending for line in brief["outline"]]
         return {"title": title, "anchor": "Small beige rabbit, long ears, round green scarf.",
                 "pages": pages[:brief["pageCount"]]}
 
@@ -84,15 +90,25 @@ class DashScopeStoryProvider:
         finally:
             conn.close()
 
+    def outline(self, brief):
+        result = self._write_json(brief, "Create an outline for an original gentle picture book for ages 3 to 6. "
+                                  "Return JSON with pages, exactly one brief plot sentence per requested page. "
+                                  "Use the requested language and exact page count.")
+        return result.get("pages") if isinstance(result, dict) else None
+
     def write(self, brief):
+        return self._write_json(brief, "Write an original, gentle picture book for ages 3–6. "
+            "Use the requested language and exact page count. Follow the parent's confirmed outline when supplied. "
+            "Use one or two short sentences per page, and provide JSON with title, anchor "
+            "(brief stable physical appearance only) and pages (strings).")
+
+    def _write_json(self, brief, instruction):
         payload = {
             "model": "qwen-plus",
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": "Write an original, gentle picture book for ages 3–6. "
-                 "Use the requested language and exact page count. Use one or two short sentences per page. "
-                 "Provide JSON only, with title, anchor (brief stable physical appearance only) and pages (strings)."},
-                {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": json.dumps({key: value for key, value in brief.items() if key != "voiceRevisionId"}, ensure_ascii=False)},
             ],
         }
         try:

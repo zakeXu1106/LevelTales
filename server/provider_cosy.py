@@ -196,7 +196,7 @@ class CosyVoiceProvider:
     def from_environment(cls):
         return cls(
             os.environ.get("DASHSCOPE_API_KEY", "").strip(),
-            model=os.environ.get("LEVELTALES_COSYVOICE_MODEL", "cosyvoice-v3-flash").strip(),
+            model=os.environ.get("LEVELTALES_COSYVOICE_MODEL", "").strip(),
         )
 
     def _profiles(self, prefix: str) -> set[str]:
@@ -251,6 +251,10 @@ class CosyVoiceProvider:
         if not _belongs(profile, prefix) or _model_of(profile) != self._model:
             raise ProviderError("cosyvoice_invalid_response", retryable=True)
         return profile
+
+    def profile_exists(self, profile: str) -> bool:
+        _model_of(profile)
+        return self._transport.enrollment("query_voice", voice_id=profile) is not None
 
     def synthesize(self, profile: str, text: str, locale: str, speed: float = 1.0) -> bytes:
         _check_synthesis(profile, text, locale, speed)

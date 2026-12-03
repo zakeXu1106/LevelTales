@@ -1,0 +1,90 @@
+import Foundation
+
+struct ReadAlongListeningBudget {
+    static let limitKey = "readAlong.listening.limit"
+    private static let dayKey = "readAlong.listening.day"
+    private static let usedKey = "readAlong.listening.used"
+
+    let preferences: UserDefaults
+
+    func allowed(seconds: Double = 0, at date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let day = calendar.startOfDay(for: date)
+        let formerDay = preferences.object(forKey: Self.dayKey) as? Date
+        let prior = formerDay.map { calendar.isDate($0, inSameDayAs: day) } == true
+            ? preferences.double(forKey: Self.usedKey) : 0
+        let used = prior + (seconds.isFinite ? max(0, seconds) : 0)
+        if seconds > 0 || formerDay == nil {
+            preferences.set(day, forKey: Self.dayKey)
+            preferences.set(used, forKey: Self.usedKey)
+        }
+        let minutes = preferences.integer(forKey: Self.limitKey)
+        return minutes <= 0 || used < Double(minutes) * 60
+    }
+
+    func clear() {
+        for key in [Self.limitKey, Self.dayKey, Self.usedKey] { preferences.removeObject(forKey: key) }
+    }
+}
+
+#if canImport(SwiftUI)
+import SwiftUI
+
+struct ReadAlongListeningSettings: View {
+    @AppStorage(ReadAlongListeningBudget.limitKey) private var limit = 0
+
+    var body: some View {
+        Form {
+            Picker("每日收听上限", selection: $limit) {
+                Text("不限制").tag(0)
+                ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) 分钟").tag($0) }
+            }
+            Text("上限按本机当天的旁白播放时长计算。").font(.footnote).foregroundStyle(.secondary)
+        }
+        .navigationTitle("收听设置")
+    }
+}
+
+@MainActor
+struct ReadAlongReportView: View {
+    let book: UUID
+    let version: UUID
+
+    @ObservedObject private var client = FamilyVoiceClient.shared
+    @State private var reason = "inappropriate"
+    @State private var sending = false
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Picker("举报原因", selection: $reason) {
+                Text("内容不适龄").tag("inappropriate")
+                Text("插图有问题").tag("illustration")
+                Text("旁白有问题").tag("audio")
+                Text("其他问题").tag("other")
+            }
+            if client.isParentSession {
+                Button("提交给运营审核") {
+                    sending = true
+                    Task {
+                        defer { sending = false }
+                        do {
+                            _ = try await client.object("/read-along/reports", "POST", [
+                                "bookId": book.uuidString.lowercased(),
+                                "versionId": version.uuidString.lowercased(),
+                                "reason": reason,
+                            ])
+                            message = "已收到。家长可以先把这本书移出书架。"
+                        } catch is CancellationError {} catch {
+                            message = error.localizedDescription
+                        }
+                    }
+                }
+                .disabled(sending)
+            } else {
+                NavigationLink("连接家庭账号后提交") { FamilyVoiceView() }
+            }
+            if let message { Text(message) }
+        }.navigationTitle("举报绘本")
+    }
+}
+#endif

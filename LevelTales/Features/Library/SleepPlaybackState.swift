@@ -1,4 +1,9 @@
 struct SleepPlaybackState {
+    static let fadeSeconds = 10.0
+
+    static func fadeVolume(remaining: Double) -> Float {
+        Float(min(1, max(0, remaining / fadeSeconds)))
+    }
     enum Status: Equatable { case stopped, playing, paused }
     enum PageEnd: Equatable { case ignore, stop, advance(to: Int), finish }
 

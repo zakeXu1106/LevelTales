@@ -17,6 +17,8 @@ private enum Clip: String, CaseIterable, Identifiable {
 @MainActor
 private final class EnrollmentRecorder: ObservableObject {
     @Published private(set) var active: Clip?
+    @Published private(set) var level: Float = 0
+    @Published private(set) var clipping = false
     @Published private(set) var clips: [Clip: Data] = [:]
     private var recorder: AVAudioRecorder?
     private var file: URL?
@@ -45,17 +47,24 @@ private final class EnrollmentRecorder: ObservableObject {
             try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true,
                                                    attributes: [.protectionKey: FileProtectionType.complete])
             let recording = try AVAudioRecorder(url: path, settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 24_000, AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
             ])
             guard recording.prepareToRecord() else { throw VoiceFailure("无法创建录音文件。") }
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path.path)
+            recording.isMeteringEnabled = true
             guard recording.record(forDuration: 60) else { throw VoiceFailure("麦克风暂时不可用。") }
             clips[clip] = nil
             recorder = recording
             active = clip
             timer = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(60))
+                while !Task.isCancelled, recording.isRecording {
+                    recording.updateMeters()
+                    let power = recording.averagePower(forChannel: 0)
+                    self?.level = min(1, max(0, (power + 58) / 58))
+                    self?.clipping = recording.peakPower(forChannel: 0) > -2
+                    do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                }
                 if !Task.isCancelled { try? self?.finish() }
             }
         } catch { releaseFile(); throw error }
@@ -99,10 +108,13 @@ private final class EnrollmentRecorder: ObservableObject {
         file = nil
         if active != nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         active = nil
+        level = 0
+        clipping = false
     }
 }
 
 struct VoiceEnrollmentView: View {
+    var replaceVoiceID: String? = nil
     @ObservedObject private var client = FamilyVoiceClient.shared
     @StateObject private var recorder = EnrollmentRecorder()
     @Environment(\.scenePhase) private var phase
@@ -112,6 +124,8 @@ struct VoiceEnrollmentView: View {
     @State private var statementVersion = ""
     @State private var phrase = ""
     @State private var statement = ""
+    @State private var relation = VoiceRelation.other
+    @State private var comparison = ""
     @State private var label = ""
     @State private var confirmed = false
     @State private var importer = false
@@ -135,7 +149,10 @@ struct VoiceEnrollmentView: View {
                         Text("家庭服务会将声音样本交给阿里云百炼创建供本家庭使用的声音模型。")
                     }
                     Text("本人可以删除样本、音色或撤销授权。本机立即停用已撤销的音轨。其他正在离线的设备在重新联网核验或离线授权到期后停用。未提交的录音会在离开本页时清除。")
-                    TextField("家庭称谓，例如妈妈", text: $label)
+                    Picker("和孩子的关系", selection: $relation) {
+                        ForEach(VoiceRelation.allCases) { item in Text(item.label).tag(item) }
+                    }
+                    TextField("音色名称（选填）", text: $label)
                     Toggle("我是声音本人，已成年，同意上述用途及本次录音上传", isOn: $confirmed)
                         .onChange(of: confirmed) { if !confirmed { reset() } }
                 }
@@ -153,14 +170,23 @@ struct VoiceEnrollmentView: View {
                     }
                     if challengeID != nil {
                         Section("声音样本") {
-                            Text("在安静环境中朗读 10–60 秒。也可导入本人单独发声的 WAV，单声道、16 位 PCM，采样率 16–48 kHz。")
+                            if !comparison.isEmpty {
+                                Text("请用约 15–20 秒朗读以下文字。为便于试听对比，服务会临时保留原声，启用后清理，试听完成前最长保留 30 分钟。")
+                                Text(comparison).font(.body)
+                            } else {
+                                Text("在安静环境中朗读 10–60 秒。")
+                            }
                             capture(.sample)
-                            Button("导入本人样本") { importer = true }
-                                .disabled(recorder.active != nil || operation != nil)
+                            if ProductScope.current.learningEnabled {
+                                Button("导入本人样本") { importer = true }
+                                    .disabled(recorder.active != nil || operation != nil)
+                            }
                         }
+                        Text(replaceVoiceID == nil ? "提交将占用 1 个家庭音色名额。" : "重录沿用原音色名额，新音色启用后才撤回原音色。")
+                            .font(.footnote).foregroundStyle(.secondary)
                         Button(providerMode == "fixture" ? "提交授权并建立测试音色" : "同意百炼处理并建立家庭音色") { run { try await submit() } }
                             .disabled(recorder.clips.count != 3 || recorder.active != nil || operation != nil ||
-                                      label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                      label.count > 40)
                     }
                 }
                 if operation != nil { ProgressView() }
@@ -182,6 +208,7 @@ struct VoiceEnrollmentView: View {
     }
 
     @ViewBuilder private func capture(_ clip: Clip) -> some View {
+        VStack {
         HStack {
             Text(clip.title)
             Spacer()
@@ -196,6 +223,11 @@ struct VoiceEnrollmentView: View {
             .disabled(operation != nil || (recorder.active != nil && recorder.active != clip) ||
                       (consentID != nil && clip != .sample))
         }
+        if recorder.active == clip {
+            ProgressView(value: Double(recorder.level)).accessibilityLabel("录音电平")
+            if recorder.clipping { Text("声音较响，请离麦克风远一些。").font(.caption) }
+        }
+        }
     }
 
     private func getChallenge() async throws {
@@ -203,7 +235,8 @@ struct VoiceEnrollmentView: View {
         challengeID = nil
         providerMode = nil
         consentID = nil
-        let response = try await client.object("/voice-consents/challenges", "POST", [:])
+        let payload: [String: Any] = replaceVoiceID.map { ["replaceVoiceId": $0] } ?? [:]
+        let response = try await client.object("/voice-consents/challenges", "POST", payload)
         guard let mode = response["mode"] as? String, ["fixture", "cosyvoice"].contains(mode),
               let words = response["phrase"] as? String, let terms = response["statement"] as? String else {
             throw VoiceFailure("无法确认声音服务及本次授权内容，请稍后重试。")
@@ -212,6 +245,7 @@ struct VoiceEnrollmentView: View {
         statementVersion = try voiceField("statementVersion", in: response)
         phrase = words
         statement = terms
+        comparison = response["comparisonText"] as? String ?? ""
         challengeID = try voiceField("challengeId", in: response)
     }
 
@@ -237,10 +271,17 @@ struct VoiceEnrollmentView: View {
             consentID = consent
         }
         let sample = try await upload(.sample, challenge: challenge)
-        let result = try await client.object("/voices", "POST", [
-            "consentId": consent, "sampleAssetId": sample, "label": label, "selfConfirmed": true,
-            "providerMode": providerMode
-        ])
+        let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        var body: [String: Any] = [
+            "consentId": consent, "sampleAssetId": sample, "label": name.isEmpty ? relation.label : name,
+            "selfConfirmed": true, "providerMode": providerMode
+        ]
+        if !comparison.isEmpty {
+            body["comparisonRelation"] = relation.rawValue
+            body["keepOriginalForComparison"] = true
+        }
+        if let replaceVoiceID { body["replaceVoiceId"] = replaceVoiceID }
+        let result = try await client.object("/voices", "POST", body)
         job = try voiceField("jobId", in: result)
         recorder.clear()
         try await client.refresh()
@@ -267,5 +308,6 @@ struct VoiceEnrollmentView: View {
         challengeID = nil
         providerMode = nil
         consentID = nil
+        comparison = ""
     }
 }

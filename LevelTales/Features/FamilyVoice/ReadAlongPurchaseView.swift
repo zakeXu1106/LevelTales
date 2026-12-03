@@ -5,6 +5,9 @@ struct ReadAlongAllowance: Decodable {
     let paid: Bool
     let storyLimit: Int
     let storiesUsed: Int
+    let storiesReserved: Int?
+
+    var availableStories: Int { max(0, storyLimit - storiesUsed - (storiesReserved ?? 0)) }
     let voiceLimit: Int
     let voicesUsed: Int
     let bundledVoice: Bool
@@ -23,11 +26,14 @@ struct ReadAlongPurchaseView: View {
         Form {
             Section("家庭额度") {
                 if let allowance {
-                    LabeledContent("已提交绘本", value: "\(allowance.storiesUsed) / \(allowance.storyLimit)")
+                    LabeledContent("已上架绘本", value: "\(allowance.storiesUsed) / \(allowance.storyLimit)")
+                    if let reserved = allowance.storiesReserved, reserved > 0 {
+                        LabeledContent("暂占名额", value: "\(reserved)")
+                    }
                     LabeledContent("家庭音色", value: "\(allowance.voicesUsed) / \(allowance.voiceLimit)")
                     LabeledContent("内置绘本家庭声音版", value: allowance.bundledVoice ? "已解锁" : "买断解锁")
                 } else {
-                    Text("免费版包含 1 位家庭音色、3 本 AI 绘本和全部内置绘本的设备旁白。")
+                    Text("第一本 AI 绘本完整免费，可克隆 1 位家人。内置绘本的设备旁白免费。")
                 }
                 if !client.isParentSession {
                     NavigationLink("连接家庭账号") { FamilyVoiceView() }

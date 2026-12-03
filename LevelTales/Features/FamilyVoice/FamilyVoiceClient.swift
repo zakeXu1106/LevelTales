@@ -13,6 +13,30 @@ struct VoiceBook {
     var preferredVoiceID: String? = nil
 }
 
+struct VoiceDeletionReceipt: Decodable {
+    let requestId: String
+    let status: String
+    let requestedAt: Int?
+    let deletedAt: Int?
+    let providerConfirmed: Bool
+    let providerConfirmedAt: Int?
+    let auditId: String?
+}
+
+enum VoiceRelation: String, CaseIterable, Decodable, Identifiable {
+    case father, mother, grandfather, grandmother, other
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .father: "爸爸"
+        case .mother: "妈妈"
+        case .grandfather: "爷爷"
+        case .grandmother: "奶奶"
+        case .other: "其他"
+        }
+    }
+}
+
 struct FamilyVoice: Decodable, Identifiable {
     var id: String { voiceId }
     let voiceId: String
@@ -26,6 +50,10 @@ struct FamilyVoice: Decodable, Identifiable {
     let previewHeard: Bool?
     let jobId: String?
     let deletionJobId: String?
+    let deletionReceipt: VoiceDeletionReceipt?
+    let relation: VoiceRelation?
+    let comparisonText: String?
+    let originalAvailable: Bool?
 }
 
 struct CastGrant: Decodable, Identifiable {
@@ -262,13 +290,17 @@ final class FamilyVoiceClient: ObservableObject {
             let code = info?["code"] as? String ?? ""
             let explanations = [
                 "adult_verification_required": "请先由服务核验授权人本人的成年身份。",
-                "read_along_story_limit": "免费绘本额度已用完。家长可在「购买与恢复」解锁更多故事。",
+                "read_along_story_limit": "暂无可用绘本名额。每个家庭第一本完整免费，可先完成或放弃已占名额的绘本，也可在「购买与恢复」解锁更多。",
                 "read_along_voice_limit": "已达到家庭音色额度。请在家长空间升级，或由声音本人撤回旧授权。",
                 "read_along_bundled_voice_paid": "内置绘本的家庭声音版需要买断解锁。设备旁白可免费使用。",
                 "storekit_verifier_unconfigured": "家庭服务还未配置购买验证。请稍后恢复购买。",
                 "storekit_different_family": "这笔购买已关联另一组家庭账号。",
                 "invalid_storekit_receipt": "家庭服务无法验证这笔购买。",
                 "challenge_inactive": "挑战已过期，请重新获取挑战并录制。",
+                "original_preview_required": "请先试听本次录制的原声。",
+                "outline_limit": "近期建立的大纲已达上限，请稍后再试。",
+                "story_segment_changed": "这一段已经改过，请重新选择段落。",
+                "voice_retake_pending": "这个声音已有一份待审核重录。请先试听或撤回待审核的音色。",
                 "voice_provider_mode_changed": "声音服务配置已更新，请重新获取挑战并确认授权。",
                 "invalid_wav": "请选择 16 位 PCM 单声道 WAV 音频。",
                 "sample_duration": "样本需 10–60 秒有效语音，授权录音至少 1 秒。",
@@ -290,7 +322,7 @@ final class FamilyVoiceClient: ObservableObject {
     func object(_ path: String, _ method: String = "GET", _ body: [String: Any]? = nil, key: String? = nil, ifMatch: String? = nil) async throws -> [String: Any] {
         let (bytes, _) = try await data(path, method: method, body: body, key: key, ifMatch: ifMatch)
         if ((path.hasPrefix("/voice-consents/") || path.hasPrefix("/cast-grants/")) && path.hasSuffix("/revoke")) ||
-            (path.hasPrefix("/voices/") && (method == "DELETE" || path.hasSuffix("/deactivate"))) {
+            (path.hasPrefix("/voices/") && (method == "DELETE" || path.hasSuffix("/deactivate") || path.hasSuffix("/activate"))) {
             invalidateCachedAudio()
         }
         if bytes.isEmpty { return [:] }
@@ -308,6 +340,14 @@ final class FamilyVoiceClient: ObservableObject {
     func preview(_ voice: FamilyVoice) async throws -> Data {
         _ = try await object("/voices/\(voice.id)/preview", "POST", [:])
         return try await data("/voices/\(voice.id)/preview", method: "GET", body: nil).0
+    }
+
+    func storySegmentAudio(_ id: String) async throws -> Data {
+        try await data("/read-along/segments/\(id)/listen", method: "GET", body: nil).0
+    }
+
+    func originalPreview(_ voice: FamilyVoice) async throws -> Data {
+        try await data("/voices/\(voice.id)/original", method: "GET", body: nil).0
     }
 
     func segment(_ path: String, from: Int, to: Int) async throws -> Data {
