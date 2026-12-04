@@ -1,4 +1,5 @@
 import Combine
+@preconcurrency import Network
 import SwiftUI
 
 @MainActor
@@ -13,6 +14,7 @@ struct ReadAlongHome<Parent: View>: View {
     @State private var editorial = ReadAlongEditorial()
     @State private var activity = ReadAlongActivity()
     @State private var voiceWithoutBooks: String?
+    @State private var reachable: Bool?
     @Environment(\.scenePhase) private var scene
 
     private var books: [LibraryBook] { store.readAlongBooks }
@@ -48,6 +50,7 @@ struct ReadAlongHome<Parent: View>: View {
             refreshTonight()
         }
         .onAppear(perform: refreshTonight)
+        .task { await watchConnectivity() }
         .alert("还没有这个声音的旁白", isPresented: Binding(get: { voiceWithoutBooks != nil }, set: {
             if !$0 { voiceWithoutBooks = nil }
         })) {
@@ -308,16 +311,32 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
+    private func watchConnectivity() async {
+        let monitor = NWPathMonitor()
+        let updates = AsyncStream<Bool> { continuation in
+            monitor.pathUpdateHandler = { @Sendable path in continuation.yield(path.status == .satisfied) }
+            continuation.onTermination = { @Sendable _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "LevelTales.ReadAlongConnectivity"))
+        }
+        for await status in updates { reachable = status }
+    }
+
     private var creationActions: some View {
         VStack(spacing: 12) {
             ParentAccessLink("编一个我的故事", systemImage: "paintbrush.fill", readAlongTone: .purple,
-                             featureDetail: client.connected ? "AI 写故事、画插图" : "联网并连接家庭服务后可创作",
+                             featureDetail: reachable == false ? "联网后可以编故事"
+                                : client.connected ? "AI 写故事、画插图" : "连接家庭服务后可创作",
                              mascot: .point) {
-                ReadAlongStudioView(store: store)
+                if reachable == false {
+                    ContentUnavailableView("联网后可以编故事", systemImage: "wifi.slash")
+                } else { ReadAlongStudioView(store: store) }
             }
             ParentAccessLink("录一个家人的声音", systemImage: "mic.fill", readAlongTone: .green,
-                             featureDetail: client.connected ? "请家人本人录音授权" : "联网并连接家庭服务后可录音") {
-                if client.canManageVoices { VoiceEnrollmentView() }
+                             featureDetail: reachable == false ? "联网后可以录音"
+                                : client.connected ? "请家人本人录音授权" : "连接家庭服务后可录音") {
+                if reachable == false {
+                    ContentUnavailableView("联网后可以录音", systemImage: "wifi.slash")
+                } else if client.canManageVoices { VoiceEnrollmentView() }
                 else { FamilyVoiceView() }
             }
         }

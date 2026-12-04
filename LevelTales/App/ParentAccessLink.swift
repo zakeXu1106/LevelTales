@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 final class ParentSession: ObservableObject {
     @Published private(set) var isOpen = false
+    @Published private(set) var verificationDeferred: UUID?
     private var policy = ParentSessionPolicy()
     private var expiry: Task<Void, Never>?
     private var retryAfter: ContinuousClock.Instant?
@@ -12,6 +13,7 @@ final class ParentSession: ObservableObject {
     func deferVerification() {
         lock()
         retryAfter = .now.advanced(by: .seconds(30))
+        verificationDeferred = UUID()
     }
 
     func unlock() {
@@ -96,7 +98,13 @@ struct ParentAccessLink<Destination: View>: View {
                     .frame(minWidth: 44, minHeight: 44)
             } else if let featureDetail {
                 HStack(spacing: 10) {
-                    if let mascot { SproutMascot(pose: mascot, size: 44) }
+                    if let mascot {
+                        SproutMascot(pose: mascot, size: 44)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: systemImage).font(.system(size: 15, weight: .semibold))
+                                    .rotationEffect(.degrees(-18)).accessibilityHidden(true)
+                            }
+                    }
                     else { Image(systemName: systemImage).font(.title2).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).font(SproutTheme.bookTitle)
@@ -124,9 +132,8 @@ struct ParentAccessLink<Destination: View>: View {
                 }
             } else {
                 ParentChallenge(title: title, cancel: { presented = false }, unlock: session.unlock) {
-                    session.deferVerification()
                     presented = false
-                    showRetry = true
+                    session.deferVerification()
                 }
             }
         }

@@ -15,6 +15,7 @@ struct FamilyHome: View {
     @AppStorage(AccountDeletionLocalCleanup.key) private var pendingLocalDeletion = false
     @AppStorage(AccountDeletionLocalCleanup.requestKey) private var pendingRemoteDeletion = ""
     @State private var navigationRevision = UUID()
+    @State private var parentRetry = false
     @State private var adventure: AdventureProgress?
     @State private var portraitRevision = UUID()
     private let adventures = AdventureProgressRepository(preferences: .standard)
@@ -49,6 +50,15 @@ struct FamilyHome: View {
         }
         .id(navigationRevision)
         .environmentObject(parentSession)
+        .onChange(of: parentSession.verificationDeferred) {
+            navigationRevision = UUID()
+            parentRetry = true
+        }
+        .alert("稍后再试", isPresented: $parentRetry) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("已回到首页。请稍等 30 秒再请家长验证。")
+        }
         .task(id: store.family?.profileID) {
             await checkAccountDeletionThenLoadProfile()
         }
@@ -73,6 +83,7 @@ struct FamilyHome: View {
         List {
             NavigationLink("声音管理") { FamilyVoiceView() }
             NavigationLink("管理绘本") { LibraryView(store: store) }
+            NavigationLink("AI 创作与记录") { ReadAlongStudioView(store: store) }
             NavigationLink("收听设置") { ReadAlongListeningSettings() }
             NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
             NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
