@@ -23,3 +23,15 @@ struct ParentSessionPolicy {
         return now < backgroundedAt.advanced(by: .seconds(60))
     }
 }
+
+struct ParentChallengeAttempts {
+    enum Result: Equatable { case passed, retry, locked }
+    private(set) var failures = 0
+
+    mutating func submit(correct: Bool) -> Result {
+        guard failures < 3 else { return .locked }
+        if correct { return .passed }
+        failures += 1
+        return failures == 3 ? .locked : .retry
+    }
+}

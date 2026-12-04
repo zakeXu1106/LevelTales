@@ -24,3 +24,19 @@ final class ParentSessionPolicyTests: XCTestCase {
         XCTAssertFalse(policy.isOpen(at: start.advanced(by: .seconds(140))))
     }
 }
+
+extension ParentSessionPolicyTests {
+    func testChallengeRetriesTwiceThenLocksEvenWithRightAnswer() {
+        var attempts = ParentChallengeAttempts()
+        XCTAssertEqual(attempts.submit(correct: false), .retry)
+        XCTAssertEqual(attempts.submit(correct: false), .retry)
+        XCTAssertEqual(attempts.submit(correct: false), .locked)
+        XCTAssertEqual(attempts.submit(correct: true), .locked)
+    }
+
+    func testChallengeCanPassAfterMistake() {
+        var attempts = ParentChallengeAttempts()
+        XCTAssertEqual(attempts.submit(correct: false), .retry)
+        XCTAssertEqual(attempts.submit(correct: true), .passed)
+    }
+}

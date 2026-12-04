@@ -5,6 +5,14 @@ final class ParentSession: ObservableObject {
     @Published private(set) var isOpen = false
     private var policy = ParentSessionPolicy()
     private var expiry: Task<Void, Never>?
+    private var retryAfter: ContinuousClock.Instant?
+
+    var canAttempt: Bool { retryAfter.map { ContinuousClock.now >= $0 } ?? true }
+
+    func deferVerification() {
+        lock()
+        retryAfter = .now.advanced(by: .seconds(30))
+    }
 
     func unlock() {
         policy.unlock(at: .now)
@@ -46,6 +54,7 @@ struct ParentAccessLink<Destination: View>: View {
     @EnvironmentObject private var session: ParentSession
     @Environment(\.scenePhase) private var scene
     @State private var presented = false
+    @State private var showRetry = false
 
     init(_ title: String, systemImage: String, iconOnly: Bool = false,
          readAlongTone: SproutTone? = nil, @ViewBuilder destination: @escaping () -> Destination) {
@@ -58,6 +67,11 @@ struct ParentAccessLink<Destination: View>: View {
 
     var body: some View {
         styledButton.sheet(isPresented: $presented) { parentSheet }
+            .alert("稍后再试", isPresented: $showRetry) {
+                Button("知道了", role: .cancel) {}
+            } message: {
+                Text("请回到当前页面，稍等 30 秒再请家长验证。")
+            }
     }
 
     @ViewBuilder private var styledButton: some View {
@@ -69,7 +83,8 @@ struct ParentAccessLink<Destination: View>: View {
         Button {
             SproutFeedback.shared.stopPrompt()
             session.refresh()
-            presented = true
+            if session.canAttempt { presented = true }
+            else { showRetry = true }
         } label: {
             if iconOnly {
                 Label(title, systemImage: systemImage).labelStyle(.iconOnly)
@@ -91,7 +106,11 @@ struct ParentAccessLink<Destination: View>: View {
                         }
                 }
             } else {
-                ParentChallenge(cancel: { presented = false }, unlock: session.unlock)
+                ParentChallenge(title: title, cancel: { presented = false }, unlock: session.unlock) {
+                    session.deferVerification()
+                    presented = false
+                    showRetry = true
+                }
             }
         }
         .environment(\.sproutTheme, .day)
@@ -100,7 +119,7 @@ struct ParentAccessLink<Destination: View>: View {
         .preferredColorScheme(.light)
         .privacySensitive()
         .overlay {
-            if scene != .active {
+            if scene == .background {
                 Rectangle().fill(.background).ignoresSafeArea()
             }
         }
@@ -108,57 +127,78 @@ struct ParentAccessLink<Destination: View>: View {
 }
 
 private struct ParentChallenge: View {
+    let title: String
     let cancel: () -> Void
     let unlock: () -> Void
-    @State private var held = false
-    @State private var pressing = false
-    @State private var left = Int.random(in: 3...9)
-    @State private var right = Int.random(in: 2...9)
+    let stop: () -> Void
+    @State private var left = Int.random(in: 5...12)
+    @State private var right = Int.random(in: 4...13)
     @State private var answer = ""
-    @State private var incorrect = false
+    @State private var attempts = ParentChallengeAttempts()
+    @State private var verifying = false
+    @State private var checkTask: Task<Void, Never>?
+    @AccessibilityFocusState private var focusRetry: Bool
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 22) {
-                if held {
-                    Text("\(left) + \(right) = ?").font(.largeTitle.monospacedDigit())
+            ScrollView {
+                VStack(spacing: 18) {
+                    Text("请家长回答这道算术题，即可打开「\(title)」。")
+                        .multilineTextAlignment(.center)
+                    Text("\(left) × \(right) = ?").font(.largeTitle.monospacedDigit())
                     TextField("输入答案", text: $answer)
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 180)
-                    Button("进入家长空间", action: check)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(answer.isEmpty)
-                    if incorrect { Text("请试试这道新题。") }
-                } else {
-                    Image(systemName: "hand.tap.fill")
-                        .font(.largeTitle)
-                        .frame(width: 96, height: 96)
-                        .background(pressing ? Color.green.opacity(0.4) : Color.green.opacity(0.15), in: Circle())
-                        .onLongPressGesture(minimumDuration: 2) { held = true } onPressingChanged: { pressing = $0 }
-                        .accessibilityLabel("长按两秒，开始家长验证")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { held = true }
-                    Text("请家长长按两秒后回答问题。")
+                        .accessibilityLabel("输入答案")
+                    if attempts.failures > 0 && !verifying {
+                        Text("答案不正确，再试一次。")
+                            .accessibilityFocused($focusRetry)
+                    }
+                    Button(action: submit) {
+                        if verifying {
+                            HStack { ProgressView(); Text("正在验证") }
+                        } else {
+                            Text(attempts.failures == 0 ? "验证" : "重试")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 48)
+                    .disabled(verifying || Int(answer) == nil)
                 }
+                .padding(24)
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
             }
-            .padding()
             .navigationTitle("家长验证")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消", action: cancel) }
             }
-            .sensoryFeedback(.error, trigger: incorrect) { _, new in new }
         }
+        .task {
+            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            stop()
+        }
+        .onDisappear { checkTask?.cancel() }
     }
 
-    private func check() {
-        if Int(answer) == left + right {
-            unlock()
-        } else {
-            left = .random(in: 3...9)
-            right = .random(in: 2...9)
-            answer = ""
-            incorrect = true
+    private func submit() {
+        guard !verifying, let submitted = Int(answer) else { return }
+        verifying = true
+        checkTask = Task {
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            verifying = false
+            switch attempts.submit(correct: submitted == left * right) {
+            case .passed: unlock()
+            case .locked: stop()
+            case .retry:
+                let next = left == 12 ? 5 : left + 1
+                left = next
+                right = .random(in: 4...13)
+                answer = ""
+                focusRetry = true
+            }
         }
     }
 }
