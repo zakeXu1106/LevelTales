@@ -384,6 +384,9 @@ struct ReadAlongBookDetails: View {
                 } label: {
                     Label("开始听", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly())
+                NavigationLink {
+                    ReadAlongCoReading(store: store, book: book)
+                } label: { Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48) }
                 narrationControls
                 ParentAccessLink("用我的声音生成", systemImage: "waveform") { BookAudioSetup(book: book.readAlongVoiceBook) }
                     .frame(minHeight: 48)

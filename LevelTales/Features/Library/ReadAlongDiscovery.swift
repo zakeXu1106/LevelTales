@@ -88,6 +88,18 @@ struct ReadAlongLocalPreferences {
         }
     }
 
+    private var coReadingKey: String { "readAlong.coReading." + profile.uuidString }
+
+    var coReading: ReadAlongCoReadingLog {
+        get {
+            guard let data = preferences.data(forKey: coReadingKey) else { return .init() }
+            return (try? JSONDecoder().decode(ReadAlongCoReadingLog.self, from: data)) ?? .init()
+        }
+        nonmutating set {
+            if let data = try? JSONEncoder().encode(newValue) { preferences.set(data, forKey: coReadingKey) }
+        }
+    }
+
     private var narrationKey: String { "readAlong.defaultNarration." + profile.uuidString }
 
     func narration(for book: UUID) -> String? {
@@ -101,7 +113,7 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
-        for key in [playlistKey, narrationKey, activityKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey, coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
 
@@ -232,5 +244,43 @@ struct ReadAlongActivity: Codable {
     func progress(book: UUID, revision: UUID, pageCount: Int) -> Double {
         if stars.contains(book) { return 1 }
         return coverage[revision]?.fraction(pageCount: pageCount) ?? 0
+    }
+}
+
+struct ReadAlongPromptCursor: Equatable {
+    private(set) var page: Int
+    private(set) var sentence = 0
+
+    init(page: Int = 0) { self.page = max(0, page) }
+
+    mutating func movePage(_ offset: Int, pageCount: Int) {
+        guard (0..<max(0, pageCount)).contains(page + offset) else { return }
+        page += offset
+        sentence = 0
+    }
+
+    mutating func moveSentence(_ offset: Int, counts: [Int], continueOnNextPage: Bool) {
+        guard counts.indices.contains(page) else { return }
+        let next = sentence + offset
+        if (0..<max(0, counts[page])).contains(next) { sentence = next }
+        else if offset == 1 && continueOnNextPage { movePage(1, pageCount: counts.count) }
+        else if offset == -1 && continueOnNextPage && page > 0 {
+            page -= 1
+            sentence = max(0, counts[page] - 1)
+        }
+    }
+}
+
+struct ReadAlongCoReadingLog: Codable {
+    private(set) var days: [String: Set<UUID>] = [:]
+
+    mutating func finish(_ book: UUID, at date: Date = .now, calendar: Calendar = .current) {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        days[key, default: []].insert(book)
+    }
+
+    var counts: [(day: String, books: Int)] {
+        days.map { ($0.key, $0.value.count) }.sorted { $0.day > $1.day }
     }
 }

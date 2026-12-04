@@ -266,6 +266,14 @@ struct LibraryReaderView: View {
                 }
             }
             if canNarrate { narrationControls }
+            if readAlong && scope == nil && !sleepMode {
+                NavigationLink {
+                    ReadAlongCoReading(store: store, book: book, startingPage: page)
+                } label: {
+                    Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48)
+                }
+                .simultaneousGesture(TapGesture().onEnded { pauseAudio() })
+            }
             pageControls
             if let message = store.message { Text(message).foregroundStyle(.red) }
         }

@@ -79,7 +79,9 @@ struct FamilyHome: View {
             NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
             NavigationLink("购买与恢复") { ReadAlongPurchaseView(purchase: purchase) }
             if let profile {
-                LabeledContent("已收集故事星", value: String(ReadAlongLocalPreferences(profile: profile).activity.stars.count))
+                let preferences = ReadAlongLocalPreferences(profile: profile)
+                NavigationLink("亲子共读记录") { ReadAlongCoReadingHistory(preferences: preferences) }
+                LabeledContent("已收集故事星", value: String(preferences.activity.stars.count))
             }
         }
         .navigationTitle("家长空间")

@@ -50,6 +50,37 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(activity.stars, [book])
     }
 
+    func testPromptCursorNeverAdvancesPageUnlessEnabledOrExplicitlyRequested() {
+        var cursor = ReadAlongPromptCursor()
+        cursor.moveSentence(1, counts: [1, 2], continueOnNextPage: false)
+        XCTAssertEqual(cursor.page, 0)
+        cursor.moveSentence(1, counts: [1, 2], continueOnNextPage: true)
+        XCTAssertEqual(cursor.page, 1)
+        XCTAssertEqual(cursor.sentence, 0)
+        cursor.moveSentence(1, counts: [1, 2], continueOnNextPage: false)
+        XCTAssertEqual(cursor.sentence, 1)
+        cursor.movePage(1, pageCount: 2)
+        XCTAssertEqual(cursor.page, 1)
+    }
+
+    func testParentReadingHistoryCountsUniqueBooksAndClearsWithProfile() {
+        var log = ReadAlongCoReadingLog()
+        let book = UUID()
+        let date = Date(timeIntervalSince1970: 86_400)
+        log.finish(book, at: date)
+        log.finish(book, at: date)
+        log.finish(UUID(), at: date)
+        XCTAssertEqual(log.counts.map(\.books), [2])
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = ReadAlongLocalPreferences(profile: UUID(), preferences: defaults)
+        preferences.coReading = log
+        XCTAssertEqual(preferences.coReading.counts.first?.books, 2)
+        preferences.clear()
+        XCTAssertTrue(preferences.coReading.days.isEmpty)
+    }
+
     func testTonightPreferencesAreIsolatedAndClearable() {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
