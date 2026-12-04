@@ -64,80 +64,17 @@ struct FamilyHome: View {
     private let forest = Color(red: 0.10, green: 0.27, blue: 0.21)
 
     private var readAlongHome: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if let visit = store.visits.first(where: { $0.profileID == profile && $0.remoteScope == nil && $0.finishedAt == nil }),
-                   let book = store.books.first(where: { $0.versionID == visit.versionID }) {
-                    NavigationLink {
-                        LibraryReaderView(store: store, book: book)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("继续播放", systemImage: "play.circle.fill").font(.headline)
-                            Text(book.title).font(.title2.bold())
-                            Text("第 \(visit.page + 1) 页 / 共 \(book.pages.count) 页").font(.subheadline)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
-                        .foregroundStyle(.white)
-                        .background(forest, in: RoundedRectangle(cornerRadius: 24))
-                    }.buttonStyle(.plain)
-                }
-                readAlongShelf("内置绘本", books: store.books.filter { ReadAlongBook.title($0.versionID) != nil })
-                ParentAccessLink("AI 生成一本", systemImage: "sparkles") { readAlongCreation }
-                    .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
-                readAlongShelf("我的书架", books: store.books.filter { $0.shelvedAt != nil })
-                ParentAccessLink("声音管理", systemImage: "waveform") { FamilyVoiceView() }
-                    .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
-            }
-            .padding(20)
-            .frame(maxWidth: 650)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("小芽英语 · 声音伴读")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ParentAccessLink("家长空间", systemImage: "person.2") { readAlongParentSpace }
-                    .font(.subheadline.weight(.semibold))
-            }
+        ReadAlongHome(store: store, avatar: adventure?.avatar ?? AdventureAvatar()) {
+            readAlongParentSpace
         }
     }
-
-    private func readAlongShelf(_ title: String, books: [LibraryBook]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if books.isEmpty {
-                Text("收藏或创作的绘本会出现在这里。").foregroundStyle(.secondary)
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                    ForEach(books, id: \.versionID) { book in
-                        NavigationLink {
-                            LibraryReaderView(store: store, book: book)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                StoryPageArtwork(profileID: profile, bookID: book.id, versionID: book.versionID,
-                                                 page: 0, fallbackStyle: book.art)
-                                Text(book.title).font(.headline)
-                                Text("\(book.languageLabel) · \(book.category)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 16))
-                        }.buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    private var readAlongCreation: some View { ReadAlongStudioView(store: store) }
 
     private var readAlongParentSpace: some View {
         List {
             NavigationLink("声音管理") { FamilyVoiceView() }
             NavigationLink("管理绘本") { LibraryView(store: store) }
             NavigationLink("收听设置") { ReadAlongListeningSettings() }
+            NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
             NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
             NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
             NavigationLink("购买与恢复") { ReadAlongPurchaseView(purchase: purchase) }
@@ -146,7 +83,7 @@ struct FamilyHome: View {
     }
 
     private func home(_ progress: AdventureProgress) -> some View {
-        ScrollView {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 26) {
                 header(progress)
                 routeCard(progress)
@@ -158,6 +95,7 @@ struct FamilyHome: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.always, axes: .vertical)
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("小芽英语")
         .navigationBarTitleDisplayMode(.inline)
@@ -367,6 +305,7 @@ struct FamilyHome: View {
         try StoryIllustrationStore.removeAll(for: profile)
         try ReadAlongDeviceAudio.removeAll(profile: profile)
         ReadAlongListeningBudget(preferences: .standard).clear()
+        ReadAlongLocalPreferences(profile: profile).clear()
         try AdventurePortraitDisk.delete(for: profile)
         guard learning.clearLearning() else { throw LocalCleanupError.unavailable }
         LearningReadingDefinition.clear()

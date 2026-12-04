@@ -100,6 +100,9 @@
 		CB05F2B5C07150CE76D67774 /* ReadAlongDeviceAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */; };
 		28AD474EA09F7FA890FA5130 /* ReadAlongListeningSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */; };
 		E32037B11BBEF1ECE25B6297 /* ReadAlongDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC65EC75CEC3115A5592E203 /* ReadAlongDesign.swift */; };
+		F45477FAFD36D02CD5D63C98 /* ReadAlongHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5135BFAA2803B425F65D8995 /* ReadAlongHome.swift */; };
+		561CCC4EA99D5BD8F7C24334 /* ReadAlongDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */; };
+		E71D1B0405C29B01427A81A7 /* ReadAlongDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E841895940BF9082A54019 /* ReadAlongDiscoveryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -209,6 +212,9 @@
 		81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDeviceAudio.swift; sourceTree = "<group>"; };
 		5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongListeningSettings.swift; sourceTree = "<group>"; };
 		FC65EC75CEC3115A5592E203 /* ReadAlongDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDesign.swift; sourceTree = "<group>"; };
+		5135BFAA2803B425F65D8995 /* ReadAlongHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongHome.swift; sourceTree = "<group>"; };
+		0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDiscovery.swift; sourceTree = "<group>"; };
+		B4E841895940BF9082A54019 /* ReadAlongDiscoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDiscoveryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -234,6 +240,7 @@
 		A60000000000000000000003 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				5135BFAA2803B425F65D8995 /* ReadAlongHome.swift */,
 				FC65EC75CEC3115A5592E203 /* ReadAlongDesign.swift */,
 				A3B8F2B52DE48895120C4485 /* AdventureReviewView.swift */,
 				F65082CD9BEE4F3BDBE68DE7 /* AdventurePortraitViews.swift */,
@@ -286,6 +293,7 @@
 		A60000000000000000000006 /* LevelTalesTests */ = {
 			isa = PBXGroup;
 			children = (
+				B4E841895940BF9082A54019 /* ReadAlongDiscoveryTests.swift */,
 				78FBF68F631EEA8F71EF679A /* ReadAlongTests.swift */,
 				148ACE969F67A97AA971B125 /* LearningEntitlementTests.swift */,
 				26A6B7254DE9A6C31FA38632 /* FamilyAudioCacheTests.swift */,
@@ -350,6 +358,7 @@
 		BE7B10820128104513AB84E0 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */,
 				5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */,
 				81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */,
 				BC73D51254D1DB2E26457AC0 /* ReadAlongCatalog.swift */,
@@ -466,6 +475,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				561CCC4EA99D5BD8F7C24334 /* ReadAlongDiscovery.swift in Sources */,
+				F45477FAFD36D02CD5D63C98 /* ReadAlongHome.swift in Sources */,
 				E32037B11BBEF1ECE25B6297 /* ReadAlongDesign.swift in Sources */,
 				28AD474EA09F7FA890FA5130 /* ReadAlongListeningSettings.swift in Sources */,
 				CB05F2B5C07150CE76D67774 /* ReadAlongDeviceAudio.swift in Sources */,
@@ -538,6 +549,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E71D1B0405C29B01427A81A7 /* ReadAlongDiscoveryTests.swift in Sources */,
 				EE9AC9EE393F3643A530F480 /* ReadAlongTests.swift in Sources */,
 				2F0CCD94F3E1BF4BFE9AC9CC /* LearningEntitlementTests.swift in Sources */,
 				030C60905AAC62642D366C28 /* FamilyAudioCacheTests.swift in Sources */,

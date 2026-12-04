@@ -31,6 +31,9 @@ import SwiftUI
 
 struct ReadAlongListeningSettings: View {
     @AppStorage(ReadAlongListeningBudget.limitKey) private var limit = 0
+    @AppStorage(ReadAlongLocalPreferences.bedtimeKey) private var bedtime = ReadAlongLocalPreferences.defaultBedtime
+    @AppStorage(SproutFeedback.promptsKey) private var spokenPrompts = true
+    @AppStorage(SproutFeedback.effectsKey) private var soundEffects = true
 
     var body: some View {
         Form {
@@ -38,6 +41,14 @@ struct ReadAlongListeningSettings: View {
                 Text("不限制").tag(0)
                 ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) 分钟").tag($0) }
             }
+            DatePicker("通常几点睡觉", selection: Binding(get: {
+                Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(bedtime) * 60)
+            }, set: { date in
+                let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+                bedtime = (time.hour ?? 20) * 60 + (time.minute ?? 0)
+            }), displayedComponents: .hourAndMinute)
+            Toggle("儿童侧语音提示", isOn: $spokenPrompts)
+            Toggle("儿童侧轻音效", isOn: $soundEffects)
             Text("上限按本机当天的旁白播放时长计算。").font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle("收听设置")

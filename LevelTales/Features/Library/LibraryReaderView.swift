@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AVFoundation
 import AVKit
@@ -9,6 +10,9 @@ struct LibraryReaderView: View {
     let initialBook: LibraryBook
     var scope: String?
     var canNarrate: Bool
+    let autoplay: Bool
+    let following: [UUID]
+    @State private var didAutoplay = false
     @State private var queuedBook: LibraryBook?
     @State private var queue = ReadAlongQueue()
     @State private var playbackSpeed = 1.0
@@ -20,11 +24,14 @@ struct LibraryReaderView: View {
     private var book: LibraryBook { queuedBook ?? initialBook }
     private var readAlong: Bool { !ProductScope.current.learningEnabled }
 
-    init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true) {
+    init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true,
+         autoplay: Bool = false, following: [UUID] = []) {
         self.store = store
         self.initialBook = book
         self.scope = scope
         self.canNarrate = canNarrate
+        self.autoplay = autoplay
+        self.following = following
     }
     @State private var selectedEdition: String?
     @State private var deviceVoicesByLanguage: [String: String] = [:]
@@ -95,6 +102,15 @@ struct LibraryReaderView: View {
                 hasChosenNarration = true
             }
         }
+        .task {
+            guard autoplay, !didAutoplay else { return }
+            didAutoplay = true
+            for version in following { queue.add(version) }
+            SproutFeedback.shared.stopPrompt()
+            if visit?.narrationEdition != nil || book.preferredVoiceID != nil { await refreshNarrations() }
+            guard !Task.isCancelled else { return }
+            startAudio()
+        }
         .onDisappear { stopAudio(); nowPlaying.disconnect(); save() }
         .onChange(of: phase) { _, new in
             if new != .active && !sleepMode && !readAlong { stopAudio(); save(); verified = nil }
@@ -121,7 +137,8 @@ struct LibraryReaderView: View {
 
     private var readerNotifications: some View {
         readerContent
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { note in
             if let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                let event = AVAudioSession.InterruptionType(rawValue: raw) {
                 switch event {
@@ -135,7 +152,8 @@ struct LibraryReaderView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+            .receive(on: DispatchQueue.main)) { note in
             if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ==
                 AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                 pauseAudio()

@@ -40,25 +40,48 @@ final class ParentSession: ObservableObject {
 struct ParentAccessLink<Destination: View>: View {
     let title: String
     let systemImage: String
+    let iconOnly: Bool
+    let readAlongTone: SproutTone?
     @ViewBuilder let destination: () -> Destination
     @EnvironmentObject private var session: ParentSession
     @Environment(\.scenePhase) private var scene
     @State private var presented = false
 
-    init(_ title: String, systemImage: String, @ViewBuilder destination: @escaping () -> Destination) {
+    init(_ title: String, systemImage: String, iconOnly: Bool = false,
+         readAlongTone: SproutTone? = nil, @ViewBuilder destination: @escaping () -> Destination) {
         self.title = title
         self.systemImage = systemImage
         self.destination = destination
+        self.iconOnly = iconOnly
+        self.readAlongTone = readAlongTone
     }
 
     var body: some View {
+        styledButton
+        .sheet(isPresented: $presented) {
+            parentSheet
+        }
+    }
+
+    @ViewBuilder private var styledButton: some View {
+        if let readAlongTone { gateButton.buttonStyle(ReadAlongJelly(tone: readAlongTone)) }
+        else { gateButton }
+    }
+
+    private var gateButton: some View {
         Button {
+            SproutFeedback.shared.stopPrompt()
             session.refresh()
             presented = true
         } label: {
-            Label(title, systemImage: systemImage)
+            if iconOnly {
+                Label(title, systemImage: systemImage).labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            } else { Label(title, systemImage: systemImage) }
         }
-        .sheet(isPresented: $presented) {
+    }
+
+    private var parentSheet: some View {
             Group {
                 if session.isOpen {
                     NavigationStack {
@@ -73,13 +96,15 @@ struct ParentAccessLink<Destination: View>: View {
                     ParentChallenge(cancel: { presented = false }, unlock: session.unlock)
                 }
             }
+            .environment(\.sproutTheme, .day)
+            .tint(SproutTheme.parentAccent)
+            .presentationBackground(SproutTheme.parentBackground)
             .privacySensitive()
             .overlay {
                 if scene != .active {
                     Rectangle().fill(.background).ignoresSafeArea()
                 }
             }
-        }
     }
 }
 
