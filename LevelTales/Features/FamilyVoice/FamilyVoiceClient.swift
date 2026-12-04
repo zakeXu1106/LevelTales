@@ -361,11 +361,23 @@ final class FamilyVoiceClient: ObservableObject {
     }
 
     func goodnight(edition: String, page: Int) async throws -> Data {
-        let (bytes, response) = try await data("/editions/\(edition)/goodnight/\(page)", method: "GET", body: nil)
-        guard response.mimeType == "audio/wav", bytes.count <= 960_000 else {
-            throw VoiceFailure("暂时不能播放晚安语音。")
+        guard validatedEditions.contains(edition) else { throw VoiceFailure("家庭旁白需要重新验证。") }
+        let attempt = cacheGeneration
+        do {
+            let path = "/editions/\(edition)/goodnight/\(page)"
+            let (bytes, response) = try await data(path, method: "GET", body: nil)
+            guard attempt == cacheGeneration, validatedEditions.contains(edition) else { throw CancellationError() }
+            guard response.mimeType == "audio/wav", bytes.count <= 960_000,
+                  (try? VoicePCM(prefix: bytes)) != nil else {
+                throw VoiceFailure("暂时不能播放晚安语音。")
+            }
+            try? audioCache.storeGoodnight(bytes, edition: edition, page: page, scope: cacheScope)
+            return bytes
+        } catch where Self.transportUnavailable(error) {
+            guard attempt == cacheGeneration, validatedEditions.contains(edition),
+                  let clip = audioCache.goodnight(edition: edition, page: page, scope: cacheScope) else { throw error }
+            return clip
         }
-        return bytes
     }
 
     func job(_ id: String) async throws -> VoiceJob { try await decode(VoiceJob.self, "/jobs/\(id)") }

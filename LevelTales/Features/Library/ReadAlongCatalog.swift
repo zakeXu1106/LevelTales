@@ -4,6 +4,7 @@ struct ReadAlongBook: Decodable {
     struct Page: Decodable {
         let sentences: [String]
         let starts: [Double]
+        let duration: Double?
         let audio: String
         let art: String
         func text(language: String) -> String { sentences.joined(separator: language == "zh-CN" ? "" : " ") }

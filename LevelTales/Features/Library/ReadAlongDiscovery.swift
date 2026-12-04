@@ -58,7 +58,8 @@ enum ReadAlongGreeting: String, Decodable {
     static func at(minute: Int, bedtime: Int) -> Self {
         let hourBefore = (bedtime + 24 * 60 - 60) % (24 * 60)
         let minutesAfterStart = (minute - hourBefore + 24 * 60) % (24 * 60)
-        if minutesAfterStart < 60 || minute >= 17 * 60 && minutesAfterStart < 5 * 60 { return .bedtime }
+        if minutesAfterStart < 60 ||
+            (minute >= 17 * 60 || minute < 5 * 60) && minutesAfterStart < 5 * 60 { return .bedtime }
         if minute >= 17 * 60 { return .evening }
         return minute >= 12 * 60 ? .afternoon : .morning
     }
@@ -226,19 +227,31 @@ struct ReadAlongCoverage: Codable {
 
 struct ReadAlongActivity: Codable {
     var coverage: [UUID: ReadAlongCoverage] = [:]
-    var recents: [UUID: Date] = [:]
+    var recentDays: [UUID: [Date]] = [:]
     var stars: [UUID] = []
 
     mutating func record(book: UUID, revision: UUID, page: Int, pageCount: Int, from: Double, to: Double,
                          now: Date = .now) -> Bool {
         guard (0..<max(0, pageCount)).contains(page), from.isFinite, to.isFinite, from < to else { return false }
-        recents[book] = now
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: now)
+        let expiry = calendar.date(byAdding: .day, value: -7, to: day) ?? day
+        recentDays = recentDays.compactMapValues { entries in
+            let retained = entries.filter { $0 >= expiry }
+            return retained.isEmpty ? nil : retained
+        }
+        if recentDays[book]?.contains(day) != true { recentDays[book, default: []].append(day) }
         guard !stars.contains(book) else { return false }
         coverage[revision, default: ReadAlongCoverage()].add(page: page, from: from, to: to)
         guard coverage[revision, default: ReadAlongCoverage()].fraction(pageCount: pageCount) >= 0.95 else { return false }
         stars.append(book)
         coverage.removeValue(forKey: revision)
         return true
+    }
+
+    func recentBefore(_ date: Date, calendar: Calendar = .current) -> [UUID: Date] {
+        let start = calendar.startOfDay(for: date)
+        return recentDays.compactMapValues { entries in entries.filter { $0 < start }.max() }
     }
 
     func progress(book: UUID, revision: UUID, pageCount: Int) -> Double {

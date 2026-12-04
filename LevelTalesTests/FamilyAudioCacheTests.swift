@@ -103,6 +103,25 @@ final class FamilyAudioCacheTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
     }
 
+    func testGoodnightClipUsesEditionScopeAndIsPurgedWithItsAudio() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = FamilyAudioCache(root: root)
+        let book = makeBook()
+        let scope = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        let wav = makeWAV()
+        let now = Date.now
+        try cache.store(wav, manifest: makeManifest(wav: wav, digest: digest(wav)), edition: "edition", book: book,
+                        scope: scope, label: "爸爸", mode: "fixture", checkedAt: now, validUntil: now.addingTimeInterval(60))
+        try cache.storeGoodnight(wav, edition: "edition", page: 1, scope: scope)
+        XCTAssertEqual(cache.goodnight(edition: "edition", page: 1, scope: scope), wav)
+        XCTAssertNil(cache.goodnight(edition: "edition", page: 1, scope: other))
+        XCTAssertNil(cache.goodnight(edition: "edition", page: 2, scope: scope))
+        cache.remove(edition: "edition", scope: scope)
+        XCTAssertNil(cache.goodnight(edition: "edition", page: 1, scope: scope))
+    }
+
     private func temporaryRoot() -> URL {
         FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     }

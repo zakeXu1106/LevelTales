@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import Foundation
 import FoundationModels
@@ -308,7 +309,8 @@ private struct LearningReader: View {
                   }) else { return }
             if target != page { turn(to: target, narrated: true) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { _ in
             speaker.stop()
         }
         .task(id: timerKey) { await trackReading() }

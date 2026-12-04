@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 
@@ -62,7 +63,8 @@ struct LearningPronunciationSections: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { demonstration.stop() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { _ in
             demonstration.stop()
         }
         .onDisappear { demonstration.stop() }

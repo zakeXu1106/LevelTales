@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 
@@ -223,7 +224,8 @@ private struct VoiceDetail: View {
         .onChange(of: phase) { _, value in if value != .active { stopPreview() } }
         .onChange(of: client.generation) { stopPreview(); heard = false; heardOriginal = false; shareURL = nil }
         .onDisappear { stopPreview() }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in stopPreview() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { _ in stopPreview() }
     }
 
     private var detailForm: some View {

@@ -50,7 +50,9 @@ extension LibraryBook {
 @MainActor
 enum ReadAlongDuration {
     private static let bundled: [UUID: Double] = Dictionary(uniqueKeysWithValues: ReadAlongBook.bundled.map { book in
-        (book.versionID, book.pages.reduce(0) { value, page in value + seconds(ReadAlongBook.media(page.audio)) })
+        (book.versionID, book.pages.reduce(0) { value, page in
+            value + (page.duration ?? seconds(ReadAlongBook.media(page.audio)))
+        })
     })
 
     private static func seconds(_ url: URL?) -> Double {
@@ -184,7 +186,6 @@ struct ReadAlongShelf<Creation: View>: View {
     var initialVoice: ReadAlongVoiceFilter = .all
     var recommendation: UUID?
     @ViewBuilder let creation: () -> Creation
-    @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.sproutTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("readAlong.lastLanguage") private var rememberedLanguage = ReadAlongLanguage.chinese.rawValue

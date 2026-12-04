@@ -20,6 +20,7 @@ class CatalogTests(TestCase):
             for page in book["pages"]:
                 self.assertEqual(len(page["sentences"]), len(page["starts"]))
                 self.assertEqual(page["starts"][0], 0)
+                self.assertGreater(page["duration"], page["starts"][-1])
                 self.assertTrue(all(a < b for a, b in zip(page["starts"], page["starts"][1:])))
                 art = (root / "LevelTales/ReadAlongMedia" / page["art"]).read_bytes()
                 audio = (root / "LevelTales/ReadAlongMedia" / page["audio"]).read_bytes()

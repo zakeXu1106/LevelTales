@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 
@@ -55,7 +56,8 @@ struct LearningPracticeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { clear() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { notification in
             if let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                type == AVAudioSession.InterruptionType.began.rawValue {
                 clear()

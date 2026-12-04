@@ -20,6 +20,17 @@ enum SproutTheme: Equatable {
     var cream: Color { self == .day ? Self.hex(0xFFEDCB) : card }
     var sky: Color { self == .day ? Self.hex(0xE8F6FF) : card }
     var shadow: Color { self == .day ? Self.hex(0x7A4A12).opacity(0.14) : .clear }
+    var bedtimeShelf: Color { self == .day ? Self.hex(0x46578A) : green }
+
+    func color(for topic: ReadAlongTopic) -> Color {
+        switch topic {
+        case .bedtime: bedtimeShelf
+        case .animals: orange
+        case .habits: green
+        case .adventure: english
+        }
+    }
+
     static let parentBackground = hex(0xF7F7F5)
     static let parentAccent = hex(0x2F7D4F)
 
@@ -81,7 +92,10 @@ struct ReadAlongChip: View {
     @Environment(\.sproutTheme) private var theme
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            SproutFeedback.shared.play(.pop, theme: theme)
+            action()
+        } label: {
             Label(title, systemImage: icon)
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
@@ -161,12 +175,12 @@ final class SproutFeedback {
     private let narrator = AVSpeechSynthesizer()
     private var effect: AVAudioPlayer?
 
-    func say(_ label: String, locale: String = "zh-CN", theme: SproutTheme = .day) {
-        guard theme == .day, !UIAccessibility.isVoiceOverRunning,
+    func say(_ label: String, locale: String = "zh-CN", theme: SproutTheme = .day, allowAtNight: Bool = false) {
+        guard theme == .day || allowAtNight, !UIAccessibility.isVoiceOverRunning,
               UserDefaults.standard.object(forKey: Self.promptsKey) as? Bool ?? true else { return }
         let utterance = AVSpeechUtterance(string: label)
         utterance.voice = AVSpeechSynthesisVoice(language: locale)
-        utterance.volume = 0.25
+        utterance.volume = theme == .day ? 0.25 : 0.15
         narrator.stopSpeaking(at: .immediate)
         narrator.speak(utterance)
     }

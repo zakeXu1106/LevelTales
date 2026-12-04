@@ -57,10 +57,7 @@ struct ParentAccessLink<Destination: View>: View {
     }
 
     var body: some View {
-        styledButton
-        .sheet(isPresented: $presented) {
-            parentSheet
-        }
+        styledButton.sheet(isPresented: $presented) { parentSheet }
     }
 
     @ViewBuilder private var styledButton: some View {
@@ -82,29 +79,31 @@ struct ParentAccessLink<Destination: View>: View {
     }
 
     private var parentSheet: some View {
-            Group {
-                if session.isOpen {
-                    NavigationStack {
-                        destination()
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button("关闭") { presented = false }
-                                }
+        Group {
+            if session.isOpen {
+                NavigationStack {
+                    destination()
+                        .scrollContentBackground(.hidden)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("关闭") { presented = false }
                             }
-                    }
-                } else {
-                    ParentChallenge(cancel: { presented = false }, unlock: session.unlock)
+                        }
                 }
+            } else {
+                ParentChallenge(cancel: { presented = false }, unlock: session.unlock)
             }
-            .environment(\.sproutTheme, .day)
-            .tint(SproutTheme.parentAccent)
-            .presentationBackground(SproutTheme.parentBackground)
-            .privacySensitive()
-            .overlay {
-                if scene != .active {
-                    Rectangle().fill(.background).ignoresSafeArea()
-                }
+        }
+        .environment(\.sproutTheme, .day)
+        .tint(SproutTheme.parentAccent)
+        .presentationBackground(SproutTheme.parentBackground)
+        .preferredColorScheme(.light)
+        .privacySensitive()
+        .overlay {
+            if scene != .active {
+                Rectangle().fill(.background).ignoresSafeArea()
             }
+        }
     }
 }
 

@@ -17,8 +17,8 @@ final class BedtimeNowPlaying {
                  next: @escaping @MainActor @Sendable () -> Void) {
         disconnect()
         if let artwork {
-            let image = SendableArtwork(image: artwork)
-            cover = MPMediaItemArtwork(boundsSize: artwork.size) { _ in image.image }
+            let handler = Self.artworkHandler(SendableArtwork(image: artwork))
+            cover = MPMediaItemArtwork(boundsSize: artwork.size, requestHandler: handler)
         }
         register(commands.playCommand, action: play)
         register(commands.pauseCommand, action: pause)
@@ -30,6 +30,20 @@ final class BedtimeNowPlaying {
     private struct SendableArtwork: @unchecked Sendable {
         // UIImage is immutable and the handler never draws or mutates it.
         let image: UIImage
+    }
+
+    // MediaPlayer may request artwork or deliver commands from its own queue.
+    private nonisolated static func artworkHandler(_ artwork: SendableArtwork) -> @Sendable (CGSize) -> UIImage {
+        { _ in artwork.image }
+    }
+
+    private nonisolated static func commandHandler(
+        _ action: @escaping @MainActor @Sendable () -> Void
+    ) -> @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        { _ in
+            Task { @MainActor in action() }
+            return .success
+        }
     }
 
     func update(title: String, page: Int, pageCount: Int, elapsed: Double, duration: Double?,
@@ -72,10 +86,8 @@ final class BedtimeNowPlaying {
     }
 
     private func register(_ command: MPRemoteCommand, action: @escaping @MainActor @Sendable () -> Void) {
-        let token = command.addTarget { _ in
-            Task { @MainActor in action() }
-            return .success
-        }
+        let handler = Self.commandHandler(action)
+        let token = command.addTarget(handler: handler)
         targets.append((command, token))
     }
 }

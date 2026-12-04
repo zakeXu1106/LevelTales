@@ -166,6 +166,20 @@ struct FamilyAudioCache {
         return file
     }
 
+    func goodnight(edition: String, page number: Int, scope: String) -> Data? {
+        guard let track = page(edition: edition, page: number, scope: scope),
+              let clip = try? Data(contentsOf: track.deletingLastPathComponent().appending(path: "goodnight-\(number).wav")),
+              clip.count <= 960_000, (try? VoicePCM(prefix: clip)) != nil else { return nil }
+        return clip
+    }
+
+    func storeGoodnight(_ clip: Data, edition: String, page number: Int, scope: String) throws {
+        guard let track = page(edition: edition, page: number, scope: scope),
+              clip.count <= 960_000, (try? VoicePCM(prefix: clip)) != nil else { throw invalid }
+        let file = track.deletingLastPathComponent().appending(path: "goodnight-\(number).wav")
+        try clip.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     func timing(edition: String, page: Int, scope: String) -> [Double] {
         guard let folder = editionURL(edition, scope: scope), let record = readRecord(folder),
               FamilyAudioCachePolicy.leaseIsValid(since: record.checkedAt, until: record.validUntil, now: .now),

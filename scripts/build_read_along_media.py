@@ -1,6 +1,6 @@
 """Build original read-along art and timed local speech from the source catalog.
 
-Requires espeak-ng, Pillow and ffmpeg. No network calls.
+Requires espeak-ng, Pillow, ffmpeg and ffprobe. No network calls.
 """
 import io
 import json
@@ -80,7 +80,14 @@ def speech(sentences, locale, destination):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1",
                     "-i", "pipe:0", "-c:a", "aac", "-b:a", "48k", str(destination)],
                    input=b"".join(frames), check=True)
-    return offsets
+    return offsets, audio_duration(destination)
+
+
+def audio_duration(filename):
+    return float(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(filename),
+    ]))
 
 
 def build():
@@ -100,9 +107,9 @@ def build():
             assert sentences, line
             audio = f"{index}/{page}.m4a"
             art = f"{index}/{page}.jpg"
-            timings = speech(sentences, language, MEDIA / audio)
+            timings, duration = speech(sentences, language, MEDIA / audio)
             illustration(MEDIA / art, theme, page)
-            pages.append({"sentences": sentences, "starts": timings, "audio": audio, "art": art})
+            pages.append({"sentences": sentences, "starts": timings, "audio": audio, "art": art, "duration": duration})
         books.append({"id": book_id, "versionID": version, "title": title, "language": language,
                       "category": category, "ageBand": age, "source": "小芽英语原创",
                       "voiceId": "device-v1", "pages": pages})

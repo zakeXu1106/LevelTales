@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 
@@ -625,7 +626,8 @@ struct AdventureSpeakButton: View {
         .onDisappear(perform: stop)
         .onChange(of: text) { stop() }
         .onChange(of: phase) { _, value in if value != .active { stop() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { note in
             if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
                 stop()
             }

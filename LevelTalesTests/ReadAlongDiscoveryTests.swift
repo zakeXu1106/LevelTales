@@ -50,6 +50,17 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(activity.stars, [book])
     }
 
+    func testListeningTodayKeepsPreviousDayAvailableForRecommendationExclusion() {
+        let today = Date.now
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        let book = UUID()
+        let revision = UUID()
+        var activity = ReadAlongActivity()
+        _ = activity.record(book: book, revision: revision, page: 0, pageCount: 8, from: 0, to: 1, now: yesterday)
+        _ = activity.record(book: book, revision: revision, page: 1, pageCount: 8, from: 0, to: 1, now: today)
+        XCTAssertEqual(activity.recentBefore(today)[book], Calendar.current.startOfDay(for: yesterday))
+    }
+
     func testPromptCursorNeverAdvancesPageUnlessEnabledOrExplicitlyRequested() {
         var cursor = ReadAlongPromptCursor()
         cursor.moveSentence(1, counts: [1, 2], continueOnNextPage: false)

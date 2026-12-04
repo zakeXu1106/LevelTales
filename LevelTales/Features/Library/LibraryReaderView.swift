@@ -85,6 +85,7 @@ struct LibraryReaderView: View {
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var readerTheme: SproutTheme { sleepMode ? .bedtime : .day }
 
     private var pageLayout: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
@@ -100,9 +101,9 @@ struct LibraryReaderView: View {
         .navigationTitle("共读")
         .navigationBarTitleDisplayMode(.inline)
         .background {
-            if readAlong { (sleepMode ? SproutTheme.bedtime.background : SproutTheme.day.background).ignoresSafeArea() }
+            if readAlong { readerTheme.background.ignoresSafeArea() }
         }
-        .environment(\.sproutTheme, sleepMode ? .bedtime : .day)
+        .environment(\.sproutTheme, readerTheme)
         .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
         .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
     }
@@ -120,33 +121,7 @@ struct LibraryReaderView: View {
                 hasChosenNarration = true
             }
         }
-        .task {
-            guard autoplay, !didAutoplay else { return }
-            didAutoplay = true
-            for version in following { queue.add(version) }
-            SproutFeedback.shared.stopPrompt()
-            let preferred = store.family.flatMap { ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID) }
-            let candidate = initialEdition ?? preferred ?? visit?.narrationEdition
-            if deviceOnly || candidate == "device" {
-                hasChosenNarration = true
-                selectedEdition = nil
-            } else if let candidate {
-                await refreshNarrations()
-                selectedEdition = narrations.first { $0.editionId == candidate }?.editionId
-                if selectedEdition == savedAudio?.edition, let savedAudio { position = savedAudio.position }
-                hasChosenNarration = true
-            } else {
-                hasChosenNarration = true
-            }
-            guard !Task.isCancelled else { return }
-            if let bedtimeMinutes {
-                sleepMode = true
-                sleepMinutes = bedtimeMinutes
-                sleepDeadline = bedtimeMinutes > 0 ? .now.advanced(by: .seconds(bedtimeMinutes * 60)) : nil
-                bedtimeScreen = true
-            }
-            startAudio()
-        }
+        .task { await autoplayOnce() }
         .onDisappear {
             stopGoodnightAudio()
             stopAudio()
@@ -177,6 +152,39 @@ struct LibraryReaderView: View {
             position = 0
             audioDuration = nil
             speechIndex = 0
+        }
+    }
+
+    private func autoplayOnce() async {
+        guard autoplay, !didAutoplay else { return }
+        didAutoplay = true
+        for version in following { queue.add(version) }
+        SproutFeedback.shared.stopPrompt()
+        let preferred = store.family.flatMap { ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID) }
+        let candidate = initialEdition ?? preferred ?? visit?.narrationEdition
+        if deviceOnly || candidate == "device" {
+            hasChosenNarration = true
+            selectedEdition = nil
+        } else if let candidate {
+            await refreshNarrations()
+            selectedEdition = narrations.first { $0.editionId == candidate }?.editionId
+            if selectedEdition == savedAudio?.edition, let savedAudio { position = savedAudio.position }
+            hasChosenNarration = true
+        } else {
+            hasChosenNarration = true
+        }
+        guard !Task.isCancelled else { return }
+        if let bedtimeMinutes {
+            sleepMode = true
+            sleepMinutes = bedtimeMinutes
+            sleepDeadline = bedtimeMinutes > 0 ? .now.advanced(by: .seconds(bedtimeMinutes * 60)) : nil
+        }
+        startAudio()
+        if bedtimeMinutes != nil && playback != nil {
+            withAnimation(.easeIn(duration: 0.6)) { bedtimeScreen = true }
+        }
+        if selectedEdition == nil && initialEdition != nil && !deviceOnly {
+            audioError = "这位家人的旁白暂时不可用，已切换到设备朗读。"
         }
     }
 
@@ -278,6 +286,7 @@ struct LibraryReaderView: View {
             if let message = store.message { Text(message).foregroundStyle(.red) }
         }
         .padding()
+        .foregroundStyle(readAlong ? readerTheme.ink : Color.primary)
         .frame(maxWidth: 560)
     }
 
@@ -330,7 +339,7 @@ struct LibraryReaderView: View {
                     .font(.system(.title2, design: .serif))
                     .padding(.vertical, 3)
                     .padding(.horizontal, 6)
-                    .background(highlightedSentence == index ? Color.yellow.opacity(0.38) : .clear,
+                    .background(highlightedSentence == index ? readerTheme.star.opacity(0.38) : .clear,
                                 in: RoundedRectangle(cornerRadius: 7))
             }
         }
@@ -467,21 +476,21 @@ struct LibraryReaderView: View {
                     ritualFinished = true
                 }.buttonStyle(ReadAlongJelly(compact: true))
             } else {
-            Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
-                if sleepMode {
-                    stopAudio()
-                    nowPlaying.disconnect()
-                    sleepMode = false
-                    bedtimeScreen = false
-                    sleepDeadline = nil
-                    sleepMinutes = 0
+                Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
+                    if sleepMode {
+                        stopAudio()
+                        nowPlaying.disconnect()
+                        sleepMode = false
+                        bedtimeScreen = false
+                        sleepDeadline = nil
+                        sleepMinutes = 0
+                    }
+                    else {
+                        stopAudio()
+                        sleepMode = true
+                    }
                 }
-                else {
-                    stopAudio()
-                    sleepMode = true
-                }
-            }
-            .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
+                .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
             }
             Button(playback == nil ? (sleepMode ? "开始睡前播放" : "播放旁白") : "暂停", systemImage: playback == nil ? "play.fill" : "pause.fill") {
                 if playback == nil {
@@ -493,7 +502,7 @@ struct LibraryReaderView: View {
             if narrations.contains(where: { $0.editionId == selectedEdition && $0.isFixture }) {
                 Text("家庭服务测试音效").font(.caption).foregroundStyle(.secondary)
             }
-            if let audioError { Text(audioError).font(.callout).foregroundStyle(.red) }
+            if let audioError { SproutMessage(text: audioError) }
         }
     }
 
@@ -581,6 +590,7 @@ struct LibraryReaderView: View {
     }
 
     private func startAudio() {
+        SproutFeedback.shared.stopPrompt()
         if readAlong && !listeningBudget.allowed() {
             audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
             return
@@ -717,7 +727,10 @@ struct LibraryReaderView: View {
                     }
                 } while (phase == .active || background) && playbackID == id
             } catch is CancellationError {} catch {
-                if playbackID == id && !Task.isCancelled { audioError = error.localizedDescription }
+                if playbackID == id && !Task.isCancelled {
+                    audioError = error.localizedDescription
+                    bedtimeScreen = false
+                }
             }
         }
         updateLockScreen(force: true)
@@ -744,6 +757,15 @@ struct LibraryReaderView: View {
         } else {
             track = nil
         }
+        if track == nil, sleepMode, scope == nil, let profile = store.family?.profileID {
+            let renderer = ReadAlongDeviceAudio()
+            try await renderer.prepare(book: book.id, revision: book.versionID, profile: profile,
+                                       locale: book.language, pages: book.pages, voiceID: voiceID, pageOnly: playingPage)
+            track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile,
+                                               page: playingPage, voiceID: voiceID)
+            guard track != nil else { throw VoiceFailure("睡前旁白还没有准备好，请播放已缓存的绘本。") }
+        }
+
         if let (url, starts) = track {
             if readAlong { listeningStarted = .now }
             try await familyAudio.playLocal(url: url, from: position) { duration in
@@ -895,6 +917,7 @@ struct LibraryReaderView: View {
         verified = nil
         savedAudio = nil
         page = next
+        if readAlong && !sleepMode && playback == nil { SproutFeedback.shared.play(.page) }
         highlightedSentence = nil
         position = 0
         audioDuration = nil
