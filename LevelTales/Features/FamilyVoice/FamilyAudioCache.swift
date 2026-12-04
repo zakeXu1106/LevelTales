@@ -65,6 +65,7 @@ struct FamilyAudioCache {
         let label: String
         let mode: String?
         let voiceIds: [String]?
+        let createdAt: Int?
         let sourceDigest: String
         let pageDigests: [String]
         let sentenceStarts: [[Double]]?
@@ -92,7 +93,7 @@ struct FamilyAudioCache {
 
     func renew(edition: String, book: VoiceBook, scope: String, label: String, mode: String?, digest: String,
                pageCount: Int, checkedAt: Date, validUntil: Date, sentenceStarts: [[Double]]? = nil,
-               voiceIds: [String]? = nil) throws -> Bool {
+               voiceIds: [String]? = nil, createdAt: Int? = nil) throws -> Bool {
         guard FamilyAudioCachePolicy.leaseIsValid(since: checkedAt, until: validUntil, now: .now),
               let folder = editionURL(edition, scope: scope),
               let record = readRecord(folder), record.edition == edition,
@@ -103,7 +104,7 @@ struct FamilyAudioCache {
                 == record.pageDigests[index]
         }) else { return false }
         let renewed = Record(edition: edition, book: book.id, revision: book.versionID, label: label, mode: mode,
-                             voiceIds: voiceIds ?? record.voiceIds, sourceDigest: digest, pageDigests: record.pageDigests, sentenceStarts: sentenceStarts ?? record.sentenceStarts,
+                             voiceIds: voiceIds ?? record.voiceIds, createdAt: createdAt ?? record.createdAt, sourceDigest: digest, pageDigests: record.pageDigests, sentenceStarts: sentenceStarts ?? record.sentenceStarts,
                              checkedAt: checkedAt, validUntil: validUntil)
         try writeRecord(renewed, folder: folder)
         return true
@@ -111,7 +112,7 @@ struct FamilyAudioCache {
 
     func store(_ wav: Data, manifest: FamilyAudioManifest.Offline, edition: String, book: VoiceBook,
                scope: String, label: String, mode: String?, checkedAt: Date, validUntil: Date,
-               sentenceStarts: [[Double]]? = nil, voiceIds: [String]? = nil) throws {
+               sentenceStarts: [[Double]]? = nil, voiceIds: [String]? = nil, createdAt: Int? = nil) throws {
         guard FamilyAudioCachePolicy.leaseIsValid(since: checkedAt, until: validUntil, now: .now),
               let folder = editionURL(edition, scope: scope),
               wav.count == manifest.bytes, wav.count <= FamilyAudioCachePolicy.maxBytes,
@@ -138,7 +139,7 @@ struct FamilyAudioCache {
             digests.append(Self.digest(page))
         }
         let record = Record(edition: edition, book: book.id, revision: book.versionID, label: label, mode: mode,
-                            voiceIds: voiceIds, sourceDigest: manifest.sha256, pageDigests: digests, sentenceStarts: sentenceStarts,
+                            voiceIds: voiceIds, createdAt: createdAt, sourceDigest: manifest.sha256, pageDigests: digests, sentenceStarts: sentenceStarts,
                             checkedAt: checkedAt, validUntil: validUntil)
         try writeRecord(record, folder: staging)
         if files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }

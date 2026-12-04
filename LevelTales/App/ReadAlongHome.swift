@@ -11,7 +11,7 @@ struct ReadAlongHome<Parent: View>: View {
     @StateObject private var editions = ReadAlongEditions()
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var greetingOverrides = [String: String]()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scene
 
     private var books: [LibraryBook] { store.readAlongBooks }
     private var tonightBooks: [LibraryBook] {
@@ -51,7 +51,7 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private var editionKey: String {
-        "\(client.generation)|\(client.editionChange)|\(client.connected)|" + books.map { $0.versionID.uuidString }.joined()
+        "\(client.generation)|\(client.editionChange)|\(client.connected)|\(scene)|" + books.map { $0.versionID.uuidString }.joined()
     }
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, theme: SproutTheme) -> some View {
@@ -159,23 +159,70 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private func voiceWall(_ theme: SproutTheme) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("家人声音墙").font(SproutTheme.heading)
-            HStack(spacing: 16) {
-                NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, initialVoice: .device) { ReadAlongStudioView(store: store) }
-                } label: {
-                    VStack {
-                        SproutMascot(pose: .holdBook, size: 48)
-                        Text("设备旁白").font(SproutTheme.meta)
-                    }.frame(minHeight: 64)
-                }.buttonStyle(.plain)
-                ForEach(["妈妈", "爸爸"], id: \.self) { relation in
-                    ParentAccessLink("\(relation)录一个", systemImage: "plus.circle.fill") { FamilyVoiceView() }
-                        .font(.subheadline.weight(.semibold))
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("家人声音墙").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                HStack(spacing: 16) {
+                    ForEach(editions.voices) { voice in
+                        NavigationLink {
+                            familyDestination(voice)
+                        } label: { voiceBadge(voice.title, relation: voice.relation, theme: theme) }
+                            .buttonStyle(.plain)
+                    }
+                    NavigationLink {
+                        ReadAlongShelf(store: store, editions: editions, initialVoice: .device) { ReadAlongStudioView(store: store) }
+                    } label: {
+                        VStack(spacing: 4) {
+                            SproutMascot(pose: .holdBook, size: 48)
+                            Text("设备旁白").font(SproutTheme.meta)
+                        }.frame(minWidth: 64, minHeight: 64)
+                    }.buttonStyle(.plain)
+                    if editions.voices.isEmpty {
+                        addVoice(.mother, theme: theme)
+                        addVoice(.father, theme: theme)
+                    } else {
+                        addVoice(.other, theme: theme)
+                    }
+                }.padding(.vertical, 3)
+            }.scrollIndicators(.hidden)
+        }
+    }
+
+    @ViewBuilder private func familyDestination(_ voice: FamilyVoiceClient.ListeningVoice) -> some View {
+        if let (book, narration) = editions.latest(for: voice.voiceId, in: books) {
+            LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: narration.editionId)
+        } else {
+            ReadAlongShelf(store: store, editions: editions, initialVoice: .family(voice.voiceId)) {
+                ReadAlongStudioView(store: store)
             }
         }
+    }
+
+    private func addVoice(_ relation: VoiceRelation, theme: SproutTheme) -> some View {
+        ParentAccessLink(relation == .other ? "录一个" : relation.label + "录一个", systemImage: "plus.circle.fill") {
+            if client.canManageVoices { VoiceEnrollmentView(initialRelation: relation) }
+            else { FamilyVoiceView() }
+        }
+        .font(SproutTheme.meta)
+        .frame(minWidth: 75, minHeight: 64)
+        .padding(.horizontal, 7)
+        .overlay(Capsule().strokeBorder(theme.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])))
+    }
+
+    private func voiceBadge(_ label: String, relation: VoiceRelation, theme: SproutTheme) -> some View {
+        let icon: String
+        switch relation {
+        case .mother, .grandmother: icon = "person.crop.circle.fill"
+        case .father, .grandfather: icon = "person.crop.circle.badge.checkmark"
+        case .other: icon = "person.2.circle.fill"
+        }
+        return VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 36))
+                .foregroundStyle(theme.ink)
+                .frame(width: 50, height: 50)
+                .background((relation == .mother || relation == .grandmother ? theme.chinese : theme.english).opacity(0.36), in: Circle())
+            Text(label).font(SproutTheme.meta).lineLimit(1)
+        }.frame(minWidth: 64, minHeight: 64)
     }
 
     private func shelf(_ title: String, icon: String, items: [LibraryBook], theme: SproutTheme) -> some View {

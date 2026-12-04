@@ -384,8 +384,22 @@ final class FamilyVoiceClient: ObservableObject {
         let label: String
         let mode: String?
         let voiceIds: [String]?
+        let createdAt: Int?
         var id: String { editionId }
         var isFixture: Bool { mode == "fixture" }
+    }
+
+    struct ListeningVoice: Decodable, Identifiable {
+        let voiceId: String
+        let relation: VoiceRelation
+        var id: String { voiceId }
+        var title: String { relation == .other ? "家人" : relation.label }
+    }
+
+    func listeningVoices() async throws -> [ListeningVoice] {
+        struct Response: Decodable { let items: [ListeningVoice] }
+        if scope.isEmpty, let origin { try await establishSession(at: origin, expectedCacheScope: cacheScope) }
+        return try await decode(Response.self, "/read-along/voices").items
     }
 
     func narrations(for book: VoiceBook) async throws -> [Narration] {
@@ -401,14 +415,14 @@ final class FamilyVoiceClient: ObservableObject {
             struct Editions: Decodable { let items: [Narration]; let mode: String? }
             let response = try await decode(Editions.self, "/versions/" + version + "/editions")
             let result = response.items.map {
-                Narration(editionId: $0.editionId, label: $0.label, mode: $0.mode ?? response.mode, voiceIds: $0.voiceIds)
+                Narration(editionId: $0.editionId, label: $0.label, mode: $0.mode ?? response.mode, voiceIds: $0.voiceIds, createdAt: $0.createdAt)
             }
             let allowed = Set(result.map(\.editionId))
             removeCachedEditions(records.filter { !allowed.contains($0.edition) })
             return result
         } catch where Self.transportUnavailable(error) {
             return audioCache.records(for: book, scope: cacheScope).map {
-                Narration(editionId: $0.edition, label: $0.label, mode: $0.mode, voiceIds: $0.voiceIds)
+                Narration(editionId: $0.edition, label: $0.label, mode: $0.mode, voiceIds: $0.voiceIds, createdAt: $0.createdAt)
             }
         } catch {
             if !(error is CancellationError) { removeCachedEditions(records) }
@@ -450,7 +464,7 @@ final class FamilyVoiceClient: ObservableObject {
             let starts = manifest.pages.sorted { $0.pageNo < $1.pageNo }.map { $0.sentenceStarts ?? [] }
             let existing = try audioCache.renew(edition: edition, book: book, scope: requestScope,
                                                  label: narration.label, mode: narration.mode, digest: offline.sha256,
-                                                 pageCount: book.pages.count, checkedAt: checkedAt, validUntil: until, sentenceStarts: starts, voiceIds: narration.voiceIds)
+                                                 pageCount: book.pages.count, checkedAt: checkedAt, validUntil: until, sentenceStarts: starts, voiceIds: narration.voiceIds, createdAt: narration.createdAt)
             if !existing {
                 removeCachedEdition(edition)
                 let (bytes, response) = try await data(path + "/download", method: "GET", body: nil, completeAudio: true)
@@ -458,7 +472,7 @@ final class FamilyVoiceClient: ObservableObject {
                 guard response.statusCode == 200 else { throw VoiceFailure("家庭服务未提供完整的有声绘本。") }
                 try audioCache.store(bytes, manifest: offline, edition: edition, book: book,
                                      scope: requestScope, label: narration.label, mode: narration.mode,
-                                     checkedAt: checkedAt, validUntil: until, sentenceStarts: starts, voiceIds: narration.voiceIds)
+                                     checkedAt: checkedAt, validUntil: until, sentenceStarts: starts, voiceIds: narration.voiceIds, createdAt: narration.createdAt)
             }
             try Task.checkCancellation()
             guard attempt == cacheGeneration, requestScope == cacheScope else { throw CancellationError() }

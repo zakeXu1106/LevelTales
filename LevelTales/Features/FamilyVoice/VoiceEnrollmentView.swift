@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -124,7 +125,7 @@ struct VoiceEnrollmentView: View {
     @State private var statementVersion = ""
     @State private var phrase = ""
     @State private var statement = ""
-    @State private var relation = VoiceRelation.other
+    @State private var relation: VoiceRelation
     @State private var comparison = ""
     @State private var label = ""
     @State private var confirmed = false
@@ -134,6 +135,11 @@ struct VoiceEnrollmentView: View {
     @State private var problem: String?
     @State private var job: String?
     @State private var consentID: String?
+
+    init(replaceVoiceID: String? = nil, initialRelation: VoiceRelation = .other) {
+        self.replaceVoiceID = replaceVoiceID
+        _relation = State(initialValue: initialRelation)
+    }
 
     var body: some View {
         Form {
@@ -202,7 +208,8 @@ struct VoiceEnrollmentView: View {
         .onDisappear { reset() }
         .onChange(of: client.generation) { reset(); dismiss() }
         .onChange(of: phase) { _, state in if state == .background { reset() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { _ in
             if recorder.active != nil { reset(); problem = "录音已中断，请重新开始验证。" }
         }
     }

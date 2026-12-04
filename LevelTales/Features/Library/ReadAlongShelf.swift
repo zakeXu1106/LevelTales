@@ -3,12 +3,15 @@ import SwiftUI
 
 @MainActor
 final class ReadAlongEditions: ObservableObject {
+    @Published private(set) var voices: [FamilyVoiceClient.ListeningVoice] = []
     @Published private(set) var byBook: [UUID: [FamilyVoiceClient.Narration]] = [:]
 
     func reload(_ books: [LibraryBook], client: FamilyVoiceClient) async {
         let generation = client.generation
-        guard client.connected else { byBook = [:]; return }
-        do { try await client.refresh() } catch {}
+        guard client.connected else { clear(); return }
+        let fetched = try? await client.listeningVoices()
+        guard !Task.isCancelled, client.generation == generation else { return }
+        if let fetched { voices = fetched }
         var result = [UUID: [FamilyVoiceClient.Narration]]()
         for book in books {
             guard !Task.isCancelled, client.generation == generation else { return }
@@ -20,7 +23,13 @@ final class ReadAlongEditions: ObservableObject {
         byBook = result
     }
 
-    func clear() { byBook = [:] }
+    func clear() { byBook = [:]; voices = [] }
+
+    func latest(for voice: String, in books: [LibraryBook]) -> (LibraryBook, FamilyVoiceClient.Narration)? {
+        books.flatMap { book in
+            byBook[book.versionID, default: []].filter { $0.voiceIds?.contains(voice) == true }.map { (book, $0) }
+        }.max { ($0.1.createdAt ?? 0) < ($1.1.createdAt ?? 0) }
+    }
 }
 
 extension LibraryBook {
@@ -196,7 +205,7 @@ struct ReadAlongShelf<Creation: View>: View {
         if favoritesOnly { return "我的书架" }
         if let topic { return topic.title }
         if case let .family(id) = initialVoice {
-            return client.activeVoices.first { $0.voiceId == id }?.relation?.label ?? "家人讲的故事"
+            return editions.voices.first { $0.voiceId == id }?.title ?? "家人讲的故事"
         }
         return initialVoice == .device ? "设备旁白" : "绘本馆"
     }
@@ -262,8 +271,8 @@ struct ReadAlongShelf<Creation: View>: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
                     voiceChip("全部声音", filter: .all)
-                    ForEach(client.activeVoices) { family in
-                        voiceChip(family.relation?.label ?? family.label, filter: .family(family.voiceId))
+                    ForEach(editions.voices) { family in
+                        voiceChip(family.title, filter: .family(family.voiceId))
                     }
                     voiceChip("设备旁白", filter: .device)
                 }

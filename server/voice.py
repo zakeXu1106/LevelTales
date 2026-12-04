@@ -338,6 +338,20 @@ def list_voices(db, actor):
     return 200, {"voices": result, "mode": enrollment_provider()}
 
 
+def read_along_voices(db, actor):
+    """Return household-visible roles without consent, account or recording metadata."""
+    if actor["family"] is None or actor["role"] not in {"parent", "adult", "child"}:
+        raise APIError(404, "not_found")
+    result = []
+    for item in db.execute("SELECT id FROM voice WHERE family_id=?", (actor["family"],)):
+        row = revision(db, "v.id", item["id"])
+        if not row or row["state"] != "active" or row["revoked_at"] is not None or row["expires_at"] <= now():
+            continue
+        comparison = one(db, "SELECT relation FROM voice_comparison WHERE revision=?", (row["id"],))
+        result.append({"voiceId": item["id"], "relation": comparison["relation"] if comparison else "other"})
+    return 200, {"items": result}
+
+
 def create_audition_share(db, actor, row, body):
     if body.get("confirmed") is not True or row["state"] not in {"active", "preview_ready"}:
         raise APIError(409, "voice_share_confirmation_required")
@@ -742,7 +756,9 @@ def list_editions(db, actor, version_id):
             continue
         labels = list({voice["id"]: voice["label"] for voice in cast.values()}.values())
         voice_ids = list(dict.fromkeys(voice["voice_id"] for voice in cast.values()))
-        item = {"editionId": row["id"], "label": " · ".join(labels), "voiceIds": voice_ids}
+        job = find_job(db, "edition", row["id"])
+        item = {"editionId": row["id"], "label": " · ".join(labels), "voiceIds": voice_ids,
+                "createdAt": job["created_at"] if job else None}
         if edition["provider_name"] != MODE or enrollment_provider() != MODE:
             item["mode"] = edition["provider_name"]
         if len(labels) > 1:
@@ -961,6 +977,8 @@ def handle(db, actor, method, path, body):
             job_id = revoke_consent(db, actor, owner_consent(db, actor, parts[1]))
             row = revision(db, "c.id", parts[1])
             return 202, {"jobId": job_id, "status": "deleting", "mode": row["provider_name"] if row else MODE}
+    if area == "read-along" and count == 2 and parts[1] == "voices" and method == "GET":
+        return read_along_voices(db, actor)
     if area == "voices":
         if method == "POST" and count == 1:
             return create_voice(db, actor, body)

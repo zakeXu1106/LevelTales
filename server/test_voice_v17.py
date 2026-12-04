@@ -68,6 +68,16 @@ class VoiceV17Tests(TestCase):
         self.revoke()
         self.denied(self.child, "GET", path + "/download")
 
+    def test_voice_wall_shows_only_active_relations_in_current_household(self):
+        test_voice_queue.VoiceWorkerTests.activate(self)
+        path = "/read-along/voices"
+        expected = [{"voiceId": self.v["voiceId"], "relation": "other"}]
+        self.assertEqual(self.call(self.parent, "GET", path)["items"], expected)
+        self.assertEqual(self.call(self.child, "GET", path)["items"], expected)
+        self.assertEqual(self.call(self.outsider, "GET", path)["items"], [])
+        self.revoke()
+        self.assertEqual(self.call(self.child, "GET", path)["items"], [])
+
     def test_goodnight_clip_is_private_and_deleted_with_voice_consent(self):
         base = self.call
 
