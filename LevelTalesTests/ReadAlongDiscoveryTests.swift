@@ -12,6 +12,16 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10, bedtime: 30), .bedtime)
     }
 
+    func testLanguageAgeAndVoiceFilters() {
+        XCTAssertEqual(ReadAlongLanguage(locale: "zh-Hant"), .chinese)
+        XCTAssertEqual(ReadAlongTopic(category: "动物朋友的睡前故事"), .bedtime)
+        XCTAssertTrue(ReadAlongAgeFilter.younger.matches(minimum: 24, maximum: 71))
+        XCTAssertFalse(ReadAlongAgeFilter.older.matches(minimum: 0, maximum: 35))
+        XCTAssertTrue(ReadAlongVoiceFilter.family("mother").matches(["mother", "father"]))
+        XCTAssertFalse(ReadAlongVoiceFilter.family("mother").matches(["grandmother"]))
+        XCTAssertTrue(ReadAlongVoiceFilter.device.matches([]))
+    }
+
     func testTonightPreferencesAreIsolatedAndClearable() {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

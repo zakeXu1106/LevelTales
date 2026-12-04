@@ -16,6 +16,8 @@ final class LibraryBook {
     var featured: Bool
     var preferredVoiceID: String?
     var shelvedAt: Date?
+    var seriesId: UUID?
+    var episodeNo: Int?
 
     init(id: UUID, versionID: UUID, title: String, language: String, minAgeMonths: Int,
          maxAgeMonths: Int, pages: [String], category: String, art: String, source: String,

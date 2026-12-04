@@ -741,7 +741,8 @@ def list_editions(db, actor, version_id):
         except APIError:
             continue
         labels = list({voice["id"]: voice["label"] for voice in cast.values()}.values())
-        item = {"editionId": row["id"], "label": " · ".join(labels)}
+        voice_ids = list(dict.fromkeys(voice["voice_id"] for voice in cast.values()))
+        item = {"editionId": row["id"], "label": " · ".join(labels), "voiceIds": voice_ids}
         if edition["provider_name"] != MODE or enrollment_provider() != MODE:
             item["mode"] = edition["provider_name"]
         if len(labels) > 1:

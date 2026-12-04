@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -118,7 +119,8 @@ struct ReadAlongStudioView: View {
         studioContent
         .onDisappear { operation?.cancel(); operation = nil; stopSegmentPreview() }
         .onChange(of: phase) { if phase != .active { stopSegmentPreview() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { _ in
             stopSegmentPreview()
         }
         .onChange(of: client.generation) {
@@ -655,7 +657,8 @@ struct ReadAlongStudioView: View {
         try Task.checkCancellation()
         guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         try store.publishApproved(bookID: book, versionID: version, title: title, language: locale,
-                                  minAgeMonths: 24, maxAgeMonths: 71, pages: story.pages)
+                                  minAgeMonths: 24, maxAgeMonths: 71, pages: story.pages,
+                                  topic: ReadAlongTopic(category: story.brief.theme))
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
         if let edition = story.editionId {

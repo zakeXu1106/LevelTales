@@ -218,8 +218,12 @@ class FamilyFlowTests(unittest.TestCase):
 
         self.request(self.owner, "POST", f"/v1/voice-consents/{first_consent}/revoke", 202, body={})
         self.request(self.child, "GET", first_manifest, 409)
-        self.assertEqual(self.request(self.child, "GET", path, 200)["items"],
-                         [{"editionId": second["editionId"], "label": "测试旁白二"}])
+        remaining = self.request(self.child, "GET", path, 200)["items"]
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["editionId"], second["editionId"])
+        self.assertEqual(remaining[0]["label"], "测试旁白二")
+        self.assertEqual(remaining[0]["voiceIds"], [self.request(
+            self.owner, "GET", "/v1/voices", 200)["voices"][0]["voiceId"]])
         manifest = self.request(self.child, "GET", f'/v1/editions/{second["editionId"]}/manifest', 200)
         for page in manifest["pages"]:
             self.read_page(page)

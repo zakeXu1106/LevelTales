@@ -16,6 +16,8 @@ struct ReadAlongBook: Decodable {
     let ageBand: String
     let category: String
     let source: String
+    let seriesId: UUID?
+    let episodeNo: Int?
     let voiceId: String
     let pages: [Page]
 

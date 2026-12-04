@@ -8,7 +8,8 @@ struct ReadAlongHome<Parent: View>: View {
     @ViewBuilder let parent: () -> Parent
     @AppStorage(ReadAlongLocalPreferences.bedtimeKey) private var bedtime = ReadAlongLocalPreferences.defaultBedtime
     @State private var tonight = [UUID]()
-    @State private var showTonight = false
+    @StateObject private var editions = ReadAlongEditions()
+    @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var greetingOverrides = [String: String]()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -44,6 +45,13 @@ struct ReadAlongHome<Parent: View>: View {
             refreshTonight()
         }
         .onAppear(perform: refreshTonight)
+        .onChange(of: client.generation) { editions.clear() }
+        .onChange(of: client.editionChange) { editions.clear() }
+        .task(id: editionKey) { await editions.reload(books, client: client) }
+    }
+
+    private var editionKey: String {
+        "\(client.generation)|\(client.editionChange)|\(client.connected)|" + books.map { $0.versionID.uuidString }.joined()
     }
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, theme: SproutTheme) -> some View {
@@ -58,13 +66,13 @@ struct ReadAlongHome<Parent: View>: View {
                 ForEach(ReadAlongTopic.allCases) { topic in
                     let items = books.filter { ReadAlongTopic(category: $0.category) == topic }
                     shelf(topic.title, icon: topic.icon, items: Array(items.prefix(8)), theme: theme) {
-                        ReadAlongSimpleShelf(store: store, title: topic.title, books: items)
+                        ReadAlongShelf(store: store, editions: editions, topic: topic) { ReadAlongStudioView(store: store) }
                     }
                 }
                 languageEntries(theme)
                 creation(theme)
                 NavigationLink {
-                    ReadAlongSimpleShelf(store: store, title: "我的书架", books: books.filter { $0.shelvedAt != nil })
+                    ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
                 } label: {
                     Label("我的书架", systemImage: "books.vertical.fill").font(SproutTheme.bookTitle)
                         .frame(maxWidth: .infinity, minHeight: 64).modifier(SproutCard())
@@ -81,7 +89,7 @@ struct ReadAlongHome<Parent: View>: View {
     private func companion(_ greeting: ReadAlongGreeting, theme: SproutTheme) -> some View {
         HStack(spacing: 12) {
             NavigationLink {
-                ReadAlongSimpleShelf(store: store, title: "我的书架", books: books.filter { $0.shelvedAt != nil })
+                ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
             } label: {
                 AdventurePortraitBadge(profile: store.family?.profileID, avatar: avatar, size: 54, apron: false)
                     .frame(width: 54, height: 60)
@@ -148,7 +156,7 @@ struct ReadAlongHome<Parent: View>: View {
             Text("家人声音墙").font(SproutTheme.heading)
             HStack(spacing: 16) {
                 NavigationLink {
-                    ReadAlongSimpleShelf(store: store, title: "设备旁白", books: books)
+                    ReadAlongShelf(store: store, editions: editions, initialVoice: .device) { ReadAlongStudioView(store: store) }
                 } label: {
                     VStack {
                         SproutMascot(pose: .holdBook, size: 48)
@@ -183,7 +191,8 @@ struct ReadAlongHome<Parent: View>: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(items, id: \.versionID) { book in
-                        ReadAlongHomeTile(store: store, book: book).frame(width: 150)
+                        ReadAlongHomeTile(store: store, book: book, editions: editions.byBook[book.versionID, default: []],
+                                          resume: title == "继续收听").frame(width: 150)
                     }
                     NavigationLink(destination: destination()) {
                         Label(items.isEmpty ? "看看这个主题" : "看全部", systemImage: "arrow.right.circle.fill")
@@ -202,7 +211,7 @@ struct ReadAlongHome<Parent: View>: View {
             ForEach(ReadAlongLanguage.allCases) { language in
                 let titles = books.filter { ReadAlongLanguage(locale: $0.language) == language }
                 NavigationLink {
-                    ReadAlongSimpleShelf(store: store, title: language.title, books: titles)
+                    ReadAlongShelf(store: store, editions: editions, entryLanguage: language) { ReadAlongStudioView(store: store) }
                 } label: {
                     VStack(alignment: .leading, spacing: 7) {
                         Label(language.title, systemImage: "books.vertical.fill").font(SproutTheme.bookTitle)
@@ -255,27 +264,6 @@ struct ReadAlongCover: View {
     var body: some View {
         StoryPageArtwork(profileID: profile, bookID: book.id, versionID: book.versionID, page: 0, fallbackStyle: book.art)
             .allowsHitTesting(false)
-    }
-}
-
-struct ReadAlongHomeTile: View {
-    @ObservedObject var store: LibraryStore
-    let book: LibraryBook
-    @Environment(\.sproutTheme) private var theme
-
-    var body: some View {
-        NavigationLink {
-            LibraryReaderView(store: store, book: book, autoplay: true)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                ReadAlongCover(book: book, profile: store.family?.profileID)
-                Text(book.title).font(SproutTheme.bookTitle).lineLimit(1)
-                Text(book.languageLabel).font(SproutTheme.meta).foregroundStyle(theme.secondary)
-            }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(SproutCard(radius: SproutTheme.Radius.book))
-        }.buttonStyle(.plain)
     }
 }
 

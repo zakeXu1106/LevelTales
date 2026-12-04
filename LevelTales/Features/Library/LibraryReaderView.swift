@@ -12,6 +12,8 @@ struct LibraryReaderView: View {
     var canNarrate: Bool
     let autoplay: Bool
     let following: [UUID]
+    let initialEdition: String?
+    let deviceOnly: Bool
     @State private var didAutoplay = false
     @State private var queuedBook: LibraryBook?
     @State private var queue = ReadAlongQueue()
@@ -25,13 +27,16 @@ struct LibraryReaderView: View {
     private var readAlong: Bool { !ProductScope.current.learningEnabled }
 
     init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true,
-         autoplay: Bool = false, following: [UUID] = []) {
+         autoplay: Bool = false, following: [UUID] = [],
+         initialEdition: String? = nil, deviceOnly: Bool = false) {
         self.store = store
         self.initialBook = book
         self.scope = scope
         self.canNarrate = canNarrate
         self.autoplay = autoplay
         self.following = following
+        self.initialEdition = initialEdition
+        self.deviceOnly = deviceOnly
     }
     @State private var selectedEdition: String?
     @State private var deviceVoicesByLanguage: [String: String] = [:]
@@ -107,7 +112,19 @@ struct LibraryReaderView: View {
             didAutoplay = true
             for version in following { queue.add(version) }
             SproutFeedback.shared.stopPrompt()
-            if visit?.narrationEdition != nil || book.preferredVoiceID != nil { await refreshNarrations() }
+            let preferred = store.family.flatMap { ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID) }
+            let candidate = initialEdition ?? preferred ?? visit?.narrationEdition
+            if deviceOnly || candidate == "device" {
+                hasChosenNarration = true
+                selectedEdition = nil
+            } else if let candidate {
+                await refreshNarrations()
+                selectedEdition = narrations.first { $0.editionId == candidate }?.editionId
+                if selectedEdition == savedAudio?.edition, let savedAudio { position = savedAudio.position }
+                hasChosenNarration = true
+            } else {
+                hasChosenNarration = true
+            }
             guard !Task.isCancelled else { return }
             startAudio()
         }

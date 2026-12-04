@@ -103,6 +103,7 @@
 		F45477FAFD36D02CD5D63C98 /* ReadAlongHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5135BFAA2803B425F65D8995 /* ReadAlongHome.swift */; };
 		561CCC4EA99D5BD8F7C24334 /* ReadAlongDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */; };
 		E71D1B0405C29B01427A81A7 /* ReadAlongDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E841895940BF9082A54019 /* ReadAlongDiscoveryTests.swift */; };
+		2D240CC948B800464F27E191 /* ReadAlongShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB4EFF2483A80CBB07C9EE7 /* ReadAlongShelf.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -215,6 +216,7 @@
 		5135BFAA2803B425F65D8995 /* ReadAlongHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongHome.swift; sourceTree = "<group>"; };
 		0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDiscovery.swift; sourceTree = "<group>"; };
 		B4E841895940BF9082A54019 /* ReadAlongDiscoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDiscoveryTests.swift; sourceTree = "<group>"; };
+		2AB4EFF2483A80CBB07C9EE7 /* ReadAlongShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongShelf.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -358,6 +360,7 @@
 		BE7B10820128104513AB84E0 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				2AB4EFF2483A80CBB07C9EE7 /* ReadAlongShelf.swift */,
 				0A08861956F3611B14DBDEB6 /* ReadAlongDiscovery.swift */,
 				5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */,
 				81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */,
@@ -475,6 +478,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2D240CC948B800464F27E191 /* ReadAlongShelf.swift in Sources */,
 				561CCC4EA99D5BD8F7C24334 /* ReadAlongDiscovery.swift in Sources */,
 				F45477FAFD36D02CD5D63C98 /* ReadAlongHome.swift in Sources */,
 				E32037B11BBEF1ECE25B6297 /* ReadAlongDesign.swift in Sources */,

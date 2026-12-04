@@ -65,11 +65,14 @@ final class LibraryStore: ObservableObject {
                 context.insert(item.makeBook())
             }
             for item in ReadAlongBook.bundled where !versions.contains(item.versionID) {
-                context.insert(LibraryBook(id: item.id, versionID: item.versionID, title: item.title,
+                let book = LibraryBook(id: item.id, versionID: item.versionID, title: item.title,
                     language: item.language, minAgeMonths: item.ageBand == "0–3" ? 0 : 36,
                     maxAgeMonths: item.ageBand == "0–3" ? 35 : 71,
                     pages: item.pages.map { $0.text(language: item.language) }, category: item.category,
-                    art: "garden", source: item.source, featured: true))
+                    art: "garden", source: item.source, featured: true)
+                book.seriesId = item.seriesId
+                book.episodeNo = item.episodeNo
+                context.insert(book)
             }
             try commit(context)
         } catch { message = error.localizedDescription }
@@ -129,7 +132,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func publishApproved(bookID: UUID, versionID: UUID, title: String, language: String,
-                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil) throws {
+                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil, topic: ReadAlongTopic? = nil) throws {
         guard let context else { throw LibraryError.unavailable }
         guard ["en-US", "zh-CN"].contains(language), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               minAgeMonths >= 0, maxAgeMonths >= minAgeMonths, !pages.isEmpty,
@@ -142,12 +145,13 @@ final class LibraryStore: ObservableObject {
             for book in books where book.id == bookID && book.versionID != versionID { book.shelvedAt = nil }
             existing.shelvedAt = existing.shelvedAt ?? Date()
             existing.preferredVoiceID = preferredVoiceID
+            if let topic { existing.category = topic.rawValue }
         } else {
             guard !books.contains(where: { $0.id == bookID && $0.featured }) else { throw LibraryError.immutableVersion }
             let previousPosition = books.first(where: { $0.id == bookID && $0.shelvedAt != nil })?.shelvedAt
             for book in books where book.id == bookID { book.shelvedAt = nil }
             let book = LibraryBook(id: bookID, versionID: versionID, title: title, language: language,
-                minAgeMonths: minAgeMonths, maxAgeMonths: maxAgeMonths, pages: pages, category: "家庭创作",
+                minAgeMonths: minAgeMonths, maxAgeMonths: maxAgeMonths, pages: pages, category: topic?.rawValue ?? "家庭创作",
                 art: "storybook", source: "本机家庭创作 · 家长已确认此版本", featured: false, shelvedAt: previousPosition ?? Date())
             book.preferredVoiceID = preferredVoiceID
             context.insert(book)
