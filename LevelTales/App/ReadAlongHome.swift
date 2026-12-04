@@ -12,6 +12,7 @@ struct ReadAlongHome<Parent: View>: View {
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var editorial = ReadAlongEditorial()
     @State private var activity = ReadAlongActivity()
+    @State private var voiceWithoutBooks: String?
     @Environment(\.scenePhase) private var scene
 
     private var books: [LibraryBook] { store.readAlongBooks }
@@ -47,6 +48,13 @@ struct ReadAlongHome<Parent: View>: View {
             refreshTonight()
         }
         .onAppear(perform: refreshTonight)
+        .alert("还没有这个声音的旁白", isPresented: Binding(get: { voiceWithoutBooks != nil }, set: {
+            if !$0 { voiceWithoutBooks = nil }
+        })) {
+            Button("知道了", role: .cancel) { voiceWithoutBooks = nil }
+        } message: {
+            Text("\(voiceWithoutBooks ?? "家人")的声音已经准备好了。可以先选一本绘本，请家长在详情里生成旁白。")
+        }
         .onChange(of: client.generation) { editions.clear(); editorial = .init() }
         .task(id: editorialKey) {
             guard client.connected, scene == .active else { return }
@@ -187,19 +195,17 @@ struct ReadAlongHome<Parent: View>: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 16) {
                     ForEach(editions.voices) { voice in
-                        NavigationLink {
-                            familyDestination(voice)
-                        } label: { voiceBadge(voice.title, relation: voice.relation, theme: theme) }
-                            .buttonStyle(.plain)
+                        if let (book, narration) = editions.latest(for: voice.voiceId, in: books) {
+                            NavigationLink {
+                                LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: narration.editionId)
+                            } label: { voiceBadge(voice.title, relation: voice.relation, theme: theme) }
+                                .buttonStyle(.plain)
+                        } else {
+                            Button { voiceWithoutBooks = voice.title } label: {
+                                voiceBadge(voice.title, relation: voice.relation, theme: theme)
+                            }.buttonStyle(.plain)
+                        }
                     }
-                    NavigationLink {
-                        ReadAlongShelf(store: store, editions: editions, initialVoice: .device) { ReadAlongStudioView(store: store) }
-                    } label: {
-                        VStack(spacing: 4) {
-                            SproutMascot(pose: .holdBook, size: 48)
-                            Text("设备旁白").font(SproutTheme.meta)
-                        }.frame(minWidth: 64, minHeight: 64)
-                    }.buttonStyle(.plain)
                     if editions.voices.isEmpty {
                         addVoice(.mother, theme: theme)
                         addVoice(.father, theme: theme)
@@ -208,16 +214,6 @@ struct ReadAlongHome<Parent: View>: View {
                     }
                 }.padding(.vertical, 3)
             }.scrollIndicators(.hidden)
-        }
-    }
-
-    @ViewBuilder private func familyDestination(_ voice: FamilyVoiceClient.ListeningVoice) -> some View {
-        if let (book, narration) = editions.latest(for: voice.voiceId, in: books) {
-            LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: narration.editionId)
-        } else {
-            ReadAlongShelf(store: store, editions: editions, initialVoice: .family(voice.voiceId)) {
-                ReadAlongStudioView(store: store)
-            }
         }
     }
 

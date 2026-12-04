@@ -45,6 +45,25 @@ enum ReadAlongTimeline {
         return starts.lastIndex(where: { $0 <= position })
     }
 
+    static func restart(at sentence: Int, starts: [Double]) -> Double {
+        guard starts.indices.contains(sentence), starts[sentence].isFinite, starts[sentence] >= 0 else { return 0 }
+        return starts[sentence]
+    }
+
+    static func utf16Offset(at sentence: Int, sentences: [String], text: String) -> Int {
+        guard sentences.indices.contains(sentence) else { return 0 }
+        let source = text as NSString
+        var end = 0
+        for phrase in sentences.prefix(sentence + 1) {
+            let search = NSRange(location: end, length: source.length - end)
+            let match = source.range(of: phrase, options: .literal, range: search)
+            guard match.location != NSNotFound else { return 0 }
+            end = NSMaxRange(match)
+            if phrase.isEmpty { return 0 }
+        }
+        return end - sentences[sentence].utf16.count
+    }
+
     static func sentences(_ page: String) -> [String] {
         var parts = [String]()
         var current = ""

@@ -48,6 +48,7 @@ struct LibraryReaderView: View {
         self.bedtimeMinutes = bedtimeMinutes
     }
     @State private var selectedEdition: String?
+    @State private var resumeSentence: Int?
     @State private var deviceVoicesByLanguage: [String: String] = [:]
     @State private var listeningStarted: ContinuousClock.Instant?
     private var deviceVoiceID: String { deviceVoicesByLanguage[book.language] ?? "" }
@@ -464,7 +465,7 @@ struct LibraryReaderView: View {
 
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !narrations.isEmpty { familyNarrationPicker }
+            if readAlong || !narrations.isEmpty { familyNarrationPicker }
             if readAlong && selectedEdition == nil { deviceNarrationPicker }
             if readAlong { readAlongControls }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
@@ -507,19 +508,32 @@ struct LibraryReaderView: View {
     }
 
     private var familyNarrationPicker: some View {
-        Picker("绘本旁白", selection: Binding(get: { selectedEdition }, set: { next in
-            stopAudio()
-            hasChosenNarration = true
-            selectedEdition = next
-            position = 0
-            audioDuration = nil
-            speechIndex = 0
-            savedAudio = nil
-            updateLockScreen(force: true)
-        })) {
-            Text("设备朗读").tag(nil as String?)
+        Picker(readAlong ? "全部声音" : "绘本旁白", selection: Binding(get: { selectedEdition }, set: switchNarration)) {
+            Text(readAlong ? "设备旁白" : "设备朗读").tag(nil as String?)
             ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
         }
+    }
+
+    private func switchNarration(_ next: String?) {
+        guard selectedEdition != next else { return }
+        let playing = playback != nil
+        let sentence = highlightedSentence ?? resumeSentence ?? 0
+        stopAudio()
+        hasChosenNarration = true
+        selectedEdition = next
+        resumeSentence = sentence
+        position = 0
+        audioDuration = nil
+        speechIndex = 0
+        savedAudio = nil
+        if playing { startAudio() }
+        else { updateLockScreen(force: true) }
+    }
+
+    private func applySentenceResume(starts: [Double]) {
+        guard let sentence = resumeSentence else { return }
+        position = ReadAlongTimeline.restart(at: sentence, starts: starts)
+        if starts.indices.contains(sentence) { resumeSentence = nil }
     }
 
     private var deviceNarrationPicker: some View {
@@ -554,9 +568,11 @@ struct LibraryReaderView: View {
             try Task.checkCancellation()
             narrations = items
             if !hasChosenNarration && playback == nil {
-                selectedEdition = savedAudio.flatMap { saved in
-                    items.first(where: { $0.editionId == saved.edition })?.editionId
-                } ?? items.first?.editionId
+                let savedDefault = store.family.flatMap {
+                    ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID)
+                }
+                let preferred = initialEdition ?? savedDefault ?? savedAudio?.edition
+                selectedEdition = deviceOnly ? nil : items.first(where: { $0.editionId == preferred })?.editionId
                 if let savedAudio, savedAudio.edition == selectedEdition, savedAudio.page == page {
                     position = savedAudio.position
                     self.savedAudio = nil
@@ -767,6 +783,7 @@ struct LibraryReaderView: View {
         }
 
         if let (url, starts) = track {
+            applySentenceResume(starts: starts)
             if readAlong { listeningStarted = .now }
             try await familyAudio.playLocal(url: url, from: position) { duration in
                 guard playbackID == id, page == playingPage else { return }
@@ -785,6 +802,10 @@ struct LibraryReaderView: View {
 
         let text = book.pages[playingPage]
         let sentences = ReadAlongTimeline.sentences(text)
+        if let sentence = resumeSentence {
+            speechIndex = ReadAlongTimeline.utf16Offset(at: sentence, sentences: sentences, text: text)
+            resumeSentence = nil
+        }
         if readAlong { listeningStarted = .now }
         coverageFromSpeech = true
         coverageStart = Double(speechIndex) / Double(max(1, text.utf16.count))
@@ -837,6 +858,7 @@ struct LibraryReaderView: View {
         if let local = client.cachedPage(edition: edition, page: playingPage + 1) {
             let starts = client.cachedSentenceStarts(edition: edition, page: playingPage + 1)
             if starts.count == currentSentences.count { familySentenceStarts = starts }
+            applySentenceResume(starts: familySentenceStarts)
             cachedPlaybackEdition = edition
             try await familyAudio.playLocal(url: local, from: position, prepared: prepared, progress: progress)
         } else {
@@ -919,6 +941,7 @@ struct LibraryReaderView: View {
         page = next
         if readAlong && !sleepMode && playback == nil { SproutFeedback.shared.play(.page) }
         highlightedSentence = nil
+        resumeSentence = nil
         position = 0
         audioDuration = nil
         speechIndex = 0

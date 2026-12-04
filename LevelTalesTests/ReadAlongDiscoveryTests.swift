@@ -12,14 +12,23 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10, bedtime: 30), .bedtime)
     }
 
+    func testSwitchingNarratorUsesTheSameSentenceInTheNewTrack() {
+        XCTAssertEqual(ReadAlongTimeline.restart(at: 1, starts: [0, 2.9, 5.1]), 2.9)
+        XCTAssertEqual(ReadAlongTimeline.restart(at: 1, starts: []), 0)
+        let text = "🌙 Good night. Good night."
+        let sentences = ReadAlongTimeline.sentences(text)
+        XCTAssertEqual(ReadAlongTimeline.utf16Offset(at: 1, sentences: sentences, text: text), "🌙 Good night. ".utf16.count)
+    }
+
     func testLanguageAgeAndVoiceFilters() {
         XCTAssertEqual(ReadAlongLanguage(locale: "zh-Hant"), .chinese)
         XCTAssertEqual(ReadAlongTopic(category: "动物朋友的睡前故事"), .bedtime)
         XCTAssertTrue(ReadAlongAgeFilter.younger.matches(minimum: 24, maximum: 71))
         XCTAssertFalse(ReadAlongAgeFilter.older.matches(minimum: 0, maximum: 35))
-        XCTAssertTrue(ReadAlongVoiceFilter.family("mother").matches(["mother", "father"]))
-        XCTAssertFalse(ReadAlongVoiceFilter.family("mother").matches(["grandmother"]))
-        XCTAssertTrue(ReadAlongVoiceFilter.device.matches([]))
+        XCTAssertTrue(ReadAlongVoiceFilter.family("mother").matches(["mother", "father"], hasDeviceNarration: true))
+        XCTAssertFalse(ReadAlongVoiceFilter.family("mother").matches(["grandmother"], hasDeviceNarration: false))
+        XCTAssertTrue(ReadAlongVoiceFilter.device.matches([], hasDeviceNarration: true))
+        XCTAssertFalse(ReadAlongVoiceFilter.device.matches(["mother"], hasDeviceNarration: false))
     }
 
     func testRecommendationAlternatesAndSkipsBooksListenedWithinSevenDays() {

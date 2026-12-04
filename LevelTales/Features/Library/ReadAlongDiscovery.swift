@@ -141,9 +141,10 @@ enum ReadAlongAgeFilter: String, CaseIterable, Identifiable, Codable {
 enum ReadAlongVoiceFilter: Equatable {
     case all, device, family(String)
 
-    func matches(_ voiceIDs: [String]) -> Bool {
+    func matches(_ voiceIDs: [String], hasDeviceNarration: Bool) -> Bool {
         switch self {
-        case .all, .device: true
+        case .all: true
+        case .device: hasDeviceNarration
         case let .family(id): voiceIDs.contains(id)
         }
     }

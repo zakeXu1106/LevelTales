@@ -183,7 +183,6 @@ struct ReadAlongShelf<Creation: View>: View {
     var entryLanguage: ReadAlongLanguage?
     var topic: ReadAlongTopic?
     var favoritesOnly = false
-    var initialVoice: ReadAlongVoiceFilter = .all
     var recommendation: UUID?
     @ViewBuilder let creation: () -> Creation
     @Environment(\.sproutTheme) private var theme
@@ -197,24 +196,28 @@ struct ReadAlongShelf<Creation: View>: View {
     private var language: ReadAlongLanguage {
         selectedLanguage ?? entryLanguage ?? ReadAlongLanguage(rawValue: rememberedLanguage) ?? .chinese
     }
-    private var languageTabs: Bool { topic == nil && !favoritesOnly && initialVoice == .all }
+    private var languageTabs: Bool { topic == nil && !favoritesOnly }
     private var filtered: [LibraryBook] {
         store.readAlongBooks.filter { book in
             if languageTabs && ReadAlongLanguage(locale: book.language) != language { return false }
             if favoritesOnly && book.shelvedAt == nil { return false }
             if let topic, ReadAlongTopic(category: book.category) != topic { return false }
             let ids = editions.byBook[book.versionID, default: []].flatMap { $0.voiceIds ?? [] }
-            return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) && voice.matches(ids)
+            let equipped = ReadAlongBook.title(book.versionID) != nil ||
+                store.family.map { profile in
+                    !book.pages.isEmpty && book.pages.indices.allSatisfy {
+                        ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile.profileID, page: $0) != nil
+                    }
+                } == true
+            return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) &&
+                voice.matches(ids, hasDeviceNarration: equipped)
         }
     }
 
     private var title: String {
         if favoritesOnly { return "我的书架" }
         if let topic { return topic.title }
-        if case let .family(id) = initialVoice {
-            return editions.voices.first { $0.voiceId == id }?.title ?? "家人讲的故事"
-        }
-        return initialVoice == .device ? "设备旁白" : "绘本馆"
+        return "绘本馆"
     }
 
     var body: some View {
@@ -243,7 +246,6 @@ struct ReadAlongShelf<Creation: View>: View {
             guard !configured else { return }
             configured = true
             if languageTabs { age = .init(months: store.ageMonths) }
-            voice = initialVoice
             if let entryLanguage { rememberedLanguage = entryLanguage.rawValue }
         }
     }
@@ -335,17 +337,23 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if age != .all {
-            SproutMessage(text: "换个年龄看看，也许有喜欢的故事。")
-            Button("看看全部年龄", systemImage: "face.smiling.fill") { age = .all }
-                .buttonStyle(ReadAlongJelly())
-        } else if voice != .all && voice != .device {
-            SproutMessage(text: "这个声音还没有读过这里的故事。")
-            if let book = store.readAlongBooks.first(where: { !languageTabs || ReadAlongLanguage(locale: $0.language) == language }) {
+        if voice != .all {
+            SproutMessage(text: "这里还没有这个声音的绘本。")
+            if let book = store.readAlongBooks.first(where: { item in
+                (!languageTabs || ReadAlongLanguage(locale: item.language) == language) &&
+                    (!favoritesOnly || item.shelvedAt != nil) &&
+                    (topic == nil || ReadAlongTopic(category: item.category) == topic)
+            }) {
                 NavigationLink {
                     LibraryReaderView(store: store, book: book, autoplay: true, deviceOnly: true)
                 } label: { Label("用设备声听也很好", systemImage: "play.fill") }.buttonStyle(ReadAlongJelly())
             }
+            Button("查看全部声音", systemImage: "waveform.circle.fill") { voice = .all }
+                .frame(minHeight: 48)
+        } else if age != .all {
+            SproutMessage(text: "换个年龄看看，也许有喜欢的故事。")
+            Button("看看全部年龄", systemImage: "face.smiling.fill") { age = .all }
+                .buttonStyle(ReadAlongJelly())
         } else {
             SproutMessage(text: "这里等着你的新故事。")
             ParentAccessLink("编一本我的故事", systemImage: "sparkles", readAlongTone: .purple, destination: creation)
@@ -410,7 +418,7 @@ struct ReadAlongBookDetails: View {
 
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("谁来讲").font(SproutTheme.heading)
+            Text("旁白版本").font(SproutTheme.heading)
             narrationRow("设备旁白", narration: nil)
             ForEach(narrations) { narration in narrationRow(narration.label, narration: narration) }
         }.padding(12).modifier(SproutCard())
