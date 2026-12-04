@@ -107,6 +107,7 @@
 		FC683F52E720CCE6AD94CE36 /* ReadAlongBedtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF899BAC704BBC53F762619B /* ReadAlongBedtime.swift */; };
 		A030433A12DCB1399D9B776C /* ReadAlongStars.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA925AD7C4CB1969293DEC5A /* ReadAlongStars.swift */; };
 		C2383550FA7A8E405D5475B5 /* ReadAlongCoReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBFE596878C152F9FAD1A0D2 /* ReadAlongCoReading.swift */; };
+		B854C23360F659ECA70B0E16 /* ReadAlongApprovedAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346648405A137BF8B7D93B71 /* ReadAlongApprovedAudio.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -223,6 +224,7 @@
 		AF899BAC704BBC53F762619B /* ReadAlongBedtime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongBedtime.swift; sourceTree = "<group>"; };
 		CA925AD7C4CB1969293DEC5A /* ReadAlongStars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongStars.swift; sourceTree = "<group>"; };
 		BBFE596878C152F9FAD1A0D2 /* ReadAlongCoReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongCoReading.swift; sourceTree = "<group>"; };
+		346648405A137BF8B7D93B71 /* ReadAlongApprovedAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongApprovedAudio.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -366,6 +368,7 @@
 		BE7B10820128104513AB84E0 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				346648405A137BF8B7D93B71 /* ReadAlongApprovedAudio.swift */,
 				BBFE596878C152F9FAD1A0D2 /* ReadAlongCoReading.swift */,
 				CA925AD7C4CB1969293DEC5A /* ReadAlongStars.swift */,
 				AF899BAC704BBC53F762619B /* ReadAlongBedtime.swift */,
@@ -487,6 +490,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B854C23360F659ECA70B0E16 /* ReadAlongApprovedAudio.swift in Sources */,
 				C2383550FA7A8E405D5475B5 /* ReadAlongCoReading.swift in Sources */,
 				A030433A12DCB1399D9B776C /* ReadAlongStars.swift in Sources */,
 				FC683F52E720CCE6AD94CE36 /* ReadAlongBedtime.swift in Sources */,

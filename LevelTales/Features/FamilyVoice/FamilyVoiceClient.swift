@@ -307,6 +307,7 @@ final class FamilyVoiceClient: ObservableObject {
                 "sample_clipped": "声音严重失真，请稍微远离麦克风重新录制。",
                 "sample_silent": "没有检测到足够清晰的声音，请检查麦克风。",
                 "sample_noise": "背景噪声较大，请换到安静的房间。",
+                "device_narration_unavailable": "服务暂未提供这本书已审核的旁白，请稍后重试。",
                 "edition_invalidated": "此版本的旁白已停用。",
                 "consent_inactive": "声音授权已失效。",
                 "voice_inactive": "这个家庭声音当前已停用。",
@@ -378,6 +379,15 @@ final class FamilyVoiceClient: ObservableObject {
                   let clip = audioCache.goodnight(edition: edition, page: page, scope: cacheScope) else { throw error }
             return clip
         }
+    }
+
+    func approvedDevicePage(_ path: String, release: String) async throws -> Data {
+        let (bytes, response) = try await data(path, method: "GET", body: nil,
+            query: [URLQueryItem(name: "release", value: release)], completeAudio: true)
+        guard response.mimeType == "audio/wav", bytes.count <= 3 * 1024 * 1024 else {
+            throw VoiceFailure("旁白文件暂时不可用。")
+        }
+        return bytes
     }
 
     func job(_ id: String) async throws -> VoiceJob { try await decode(VoiceJob.self, "/jobs/\(id)") }

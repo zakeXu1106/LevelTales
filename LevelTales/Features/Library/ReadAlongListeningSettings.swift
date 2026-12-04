@@ -1,5 +1,12 @@
 import Foundation
 
+enum ReadAlongPlaybackRate: Double, CaseIterable {
+    static let key = "readAlong.playbackRate"
+    case slow = 0.8, normal = 1.0, quick = 1.2
+
+    static func allowed(_ value: Double) -> Double { Self(rawValue: value)?.rawValue ?? normal.rawValue }
+}
+
 struct ReadAlongListeningBudget {
     static let limitKey = "readAlong.listening.limit"
     private static let dayKey = "readAlong.listening.day"
@@ -30,6 +37,7 @@ struct ReadAlongListeningBudget {
 import SwiftUI
 
 struct ReadAlongListeningSettings: View {
+    @AppStorage(ReadAlongPlaybackRate.key) private var rate = ReadAlongPlaybackRate.normal.rawValue
     @AppStorage(ReadAlongListeningBudget.limitKey) private var limit = 0
     @AppStorage(ReadAlongLocalPreferences.bedtimeKey) private var bedtime = ReadAlongLocalPreferences.defaultBedtime
     @AppStorage(SproutFeedback.promptsKey) private var spokenPrompts = true
@@ -37,6 +45,12 @@ struct ReadAlongListeningSettings: View {
 
     var body: some View {
         Form {
+            Picker("旁白语速", selection: $rate) {
+                ForEach(ReadAlongPlaybackRate.allCases, id: \.rawValue) { option in
+                    Text(option.rawValue.formatted(.number.precision(.fractionLength(1))) + "×").tag(option.rawValue)
+                }
+            }
+            Text("之后播放按新语速变速，已下载的音频可以继续使用。").font(.footnote).foregroundStyle(.secondary)
             Picker("每日收听上限", selection: $limit) {
                 Text("不限制").tag(0)
                 ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) 分钟").tag($0) }

@@ -12,6 +12,12 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10, bedtime: 30), .bedtime)
     }
 
+    func testDefaultNarrationRateHasThreeSupportedSteps() {
+        XCTAssertEqual(ReadAlongPlaybackRate.allCases.map(\.rawValue), [0.8, 1.0, 1.2])
+        XCTAssertEqual(ReadAlongPlaybackRate.allowed(1.25), 1.0)
+        XCTAssertEqual(ReadAlongPlaybackRate.allowed(.nan), 1.0)
+    }
+
     func testSwitchingNarratorUsesTheSameSentenceInTheNewTrack() {
         XCTAssertEqual(ReadAlongTimeline.restart(at: 1, starts: [0, 2.9, 5.1]), 2.9)
         XCTAssertEqual(ReadAlongTimeline.restart(at: 1, starts: []), 0)

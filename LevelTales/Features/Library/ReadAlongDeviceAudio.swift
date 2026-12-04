@@ -16,6 +16,11 @@ final class ReadAlongDeviceAudio {
         }.prefix(3))
     }
 
+    static func temporaryVoice(locale: String) -> String? {
+        let installed = systemVoices(locale: locale)
+        return (installed.first { $0.gender == .female } ?? installed.first)?.identifier
+    }
+
     func prepare(book: UUID, revision: UUID, profile: UUID, locale: String, pages: [String],
                  voiceID: String? = nil, pageOnly: Int? = nil) async throws {
         let voice = voiceID == nil

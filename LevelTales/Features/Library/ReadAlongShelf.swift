@@ -49,12 +49,6 @@ extension LibraryBook {
 
 @MainActor
 enum ReadAlongDuration {
-    private static let bundled: [UUID: Double] = Dictionary(uniqueKeysWithValues: ReadAlongBook.bundled.map { book in
-        (book.versionID, book.pages.reduce(0) { value, page in
-            value + (page.duration ?? seconds(ReadAlongBook.media(page.audio)))
-        })
-    })
-
     private static func seconds(_ url: URL?) -> Double {
         guard let url else { return 0 }
         return (try? AVAudioPlayer(contentsOf: url).duration) ?? 0
@@ -67,7 +61,7 @@ enum ReadAlongDuration {
             }
             if files.count == book.pages.count { return formatted(files.reduce(0) { $0 + seconds($1) }) }
         }
-        if let duration = bundled[book.versionID], duration > 0 { return formatted(duration) }
+        if let duration = ReadAlongApprovedAudio.duration(book.versionID), duration > 0 { return formatted(duration) }
         if let profile {
             let urls = book.pages.indices.compactMap {
                 ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: $0)?.0
@@ -203,12 +197,7 @@ struct ReadAlongShelf<Creation: View>: View {
             if favoritesOnly && book.shelvedAt == nil { return false }
             if let topic, ReadAlongTopic(category: book.category) != topic { return false }
             let ids = editions.byBook[book.versionID, default: []].flatMap { $0.voiceIds ?? [] }
-            let equipped = ReadAlongBook.title(book.versionID) != nil ||
-                store.family.map { profile in
-                    !book.pages.isEmpty && book.pages.indices.allSatisfy {
-                        ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile.profileID, page: $0) != nil
-                    }
-                } == true
+            let equipped = voice != .device || ReadAlongApprovedAudio.hasEdition(book.versionID)
             return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) &&
                 voice.matches(ids, hasDeviceNarration: equipped)
         }
@@ -348,7 +337,7 @@ struct ReadAlongShelf<Creation: View>: View {
                     LibraryReaderView(store: store, book: book, autoplay: true, deviceOnly: true)
                 } label: { Label("用设备声听也很好", systemImage: "play.fill") }.buttonStyle(ReadAlongJelly())
             }
-            Button("查看全部声音", systemImage: "waveform.circle.fill") { voice = .all }
+            Button("清除声音筛选", systemImage: "waveform.circle.fill") { voice = .all }
                 .frame(minHeight: 48)
         } else if age != .all {
             SproutMessage(text: "换个年龄看看，也许有喜欢的故事。")
@@ -419,7 +408,8 @@ struct ReadAlongBookDetails: View {
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("旁白版本").font(SproutTheme.heading)
-            narrationRow("设备旁白", narration: nil)
+            narrationRow(ReadAlongApprovedAudio.hasEdition(book.versionID)
+                ? ReadAlongApprovedAudio.title : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
             ForEach(narrations) { narration in narrationRow(narration.label, narration: narration) }
         }.padding(12).modifier(SproutCard())
     }
@@ -453,8 +443,8 @@ struct ReadAlongBookDetails: View {
                 if let narration {
                     try await client.prepareCachedEdition(narration, for: book.readAlongVoiceBook)
                     url = client.cachedPage(edition: narration.editionId, page: 1)
-                } else if let first = ReadAlongBook.title(book.versionID)?.pages.first {
-                    url = ReadAlongBook.media(first.audio)
+                } else if let approved = ReadAlongApprovedAudio.track(book.versionID, page: 0) {
+                    url = approved.0
                 } else if let profile = store.family?.profileID {
                     try await ReadAlongDeviceAudio().prepare(book: book.id, revision: book.versionID, profile: profile,
                         locale: book.language, pages: book.pages, pageOnly: 0)
