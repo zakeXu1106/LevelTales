@@ -141,8 +141,8 @@ struct ReadAlongHomeTile: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                if resume, let visit {
-                    let fraction = Double(visit.page + 1) / Double(max(1, book.pages.count))
+                if resume, visit != nil {
+                    let fraction = localProgress
                     ZStack {
                         Circle().fill(theme.card)
                         Circle().trim(from: 0, to: fraction).stroke(theme.green, lineWidth: 3).rotationEffect(.degrees(-90))
@@ -156,12 +156,18 @@ struct ReadAlongHomeTile: View {
         store.visits.first { $0.profileID == store.family?.profileID && $0.remoteScope == nil && $0.versionID == book.versionID }
     }
 
+    private var localProgress: Double {
+        guard let profile = store.family?.profileID else { return 0 }
+        return ReadAlongLocalPreferences(profile: profile).activity.progress(
+            book: book.id, revision: book.versionID, pageCount: book.pages.count)
+    }
+
     @ViewBuilder private var progress: some View {
-        if let visit, visit.finishedAt != nil {
+        if localProgress >= 0.95 {
             Image(systemName: "star.fill").font(.caption).foregroundStyle(theme.star).accessibilityLabel("听完了")
-        } else if let visit, visit.page > 0 || visit.position > 0 {
+        } else if localProgress > 0 {
             GeometryReader { geometry in
-                let fraction = Double(visit.page + 1) / Double(max(1, book.pages.count))
+                let fraction = localProgress
                 Capsule().fill(theme.outline)
                     .overlay(alignment: .leading) { Capsule().fill(theme.green).frame(width: geometry.size.width * fraction) }
             }.frame(height: 4).accessibilityHidden(true)

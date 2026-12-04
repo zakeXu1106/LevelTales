@@ -13,7 +13,7 @@ import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from . import core, identity, read_along_entitlements, read_along_reports, read_along_story, voice
+from . import read_along_discovery, core, identity, read_along_entitlements, read_along_reports, read_along_story, voice
 from .core import APIError
 
 MAX_UPLOAD_JSON = 8 * 1024 * 1024 + 4096
@@ -110,6 +110,8 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
             result = read_along_entitlements.notification(db, body)
         else:
             actor = core.authenticate(db, bearer)
+            if method == "GET" and path == "/read-along/discovery" and actor["family"]:
+                return 200, read_along_discovery.editorial_configuration()
             if key and method == "POST" and (
                 path == "/books" or re.fullmatch(r"/books/[^/]+/versions|/versions/[^/]+/approvals", path)
             ):

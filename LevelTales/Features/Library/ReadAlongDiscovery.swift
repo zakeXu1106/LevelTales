@@ -76,6 +76,18 @@ struct ReadAlongLocalPreferences {
         nonmutating set { preferences.set(newValue.map(\.uuidString), forKey: playlistKey) }
     }
 
+    var activityKey: String { "readAlong.activity." + profile.uuidString }
+
+    var activity: ReadAlongActivity {
+        get {
+            guard let data = preferences.data(forKey: activityKey) else { return .init() }
+            return (try? JSONDecoder().decode(ReadAlongActivity.self, from: data)) ?? .init()
+        }
+        nonmutating set {
+            if let data = try? JSONEncoder().encode(newValue) { preferences.set(data, forKey: activityKey) }
+        }
+    }
+
     private var narrationKey: String { "readAlong.defaultNarration." + profile.uuidString }
 
     func narration(for book: UUID) -> String? {
@@ -89,11 +101,11 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
-        for key in [playlistKey, narrationKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey] { preferences.removeObject(forKey: key) }
     }
 }
 
-enum ReadAlongAgeFilter: String, CaseIterable, Identifiable {
+enum ReadAlongAgeFilter: String, CaseIterable, Identifiable, Codable {
     case all, younger, older
     var id: Self { self }
     var title: String {
@@ -121,5 +133,104 @@ enum ReadAlongVoiceFilter: Equatable {
         case .all, .device: true
         case let .family(id): voiceIDs.contains(id)
         }
+    }
+}
+
+struct ReadAlongEditorial: Decodable {
+    struct Entry: Decodable {
+        let day: String
+        let age: ReadAlongAgeFilter
+        let language: ReadAlongLanguage
+        let versionId: UUID
+    }
+
+    var greetings: [String: String] = [:]
+    var recommendations: [Entry] = []
+
+    struct Candidate {
+        let id: UUID
+        let revision: UUID
+        let language: ReadAlongLanguage
+        let age: ReadAlongAgeFilter
+    }
+
+    private static func isoDay(_ date: Date, timeZone: TimeZone) -> String {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    func choose(from books: [Candidate], age: ReadAlongAgeFilter, history: [UUID: Date],
+                at now: Date = .now, calendar: Calendar = .current) -> UUID? {
+        let today = calendar.startOfDay(for: now)
+        let limit = calendar.date(byAdding: .day, value: -7, to: today) ?? today
+        let day = Self.isoDay(now, timeZone: calendar.timeZone)
+        let epoch = Date(timeIntervalSince1970: 0)
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: epoch), to: today).day ?? 0
+        let language: ReadAlongLanguage = offset.isMultiple(of: 2) ? .chinese : .english
+        let available = books.filter { book in
+            book.language == language &&
+                !(history[book.id].map { $0 >= limit && $0 < today } ?? false)
+        }
+        let configured = recommendations.first { $0.day == day && $0.age == age && $0.language == language }
+            ?? recommendations.first { $0.day == day && $0.age == .all && $0.language == language }
+        if let configured, available.contains(where: { $0.revision == configured.versionId && (age == .all || $0.age == age || $0.age == .all) }) {
+            return configured.versionId
+        }
+        let eligible = available.filter { age == .all || $0.age == age || $0.age == .all }
+            .sorted { $0.revision.uuidString < $1.revision.uuidString }
+        guard !eligible.isEmpty else { return nil }
+        let index = ((offset / 2) % eligible.count + eligible.count) % eligible.count
+        return eligible[index].revision
+    }
+}
+
+struct ReadAlongCoverage: Codable {
+    private var pages: [Int: [ClosedRange<Double>]] = [:]
+
+    mutating func add(page: Int, from start: Double, to end: Double) {
+        guard page >= 0, start.isFinite, end.isFinite else { return }
+        let low = max(0, start)
+        let high = min(1, end)
+        guard low < high else { return }
+        let ranges = (pages[page, default: []] + [low...high]).sorted { $0.lowerBound < $1.lowerBound }
+        var combined = [ClosedRange<Double>]()
+        for interval in ranges {
+            if let previous = combined.last, interval.lowerBound <= previous.upperBound + 0.002 {
+                combined[combined.count - 1] = previous.lowerBound...max(previous.upperBound, interval.upperBound)
+            } else { combined.append(interval) }
+        }
+        pages[page] = combined
+    }
+
+    func fraction(pageCount: Int) -> Double {
+        guard pageCount > 0 else { return 0 }
+        let covered = pages.filter { $0.key < pageCount }.values.flatMap { $0 }
+            .reduce(0.0) { $0 + $1.upperBound - $1.lowerBound }
+        return min(1, covered / Double(pageCount))
+    }
+}
+
+struct ReadAlongActivity: Codable {
+    var coverage: [UUID: ReadAlongCoverage] = [:]
+    var recents: [UUID: Date] = [:]
+    var stars: [UUID] = []
+
+    mutating func record(book: UUID, revision: UUID, page: Int, pageCount: Int, from: Double, to: Double,
+                         now: Date = .now) -> Bool {
+        guard (0..<max(0, pageCount)).contains(page), from.isFinite, to.isFinite, from < to else { return false }
+        recents[book] = now
+        guard !stars.contains(book) else { return false }
+        coverage[revision, default: ReadAlongCoverage()].add(page: page, from: from, to: to)
+        guard coverage[revision, default: ReadAlongCoverage()].fraction(pageCount: pageCount) >= 0.95 else { return false }
+        stars.append(book)
+        coverage.removeValue(forKey: revision)
+        return true
+    }
+
+    func progress(book: UUID, revision: UUID, pageCount: Int) -> Double {
+        if stars.contains(book) { return 1 }
+        return coverage[revision]?.fraction(pageCount: pageCount) ?? 0
     }
 }

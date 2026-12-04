@@ -22,6 +22,34 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertTrue(ReadAlongVoiceFilter.device.matches([]))
     }
 
+    func testRecommendationAlternatesAndSkipsBooksListenedWithinSevenDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let first = Date(timeIntervalSince1970: 86_400 * 20)
+        let next = first.addingTimeInterval(86_400)
+        let older = first.addingTimeInterval(-86_400)
+        let a = ReadAlongEditorial.Candidate(id: UUID(), revision: UUID(), language: .chinese, age: .older)
+        let b = ReadAlongEditorial.Candidate(id: UUID(), revision: UUID(), language: .chinese, age: .older)
+        let c = ReadAlongEditorial.Candidate(id: UUID(), revision: UUID(), language: .english, age: .older)
+        let table = ReadAlongEditorial()
+        XCTAssertEqual(table.choose(from: [a, b, c], age: .older, history: [a.id: older], at: first, calendar: calendar), b.revision)
+        XCTAssertEqual(table.choose(from: [a, b, c], age: .older, history: [:], at: next, calendar: calendar), c.revision)
+        XCTAssertNil(table.choose(from: [a, b, c], age: .younger, history: [:], at: next, calendar: calendar))
+    }
+
+    func testStarsComeFromUniqueAudioCoverageAcrossListeningSessions() {
+        var activity = ReadAlongActivity()
+        let book = UUID()
+        let revision = UUID()
+        for page in 0..<9 {
+            XCTAssertFalse(activity.record(book: book, revision: revision, page: page, pageCount: 10, from: 0, to: 1))
+        }
+        XCTAssertFalse(activity.record(book: book, revision: revision, page: 9, pageCount: 10, from: 0.75, to: 1))
+        XCTAssertTrue(activity.record(book: book, revision: revision, page: 9, pageCount: 10, from: 0, to: 0.4))
+        XCTAssertFalse(activity.record(book: book, revision: UUID(), page: 0, pageCount: 1, from: 0, to: 1))
+        XCTAssertEqual(activity.stars, [book])
+    }
+
     func testTonightPreferencesAreIsolatedAndClearable() {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

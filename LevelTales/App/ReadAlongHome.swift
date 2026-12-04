@@ -10,7 +10,8 @@ struct ReadAlongHome<Parent: View>: View {
     @State private var tonight = [UUID]()
     @StateObject private var editions = ReadAlongEditions()
     @ObservedObject private var client = FamilyVoiceClient.shared
-    @State private var greetingOverrides = [String: String]()
+    @State private var editorial = ReadAlongEditorial()
+    @State private var activity = ReadAlongActivity()
     @Environment(\.scenePhase) private var scene
 
     private var books: [LibraryBook] { store.readAlongBooks }
@@ -23,7 +24,7 @@ struct ReadAlongHome<Parent: View>: View {
             guard visit.profileID == store.family?.profileID, visit.remoteScope == nil,
                   visit.finishedAt == nil, visit.position > 0 || visit.page > 0,
                   let book = books.first(where: { $0.versionID == visit.versionID }),
-                  shown.insert(book.id).inserted else { return nil }
+                  !activity.stars.contains(book.id), shown.insert(book.id).inserted else { return nil }
             return book
         }.prefix(5).map { $0 }
     }
@@ -34,7 +35,8 @@ struct ReadAlongHome<Parent: View>: View {
             let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
             let greeting = ReadAlongGreeting.at(minute: minute, bedtime: bedtime)
             let theme: SproutTheme = greeting == .bedtime ? .bedtime : .day
-            page(greeting, evening: minute >= 17 * 60 || greeting == .bedtime, theme: theme)
+            let suggestion = recommendation(on: context.date)
+            page(greeting, evening: minute >= 17 * 60 || greeting == .bedtime, theme: theme, suggestion: suggestion)
                 .environment(\.sproutTheme, theme)
                 .background(theme.background.ignoresSafeArea())
         }
@@ -45,7 +47,12 @@ struct ReadAlongHome<Parent: View>: View {
             refreshTonight()
         }
         .onAppear(perform: refreshTonight)
-        .onChange(of: client.generation) { editions.clear() }
+        .onChange(of: client.generation) { editions.clear(); editorial = .init() }
+        .task(id: client.connected) {
+            guard client.connected else { return }
+            if let result = try? await client.decode(ReadAlongEditorial.self, "/read-along/discovery"),
+               !Task.isCancelled { editorial = result }
+        }
         .onChange(of: client.editionChange) { editions.clear() }
         .task(id: editionKey) { await editions.reload(books, client: client) }
     }
@@ -54,12 +61,23 @@ struct ReadAlongHome<Parent: View>: View {
         "\(client.generation)|\(client.editionChange)|\(client.connected)|\(scene)|" + books.map { $0.versionID.uuidString }.joined()
     }
 
-    private func page(_ greeting: ReadAlongGreeting, evening: Bool, theme: SproutTheme) -> some View {
+    private func recommendation(on date: Date) -> UUID? {
+        let candidates = books.compactMap { book -> ReadAlongEditorial.Candidate? in
+            guard book.isOriginalReadAlong else { return nil }
+            let age: ReadAlongAgeFilter = book.maxAgeMonths < 36 ? .younger : book.minAgeMonths >= 36 ? .older : .all
+            return .init(id: book.id, revision: book.versionID, language: .init(locale: book.language), age: age)
+        }
+        return editorial.choose(from: candidates, age: .init(months: store.ageMonths),
+                                history: activity.recents, at: date)
+    }
+
+    private func page(_ greeting: ReadAlongGreeting, evening: Bool, theme: SproutTheme, suggestion: UUID?) -> some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 24) {
                 companion(greeting, theme: theme)
-                if let suggested = books.first(where: { ReadAlongBook.title($0.versionID) != nil }) {
-                    hero(evening: evening, suggested: suggested, theme: theme)
+                let pick = books.first { $0.versionID == suggestion }
+                if let suggested = pick ?? books.first(where: \.isOriginalReadAlong) {
+                    hero(evening: evening, suggested: suggested, recommended: pick != nil, theme: theme)
                 }
                 if !inProgress.isEmpty { shelf("继续收听", icon: "play.circle.fill", items: inProgress, theme: theme) }
                 voiceWall(theme)
@@ -69,14 +87,9 @@ struct ReadAlongHome<Parent: View>: View {
                         ReadAlongShelf(store: store, editions: editions, topic: topic) { ReadAlongStudioView(store: store) }
                     }
                 }
-                languageEntries(theme)
+                languageEntries(theme, recommendation: suggestion)
                 creation(theme)
-                NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
-                } label: {
-                    Label("我的书架", systemImage: "books.vertical.fill").font(SproutTheme.bookTitle)
-                        .frame(maxWidth: .infinity, minHeight: 64).modifier(SproutCard())
-                }.buttonStyle(.plain)
+                personalShelves
             }
             .padding(16)
             .frame(maxWidth: 720)
@@ -95,7 +108,7 @@ struct ReadAlongHome<Parent: View>: View {
                     .frame(width: 54, height: 60)
             }.buttonStyle(.plain).accessibilityLabel("我的书架")
             let name = store.family?.nickname.nonEmpty ?? "小朋友"
-            let message = greetingOverrides[greeting.rawValue] ?? greeting.message
+            let message = editorial.greetings[greeting.rawValue] ?? greeting.message
             Button {
                 SproutFeedback.shared.say(name + "，" + message, theme: theme)
             } label: {
@@ -116,7 +129,7 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func hero(evening: Bool, suggested: LibraryBook, theme: SproutTheme) -> some View {
+    private func hero(evening: Bool, suggested: LibraryBook, recommended: Bool, theme: SproutTheme) -> some View {
         let first = evening ? tonightBooks.first ?? suggested : suggested
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
@@ -124,10 +137,10 @@ struct ReadAlongHome<Parent: View>: View {
                     .frame(width: 102)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(evening ? "今晚听什么" : "每日一本").font(SproutTheme.heading)
+                    Text(evening ? "今晚听什么" : recommended ? "每日一本" : "选一本听").font(SproutTheme.heading)
                         .accessibilityAddTraits(.isHeader)
                     Text(first.title).font(SproutTheme.bookTitle).lineLimit(2)
-                    Text(evening && !tonightBooks.isEmpty ? "今晚听 \(tonightBooks.count) 本" : "小芽为你选的")
+                    Text(evening && !tonightBooks.isEmpty ? "今晚听 \(tonightBooks.count) 本" : recommended ? "小芽为你选的" : "内置绘本")
                         .font(SproutTheme.meta)
                 }
                 Spacer(minLength: 0)
@@ -260,12 +273,12 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func languageEntries(_ theme: SproutTheme) -> some View {
+    private func languageEntries(_ theme: SproutTheme, recommendation: UUID?) -> some View {
         HStack(spacing: 12) {
             ForEach(ReadAlongLanguage.allCases) { language in
                 let titles = books.filter { ReadAlongLanguage(locale: $0.language) == language }
                 NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, entryLanguage: language) { ReadAlongStudioView(store: store) }
+                    ReadAlongShelf(store: store, editions: editions, entryLanguage: language, recommendation: recommendation) { ReadAlongStudioView(store: store) }
                 } label: {
                     VStack(alignment: .leading, spacing: 7) {
                         Label(language.title, systemImage: "books.vertical.fill").font(SproutTheme.bookTitle)
@@ -290,9 +303,35 @@ struct ReadAlongHome<Parent: View>: View {
             .background(theme.ai.opacity(0.20), in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
     }
 
+    private var personalShelves: some View {
+        HStack(spacing: 12) {
+            NavigationLink {
+                ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
+            } label: {
+                shelfShortcut("我的书架", count: books.filter { $0.shelvedAt != nil }.count, icon: "books.vertical.fill")
+            }.buttonStyle(.plain)
+            NavigationLink {
+                ReadAlongStars(activity: activity, books: store.books)
+            } label: {
+                shelfShortcut("故事星", count: activity.stars.count, icon: "star.fill")
+            }.buttonStyle(.plain)
+        }
+    }
+
+    private func shelfShortcut(_ title: String, count: Int, icon: String) -> some View {
+        VStack(spacing: 4) {
+            Label(title, systemImage: icon).font(SproutTheme.bookTitle)
+            Text("\(count)").font(SproutTheme.meta)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .modifier(SproutCard())
+    }
+
     private func refreshTonight() {
         if let profile = store.family?.profileID {
-            let next = ReadAlongLocalPreferences(profile: profile).tonight
+            let preferences = ReadAlongLocalPreferences(profile: profile)
+            activity = preferences.activity
+            let next = preferences.tonight
             if next != tonight { tonight = next }
         }
     }

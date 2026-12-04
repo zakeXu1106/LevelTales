@@ -18,6 +18,8 @@ struct LibraryReaderView: View {
     @State private var ritualFinished = false
     @State private var ritualGreeted = false
     @State private var goodnightClip: Data?
+    @State private var coverageStart: Double?
+    @State private var coverageFromSpeech = false
     @State private var goodnightAudio = FamilyPageAudio()
     @State private var goodnightDevice = DevicePageNarrator()
     @State private var didAutoplay = false
@@ -629,6 +631,7 @@ struct LibraryReaderView: View {
                         guard remote.pages.map(\.text) == book.pages else { throw LibraryError.invalidBook }
                     }
                     let playingPage = page
+                    coverageStart = nil
                     if let currentEdition = edition {
                         do {
                             try await playFamilyEdition(currentEdition, playingPage: playingPage, playbackID: id)
@@ -642,6 +645,7 @@ struct LibraryReaderView: View {
                     if edition == nil {
                         try await playDevice(playingPage: playingPage, playbackID: id)
                     }
+                    saveAudioCoverage(completed: true)
                     let hasTime = recordListening(ending: true)
                     try Task.checkCancellation()
                     if !hasTime {
@@ -737,6 +741,8 @@ struct LibraryReaderView: View {
             try await familyAudio.playLocal(url: url, from: position) { duration in
                 guard playbackID == id, page == playingPage else { return }
                 audioDuration = duration
+                coverageFromSpeech = false
+                coverageStart = position < duration ? position / duration : 0
                 updateLockScreen(force: true)
             } progress: { seconds in
                 guard playbackID == id, page == playingPage else { return }
@@ -750,6 +756,8 @@ struct LibraryReaderView: View {
         let text = book.pages[playingPage]
         let sentences = ReadAlongTimeline.sentences(text)
         if readAlong { listeningStarted = .now }
+        coverageFromSpeech = true
+        coverageStart = Double(speechIndex) / Double(max(1, text.utf16.count))
         try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex, voiceID: voiceID) { offset in
             guard playbackID == id, page == playingPage else { return }
             speechIndex = offset
@@ -785,6 +793,8 @@ struct LibraryReaderView: View {
             guard playbackID == id, page == playingPage else { return }
             if readAlong && listeningStarted == nil { listeningStarted = .now }
             audioDuration = duration
+            coverageFromSpeech = false
+            coverageStart = position < duration ? position / duration : 0
             updateLockScreen(force: true)
         }
         let progress: (Double) -> Void = { seconds in
@@ -806,7 +816,25 @@ struct LibraryReaderView: View {
         }
     }
 
+    private func saveAudioCoverage(completed: Bool = false) {
+        guard readAlong, scope == nil, let start = coverageStart, book.pages.indices.contains(page),
+              let profile = store.family?.profileID else { return }
+        coverageStart = nil
+        let current = coverageFromSpeech
+            ? Double(speechIndex) / Double(max(1, book.pages[page].utf16.count))
+            : position / max(0.01, audioDuration ?? 1)
+        let end = completed ? 1 : current
+        guard end > start else { return }
+        let preferences = ReadAlongLocalPreferences(profile: profile)
+        var activity = preferences.activity
+        let awarded = activity.record(book: book.id, revision: book.versionID, page: page,
+                                      pageCount: book.pages.count, from: start, to: end)
+        preferences.activity = activity
+        if awarded && !sleepMode { SproutFeedback.shared.play(.star) }
+    }
+
     private func useDeviceNarration() {
+        saveAudioCoverage()
         cachedPlaybackEdition = nil
         selectedEdition = nil
         position = 0
@@ -823,6 +851,7 @@ struct LibraryReaderView: View {
     }
 
     private func stopAudio(pause: Bool = false, keepSession: Bool = false) {
+        saveAudioCoverage()
         recordListening(ending: true)
         if pause { sleepPlayback.pause() } else { sleepPlayback.stop() }
         guard playbackID != nil else {
