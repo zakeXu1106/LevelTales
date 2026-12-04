@@ -14,6 +14,12 @@ struct LibraryReaderView: View {
     let following: [UUID]
     let initialEdition: String?
     let deviceOnly: Bool
+    let bedtimeMinutes: Int?
+    @State private var ritualFinished = false
+    @State private var ritualGreeted = false
+    @State private var goodnightClip: Data?
+    @State private var goodnightAudio = FamilyPageAudio()
+    @State private var goodnightDevice = DevicePageNarrator()
     @State private var didAutoplay = false
     @State private var queuedBook: LibraryBook?
     @State private var queue = ReadAlongQueue()
@@ -28,7 +34,7 @@ struct LibraryReaderView: View {
 
     init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true,
          autoplay: Bool = false, following: [UUID] = [],
-         initialEdition: String? = nil, deviceOnly: Bool = false) {
+         initialEdition: String? = nil, deviceOnly: Bool = false, bedtimeMinutes: Int? = nil) {
         self.store = store
         self.initialBook = book
         self.scope = scope
@@ -37,6 +43,7 @@ struct LibraryReaderView: View {
         self.following = following
         self.initialEdition = initialEdition
         self.deviceOnly = deviceOnly
+        self.bedtimeMinutes = bedtimeMinutes
     }
     @State private var selectedEdition: String?
     @State private var deviceVoicesByLanguage: [String: String] = [:]
@@ -84,12 +91,16 @@ struct LibraryReaderView: View {
     var body: some View {
         readerLifecycle
         .overlay {
-            if bedtimeScreen && sleepMode { bedtimeDisplay }
+            if ritualFinished { goodnightPage }
+            else if bedtimeScreen && sleepMode { bedtimeDisplay }
         }
-        .toolbar(bedtimeScreen && sleepMode ? .hidden : .visible, for: .navigationBar)
+        .toolbar((bedtimeScreen && sleepMode) || ritualFinished ? .hidden : .visible, for: .navigationBar)
         .navigationTitle("共读")
         .navigationBarTitleDisplayMode(.inline)
-        .background(sleepMode ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color.clear)
+        .background {
+            if readAlong { (sleepMode ? SproutTheme.bedtime.background : SproutTheme.day.background).ignoresSafeArea() }
+        }
+        .environment(\.sproutTheme, sleepMode ? .bedtime : .day)
         .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
         .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
     }
@@ -126,19 +137,34 @@ struct LibraryReaderView: View {
                 hasChosenNarration = true
             }
             guard !Task.isCancelled else { return }
+            if let bedtimeMinutes {
+                sleepMode = true
+                sleepMinutes = bedtimeMinutes
+                sleepDeadline = bedtimeMinutes > 0 ? .now.advanced(by: .seconds(bedtimeMinutes * 60)) : nil
+                bedtimeScreen = true
+            }
             startAudio()
         }
-        .onDisappear { stopAudio(); nowPlaying.disconnect(); save() }
+        .onDisappear {
+            stopGoodnightAudio()
+            stopAudio()
+            nowPlaying.disconnect()
+            save()
+        }
         .onChange(of: phase) { _, new in
             if new != .active && !sleepMode && !readAlong { stopAudio(); save(); verified = nil }
         }
         .onChange(of: client.editionChange) {
+            goodnightClip = nil
+            stopGoodnightAudio()
             if let edition = cachedPlaybackEdition, client.cachedPage(edition: edition, page: page + 1) == nil {
                 stopAudio()
                 audioError = "家庭旁白已停用，请改用设备朗读。"
             }
         }
         .onChange(of: client.generation) {
+            goodnightClip = nil
+            stopGoodnightAudio()
             stopAudio()
             nowPlaying.disconnect()
             sleepMode = false
@@ -161,6 +187,7 @@ struct LibraryReaderView: View {
                 switch event {
                 case .began:
                     sleepPlayback.interruptionBegan()
+                    stopGoodnightAudio()
                     pauseAudio()
                 case .ended:
                     sleepPlayback.interruptionEnded()
@@ -173,6 +200,7 @@ struct LibraryReaderView: View {
             .receive(on: DispatchQueue.main)) { note in
             if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ==
                 AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                stopGoodnightAudio()
                 pauseAudio()
             }
         }
@@ -191,7 +219,7 @@ struct LibraryReaderView: View {
                     Button("重新检查") { retry += 1 }
                 }
             } else {
-                ProgressView("正在打开绘本").padding()
+                SproutMessage(text: "正在打开绘本", pose: .holdBook, loading: true)
             }
         }
         .task(id: readKey) { await monitorAccessAndProgress() }
@@ -341,6 +369,40 @@ struct LibraryReaderView: View {
         }
     }
 
+    private var goodnightName: String {
+        let nickname = store.family?.nickname.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return nickname.isEmpty ? "小朋友" : nickname
+    }
+
+    private var goodnightPage: some View {
+        SproutMessage(text: "晚安，" + goodnightName, pose: .sleep)
+            .foregroundStyle(SproutTheme.bedtime.ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(SproutTheme.bedtime.background.ignoresSafeArea())
+            .overlay(alignment: .topTrailing) {
+                Button("关闭", systemImage: "xmark.circle.fill") { dismiss() }
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .frame(width: 48, height: 48)
+                    .padding()
+            }
+    }
+
+    private func sayGoodnight(_ clip: Data?) async {
+        guard !Task.isCancelled, !sleepPlayback.interrupted else { return }
+        if let clip {
+            do { try await goodnightAudio.playClip(clip); return }
+            catch is CancellationError { return }
+            catch {}
+        }
+        try? await goodnightDevice.speak("晚安，" + goodnightName, language: "zh-CN", volume: 0.25)
+    }
+
+    private func stopGoodnightAudio() {
+        goodnightAudio.stop()
+        goodnightDevice.stop()
+    }
+
     private var bedtimeDisplay: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             VStack(spacing: 10) {
@@ -377,6 +439,7 @@ struct LibraryReaderView: View {
             nowPlaying.disconnect()
             sleepMinutes = 0
             sleepDeadline = nil
+            if bedtimeMinutes != nil { ritualFinished = true }
         } catch is CancellationError {} catch {}
     }
 
@@ -386,6 +449,14 @@ struct LibraryReaderView: View {
             if readAlong && selectedEdition == nil { deviceNarrationPicker }
             if readAlong { readAlongControls }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
+            if bedtimeMinutes != nil {
+                Button("结束睡前播放", systemImage: "xmark.circle.fill") {
+                    stopAudio()
+                    nowPlaying.disconnect()
+                    sleepDeadline = nil
+                    ritualFinished = true
+                }.buttonStyle(ReadAlongJelly(compact: true))
+            } else {
             Button(sleepMode ? "退出睡前模式" : "睡前纯音频", systemImage: sleepMode ? "book" : "moon.stars") {
                 if sleepMode {
                     stopAudio()
@@ -401,6 +472,7 @@ struct LibraryReaderView: View {
                 }
             }
             .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
+            }
             Button(playback == nil ? (sleepMode ? "开始睡前播放" : "播放旁白") : "暂停", systemImage: playback == nil ? "play.fill" : "pause.fill") {
                 if playback == nil {
                     startAudio()
@@ -503,7 +575,7 @@ struct LibraryReaderView: View {
             audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
             return
         }
-        guard playback == nil, canNarrate, book.pages.indices.contains(page),
+        guard !ritualFinished, playback == nil, canNarrate, book.pages.indices.contains(page),
               phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
               canRead || sleepMode, sleepPlayback.start() else { return }
         let id = UUID()
@@ -541,6 +613,14 @@ struct LibraryReaderView: View {
                         useDeviceNarration()
                         edition = nil
                     }
+                }
+                if bedtimeMinutes != nil && !ritualGreeted {
+                    ritualGreeted = true
+                    if let edition {
+                        goodnightClip = try? await client.goodnight(edition: edition, page: page + 1)
+                    }
+                    try Task.checkCancellation()
+                    await sayGoodnight(goodnightClip)
                 }
                 repeat {
                     try Task.checkCancellation()
@@ -587,6 +667,19 @@ struct LibraryReaderView: View {
                             selectedEdition = nil
                             narrations = []
                             hasChosenNarration = true
+                            goodnightClip = nil
+                            if let profile = store.family?.profileID,
+                               let preference = ReadAlongLocalPreferences(profile: profile).narration(for: item.versionID),
+                               let available = try? await client.narrations(for: item.readAlongVoiceBook),
+                               let selected = available.first(where: { $0.editionId == preference }) {
+                                do {
+                                    try await client.prepareCachedEdition(selected, for: item.readAlongVoiceBook)
+                                    narrations = available
+                                    selectedEdition = selected.editionId
+                                    edition = selected.editionId
+                                } catch is CancellationError { throw CancellationError() }
+                                catch { useDeviceNarration() }
+                            }
                             cachedPlaybackEdition = nil
                             page = 0
                             highlightedSentence = nil
@@ -598,6 +691,14 @@ struct LibraryReaderView: View {
                         sleepDeadline = nil
                         sleepMinutes = 0
                         if background { nowPlaying.disconnect() }
+                        if bedtimeMinutes != nil {
+                            ritualFinished = true
+                            if let edition {
+                                goodnightClip = try? await client.goodnight(edition: edition, page: page + 1)
+                            } else { goodnightClip = nil }
+                            try Task.checkCancellation()
+                            await sayGoodnight(goodnightClip)
+                        }
                         return
                     case let .advance(next):
                         turn(to: next)

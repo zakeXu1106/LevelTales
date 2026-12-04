@@ -981,6 +981,16 @@ def handle(db, actor, method, path, body):
         if method == "GET":
             return list_editions(db, actor, parts[1])
     if area == "editions" and method == "GET":
+        if count == 4 and parts[2] == "goodnight" and parts[3].isascii() and parts[3].isdigit() and len(parts[3]) <= 4:
+            edition, cast = edition_access(db, actor, parts[1], ready=True)
+            page = int(parts[3])
+            if not 1 <= page <= edition["page_count"]:
+                raise APIError(404, "not_found")
+            narrator = cast.get(page) or cast.get(None)
+            clip = one(db, "SELECT asset FROM voice_goodnight WHERE revision=?", (narrator["id"],))
+            if not clip:
+                raise APIError(404, "not_found")
+            return 200, read_media(db, clip["asset"], actor["family"])
         if count == 3 and parts[2] == "manifest":
             return manifest(db, actor, parts[1])
         if count == 3 and parts[2] == "download":
@@ -1186,11 +1196,24 @@ def _clone(db, job, injected, root):
     audio = synthesize_with_tracking(db, provider, row, profile, AB_TEXT if comparison else PREVIEW_TEXT,
                                      "zh-CN" if comparison else "en-US")
     duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
+    goodnight = None
+    if comparison:
+        # The fixed phrase never sends a child's name to the voice provider.
+        try:
+            clip = synthesize_with_tracking(db, provider, row, profile, "晚安，做个好梦。", "zh-CN")
+            goodnight = (clip, round(quality_check(clip, min_seconds=0.1, max_seconds=10) * 1000))
+        except (APIError, ProviderError):
+            # An optional clip cannot block enrollment. Device narration covers the missing clip.
+            goodnight = None
     with write_transaction(db):
         _clone_inputs(db, job)
         asset = store_media(db, actor, "preview", audio, round(duration * 1000), root=root)
         db.execute("UPDATE voice_revision SET preview_asset_id=?,state='preview_ready' WHERE id=?",
                    (asset, row["id"]))
+        if goodnight:
+            clip, milliseconds = goodnight
+            asset = store_media(db, actor, "goodnight", clip, milliseconds, root=root)
+            db.execute("INSERT INTO voice_goodnight(revision,asset) VALUES (?,?)", (row["id"], asset))
         if comparison:
             db.execute("UPDATE voice_comparison SET original_until=? WHERE revision=?",
                        (min(row["expires_at"], now() + AB_RETENTION_SECONDS), row["id"]))

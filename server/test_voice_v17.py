@@ -68,6 +68,34 @@ class VoiceV17Tests(TestCase):
         self.revoke()
         self.denied(self.child, "GET", path + "/download")
 
+    def test_goodnight_clip_is_private_and_deleted_with_voice_consent(self):
+        base = self.call
+
+        def comparison(actor, method, path, body=None):
+            if method == "POST" and path == "/voices":
+                body = {**body, "comparisonRelation": "mother", "keepOriginalForComparison": True}
+            return base(actor, method, path, body)
+
+        self.call = comparison
+        self.submit_voice()
+        self.run_worker()
+        self.call(self.owner, "GET", self.voice_path + "/original")
+        self.call(self.owner, "POST", self.voice_path + "/preview")
+        self.call(self.owner, "GET", self.voice_path + "/preview")
+        self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+        self.approve()
+        edition = self.request_edition()
+        self.run_worker()
+        path = "/editions/" + edition["editionId"] + "/goodnight/1"
+        self.assertTrue(self.call(self.child, "GET", path).startswith(b"RIFF"))
+        asset = self.db.execute("SELECT asset FROM voice_goodnight").fetchone()["asset"]
+        self.revoke()
+        self.denied(self.child, "GET", path)
+        self.assertIsNone(self.db.execute("SELECT asset FROM voice_goodnight").fetchone())
+        self.run_worker()
+        self.assertIsNotNone(self.db.execute(
+            "SELECT deleted_at FROM voice_media WHERE id=?", (asset,)).fetchone()["deleted_at"])
+
     def test_comparison_original_is_owner_only_and_retake_preserves_old_until_activation(self):
         base = self.call
         replacement = None

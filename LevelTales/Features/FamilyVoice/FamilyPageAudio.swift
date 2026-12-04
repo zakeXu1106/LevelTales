@@ -72,6 +72,11 @@ final class FamilyPageAudio: NSObject, AVAudioPlayerDelegate {
         try await playPiece(piece, progress: progress)
     }
 
+    func playClip(_ bytes: Data) async throws {
+        let player = try AVAudioPlayer(data: bytes)
+        try await playPiece(player) { _ in }
+    }
+
     private func validPosition(_ position: Double, duration: Double) -> Double {
         position.isFinite && position >= 0 && position < duration ? position : 0
     }
@@ -159,7 +164,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         speaker.usesApplicationAudioSession = true
     }
 
-    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0, voiceID: String? = nil,
+    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0, voiceID: String? = nil, volume: Float = 1,
                onSpeechIndex: @escaping (Int) -> Void = { _ in }) async throws {
         guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
             $0.language.caseInsensitiveCompare(language) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
@@ -171,6 +176,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         let base = range == nil ? 0 : requested
         let utterance = AVSpeechUtterance(string: suffix)
         utterance.voice = voice
+        utterance.volume = volume
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * playbackRate
         let id = ObjectIdentifier(utterance)
         try Task.checkCancellation()

@@ -141,10 +141,17 @@ struct ReadAlongHome<Parent: View>: View {
                 }
                 .buttonStyle(ReadAlongJelly(tone: .orange))
                 if evening {
-                    ParentAccessLink(tonightBooks.isEmpty ? "排今晚的书" : "今晚的书", systemImage: "moon.stars.fill") {
-                        ReadAlongTonightEditor(store: store)
-                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 48)
+                    NavigationLink {
+                        ReadAlongBedtime(store: store, tonight: tonightBooks, suggestion: first)
+                    } label: {
+                        Label("睡前仪式", systemImage: "moon.stars.fill").font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 48)
+                    }.buttonStyle(.plain)
                 }
+            }
+            if evening && tonightBooks.isEmpty {
+                ParentAccessLink("排今晚的书", systemImage: "list.bullet.circle.fill") { ReadAlongTonightEditor(store: store) }
+                    .font(.subheadline.weight(.semibold)).frame(minHeight: 48)
             }
         }
         .padding(14)

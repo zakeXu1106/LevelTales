@@ -360,6 +360,14 @@ final class FamilyVoiceClient: ObservableObject {
         return bytes
     }
 
+    func goodnight(edition: String, page: Int) async throws -> Data {
+        let (bytes, response) = try await data("/editions/\(edition)/goodnight/\(page)", method: "GET", body: nil)
+        guard response.mimeType == "audio/wav", bytes.count <= 960_000 else {
+            throw VoiceFailure("暂时不能播放晚安语音。")
+        }
+        return bytes
+    }
+
     func job(_ id: String) async throws -> VoiceJob { try await decode(VoiceJob.self, "/jobs/\(id)") }
 
     private func referenceKey(_ book: UUID, _ version: UUID) -> String {

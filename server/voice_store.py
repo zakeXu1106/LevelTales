@@ -70,6 +70,10 @@ CREATE TABLE IF NOT EXISTS voice_provider_activity (
     revision TEXT PRIMARY KEY REFERENCES voice_revision(id),
     last_used INTEGER, checked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS voice_goodnight (
+    revision TEXT PRIMARY KEY REFERENCES voice_revision(id),
+    asset TEXT NOT NULL REFERENCES voice_media(id)
+);
 CREATE TABLE IF NOT EXISTS voice_comparison (
     revision TEXT PRIMARY KEY REFERENCES voice_revision(id), relation TEXT NOT NULL,
     original_until INTEGER, original_requested_at INTEGER
@@ -521,6 +525,10 @@ def revoke_consent(db, actor, consent, action="consent_revoked", *, record=True)
                               (row["id"],)).fetchall()
         entries.extend(("media", segment["asset"], None) for segment in segments)
         db.execute("DELETE FROM read_along_revoice WHERE revision=?", (row["id"],))
+        goodnight = one(db, "SELECT asset FROM voice_goodnight WHERE revision=?", (row["id"],))
+        if goodnight:
+            entries.append(("media", goodnight["asset"], None))
+            db.execute("DELETE FROM voice_goodnight WHERE revision=?", (row["id"],))
         entries.extend([("media", row["source_asset_id"], None),
                         ("media", row["preview_asset_id"], None),
                         ("provider", row["voice_id"], consent["id"])])
