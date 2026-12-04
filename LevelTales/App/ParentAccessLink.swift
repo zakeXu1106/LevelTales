@@ -50,6 +50,8 @@ struct ParentAccessLink<Destination: View>: View {
     let systemImage: String
     let iconOnly: Bool
     let readAlongTone: SproutTone?
+    let featureDetail: String?
+    let mascot: SproutPose?
     @ViewBuilder let destination: () -> Destination
     @EnvironmentObject private var session: ParentSession
     @Environment(\.scenePhase) private var scene
@@ -57,12 +59,15 @@ struct ParentAccessLink<Destination: View>: View {
     @State private var showRetry = false
 
     init(_ title: String, systemImage: String, iconOnly: Bool = false,
-         readAlongTone: SproutTone? = nil, @ViewBuilder destination: @escaping () -> Destination) {
+         readAlongTone: SproutTone? = nil, featureDetail: String? = nil, mascot: SproutPose? = nil,
+         @ViewBuilder destination: @escaping () -> Destination) {
         self.title = title
         self.systemImage = systemImage
         self.destination = destination
         self.iconOnly = iconOnly
         self.readAlongTone = readAlongTone
+        self.featureDetail = featureDetail
+        self.mascot = mascot
     }
 
     var body: some View {
@@ -89,6 +94,18 @@ struct ParentAccessLink<Destination: View>: View {
             if iconOnly {
                 Label(title, systemImage: systemImage).labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
+            } else if let featureDetail {
+                HStack(spacing: 10) {
+                    if let mascot { SproutMascot(pose: mascot, size: 44) }
+                    else { Image(systemName: systemImage).font(.title2).accessibilityHidden(true) }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(SproutTheme.bookTitle)
+                        Text(featureDetail).font(SproutTheme.meta)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "lock.fill").font(.caption).accessibilityHidden(true)
+                }
+                .padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
             } else { Label(title, systemImage: systemImage) }
         }
     }

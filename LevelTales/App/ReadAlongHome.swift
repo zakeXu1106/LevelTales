@@ -79,6 +79,7 @@ struct ReadAlongHome<Parent: View>: View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 24) {
                 companion(greeting, theme: theme)
+                creationActions
                 let pick = books.first { $0.versionID == suggestion }
                 if let suggested = pick ?? books.first(where: \.isOriginalReadAlong) {
                     hero(evening: evening, suggested: suggested, recommended: pick != nil, theme: theme)
@@ -92,7 +93,6 @@ struct ReadAlongHome<Parent: View>: View {
                     }
                 }
                 languageEntries(theme, recommendation: suggestion)
-                creation(theme)
                 personalShelves
             }
             .padding(16)
@@ -312,15 +312,19 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func creation(_ theme: SproutTheme) -> some View {
-        VStack(spacing: 8) {
-            SproutMascot(pose: .point, size: 76)
-            Text("编一个只属于你的故事").font(SproutTheme.heading)
-            ParentAccessLink("AI 生成一本", systemImage: "sparkles", readAlongTone: .purple) {
+    private var creationActions: some View {
+        VStack(spacing: 12) {
+            ParentAccessLink("编一个我的故事", systemImage: "paintbrush.fill", readAlongTone: .purple,
+                             featureDetail: client.connected ? "AI 写故事、画插图" : "联网并连接家庭服务后可创作",
+                             mascot: .point) {
                 ReadAlongStudioView(store: store)
             }
-        }.frame(maxWidth: .infinity).padding(14)
-            .background(theme.ai.opacity(0.20), in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
+            ParentAccessLink("录一个家人的声音", systemImage: "mic.fill", readAlongTone: .green,
+                             featureDetail: client.connected ? "请家人本人录音授权" : "联网并连接家庭服务后可录音") {
+                if client.canManageVoices { VoiceEnrollmentView() }
+                else { FamilyVoiceView() }
+            }
+        }
     }
 
     private var personalShelves: some View {
