@@ -33,3 +33,7 @@ App 首启把 `seed/*.json` 导入 SwiftData/内存索引；导入逻辑写成�
 
 ## 完成定义
 build-steps 全部步骤验收通过 + `docs/build-steps-and-tests.md` 中全部单元测试用例通过 + PRD §12 的 P0 用例已走通（需 Apple Intelligence 真机的用例在模拟器不可测时，代码须有明确降级路径并标注 `// TODO(real-device)`）。
+
+## 项目交付约定
+
+每轮项目改动完成并验证后，把本轮改动提交到 Git，并推送到用户指定的交付分支。未另指定时，沿用 `origin/codex/leveltales-read-along-mvp`。确认远端提交后，使用该提交的完整 SHA 生成 GitHub 源码 ZIP 链接，校验可下载、可解压，并在最终回复提供该链接。只提交本轮范围内的改动。
