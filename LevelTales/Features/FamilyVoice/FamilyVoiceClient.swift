@@ -2,6 +2,18 @@ import Foundation
 import Combine
 import CryptoKit
 
+enum FamilyServiceConfiguration {
+    static var origin: URL? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "FamilyIdentityServiceURL") as? String,
+              let parts = URLComponents(string: value), parts.scheme == "https",
+              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+              parts.fragment == nil, parts.query == nil, ["", "/"].contains(parts.path) else { return nil }
+        var canonical = parts
+        canonical.path = ""
+        return canonical.url
+    }
+}
+
 struct VoiceBook {
     let id: UUID
     let versionID: UUID
@@ -124,6 +136,8 @@ final class FamilyVoiceClient: ObservableObject {
     static let shared = FamilyVoiceClient()
 
     @Published private(set) var connected = false
+    @Published private(set) var catalogUser = FamilyAudioSessionKeychain.catalogUser
+    var catalogSignedIn: Bool { catalogUser != nil || connected }
     @Published private(set) var isParentSession = false
     @Published private(set) var canManageVoices = false
     @Published private(set) var voices: [FamilyVoice] = []
@@ -151,13 +165,17 @@ final class FamilyVoiceClient: ObservableObject {
         session = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
         configuration.timeoutIntervalForResource = 180
         audioSession = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
-        if let saved = FamilyAudioSessionKeychain.load(), FamilyAudioCachePolicy.validDigest(saved.scope) {
+        if let saved = FamilyAudioSessionKeychain.load(),
+           saved.address == FamilyServiceConfiguration.origin,
+           FamilyAudioCachePolicy.validDigest(saved.scope) {
             origin = saved.address
             bearer = saved.token
             cacheScope = saved.scope
             connected = true
             let attempt = generation
             Task { [weak self] in await self?.restore(attempt) }
+        } else {
+            FamilyAudioSessionKeychain.clear()
         }
     }
 
@@ -180,22 +198,26 @@ final class FamilyVoiceClient: ObservableObject {
         libraryScope = nil
     }
 
-    func connect(address: String, token: String) async throws {
-        disconnect()
-        guard let components = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let host = components.host, !host.isEmpty,
-              components.user == nil, components.password == nil, components.query == nil,
-              components.fragment == nil, ["", "/"].contains(components.path),
-              let url = components.url else { throw VoiceFailure("请输入私有服务的完整地址。") }
-        var secure = components.scheme == "https"
-        #if DEBUG
-        secure = secure || (components.scheme == "http" && ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host))
-        #endif
-        guard secure else { throw VoiceFailure("请使用 HTTPS。调试版模拟器也支持本机回环 HTTP。") }
-        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty, token.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
-            throw VoiceFailure("请输入由私有服务发放的本人会话令牌。")
+    func rememberCatalogUser(_ user: String) throws {
+        guard !user.isEmpty, FamilyAudioSessionKeychain.saveCatalogUser(user) else {
+            throw VoiceFailure("无法在本机保存 Apple 登录，请重试。")
         }
+        if catalogUser != nil && catalogUser != user { disconnect() }
+        catalogUser = user
+    }
+
+    func signOut() {
+        FamilyAudioSessionKeychain.clearCatalogUser()
+        catalogUser = nil
+        disconnect()
+    }
+
+    func connect(token: String) async throws {
+        guard let url = FamilyServiceConfiguration.origin else { throw VoiceFailure("家庭云功能暂不可用。") }
+        guard !token.isEmpty, token.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+            throw VoiceFailure("家庭身份未能确认，请重新登录。")
+        }
+        disconnect()
         let attempt = generation
         origin = url
         bearer = token

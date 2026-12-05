@@ -1,0 +1,2 @@
+LEVELTALES_FAMILY_SERVICE_URL =
+#include? "FamilyService-Debug.local.xcconfig"

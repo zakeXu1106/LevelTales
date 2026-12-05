@@ -82,8 +82,13 @@ struct LibraryReaderView: View {
     @State private var problem: String?
     @State private var retry = 0
 
+    private var hasCatalogAccess: Bool {
+        !readAlong || ReadAlongCatalogAccess.permits(book.versionID, bundled: book.isOriginalReadAlong,
+                                                    signedIn: client.catalogSignedIn)
+    }
+
     private var canRead: Bool {
-        book.pages.indices.contains(page) && (phase == .active || sleepMode) &&
+        hasCatalogAccess && book.pages.indices.contains(page) && (phase == .active || sleepMode) &&
             (scope == nil || (scope == client.libraryScope && verified == page))
     }
 
@@ -132,6 +137,9 @@ struct LibraryReaderView: View {
             stopAudio()
             nowPlaying.disconnect()
             save()
+        }
+        .onChange(of: hasCatalogAccess) { _, allowed in
+            if !allowed { stopGoodnightAudio(); stopAudio(); nowPlaying.disconnect(); bedtimeScreen = false }
         }
         .onChange(of: playbackSpeed) { configurePlaybackSpeed() }
         .onChange(of: phase) { _, new in
@@ -224,7 +232,10 @@ struct LibraryReaderView: View {
 
     private var readerContent: some View {
         ScrollView {
-            if canRead {
+            if !hasCatalogAccess {
+                SproutMessage(text: ReadAlongCatalogAccess.previewMessage)
+                ParentAccessLink("使用 Apple 登录", systemImage: "person.crop.circle.fill") { FamilySignInView() }
+            } else if canRead {
                 readerPage
             } else if let problem {
                 ContentUnavailableView {
@@ -364,7 +375,7 @@ struct LibraryReaderView: View {
             }
             if scope == nil {
                 Menu("播放列表（\(queue.editions.count)）", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    let candidates = store.books.filter {
+                    let candidates = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter {
                         $0.versionID != book.versionID && ($0.shelvedAt != nil || ReadAlongBook.title($0.versionID) != nil)
                     }
                     ForEach(candidates, id: \.versionID) { item in
@@ -633,7 +644,7 @@ struct LibraryReaderView: View {
             audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
             return
         }
-        guard !ritualFinished, playback == nil, canNarrate, book.pages.indices.contains(page),
+        guard hasCatalogAccess, !ritualFinished, playback == nil, canNarrate, book.pages.indices.contains(page),
               phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
               canRead || sleepMode, sleepPlayback.start() else { return }
         let id = UUID()
@@ -722,7 +733,7 @@ struct LibraryReaderView: View {
                         speechIndex = 0
                         save(finish: true)
                         if readAlong, scope == nil, let next = queue.next(),
-                           let item = store.books.first(where: { $0.versionID == next }) {
+                           let item = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).first(where: { $0.versionID == next }) {
                             queuedBook = item
                             edition = nil
                             selectedEdition = nil
@@ -827,7 +838,9 @@ struct LibraryReaderView: View {
         if readAlong { listeningStarted = .now }
         coverageFromSpeech = true
         coverageStart = Double(speechIndex) / Double(max(1, text.utf16.count))
-        try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex, voiceID: temporaryVoice) { offset in
+        let rate = readAlong && book.language.hasPrefix("zh") ? ReadAlongTemporarySpeech.rate(multiplier: Float(playbackSpeed)) : nil
+        try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex,
+                                    voiceID: temporaryVoice, rate: rate) { offset in
             guard playbackID == id, page == playingPage else { return }
             speechIndex = offset
             let prefix = String(decoding: text.utf16.prefix(offset), as: UTF16.self)

@@ -179,23 +179,34 @@ struct ReadAlongShelf<Creation: View>: View {
     var favoritesOnly = false
     var recommendation: UUID?
     @ViewBuilder let creation: () -> Creation
+    @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.sproutTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("readAlong.lastLanguage") private var rememberedLanguage = ReadAlongLanguage.chinese.rawValue
     @State private var age: ReadAlongAgeFilter = .all
     @State private var voice: ReadAlongVoiceFilter = .all
-    @State private var selectedLanguage: ReadAlongLanguage?
-    @State private var configured = false
+    @State private var selectedLanguage: ReadAlongLanguageRange?
 
-    private var language: ReadAlongLanguage {
-        selectedLanguage ?? entryLanguage ?? ReadAlongLanguage(rawValue: rememberedLanguage) ?? .chinese
+    private var language: ReadAlongLanguageRange {
+        if let selectedLanguage { return selectedLanguage }
+        switch entryLanguage {
+        case .chinese: return .chinese
+        case .english: return .english
+        case nil: return .all
+        }
     }
+
     private var languageTabs: Bool { topic == nil && !favoritesOnly }
+
+    private var shelfBooks: [LibraryBook] {
+        store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter { book in
+            if languageTabs { return book.isOriginalReadAlong && language.includes(.init(locale: book.language)) }
+            if favoritesOnly { return book.shelvedAt != nil }
+            return topic.map { ReadAlongTopic(category: book.category) == $0 } ?? true
+        }
+    }
+
     private var filtered: [LibraryBook] {
-        store.readAlongBooks.filter { book in
-            if languageTabs && ReadAlongLanguage(locale: book.language) != language { return false }
-            if favoritesOnly && book.shelvedAt == nil { return false }
-            if let topic, ReadAlongTopic(category: book.category) != topic { return false }
+        shelfBooks.filter { book in
             let ids = editions.byBook[book.versionID, default: []].flatMap { $0.voiceIds ?? [] }
             let equipped = voice != .device || ReadAlongApprovedAudio.hasEdition(book.versionID)
             return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) &&
@@ -212,6 +223,7 @@ struct ReadAlongShelf<Creation: View>: View {
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 18) {
+                if languageTabs && !client.catalogSignedIn { catalogTrialNotice }
                 if languageTabs { tabs }
                 filters
                 if filtered.isEmpty { empty }
@@ -231,30 +243,32 @@ struct ReadAlongShelf<Creation: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .onAppear {
-            guard !configured else { return }
-            configured = true
-            if languageTabs { age = .init(months: store.ageMonths) }
-            if let entryLanguage { rememberedLanguage = entryLanguage.rawValue }
-        }
     }
 
     private var tabs: some View {
         HStack(spacing: 12) {
-            ForEach(ReadAlongLanguage.allCases) { item in
+            ForEach(ReadAlongLanguageRange.allCases) { item in
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                         selectedLanguage = item
-                        rememberedLanguage = item.rawValue
                     }
-                    SproutFeedback.shared.say(item.title, locale: item.rawValue, theme: theme)
+                    SproutFeedback.shared.say(item.title, theme: theme)
                 } label: {
                     Label(item.title, systemImage: "book.fill").font(SproutTheme.bookTitle)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background((item == .chinese ? theme.chinese : theme.english).opacity(item == language ? 0.45 : 0.13), in: Capsule())
+                        .background((item == .all ? theme.green : item == .chinese ? theme.chinese : theme.english).opacity(item == language ? 0.45 : 0.13), in: Capsule())
                 }.buttonStyle(.plain).accessibilityAddTraits(item == language ? .isSelected : [])
             }
         }
+    }
+
+    private var catalogTrialNotice: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(ReadAlongCatalogAccess.previewMessage).font(SproutTheme.bookTitle)
+            ParentAccessLink("使用 Apple 登录", systemImage: "person.crop.circle.fill", readAlongTone: .green) {
+                FamilySignInView()
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).modifier(SproutCard())
     }
 
     private var filters: some View {
@@ -328,11 +342,7 @@ struct ReadAlongShelf<Creation: View>: View {
     @ViewBuilder private var empty: some View {
         if voice != .all {
             SproutMessage(text: "这里还没有这个声音的绘本。")
-            if let book = store.readAlongBooks.first(where: { item in
-                (!languageTabs || ReadAlongLanguage(locale: item.language) == language) &&
-                    (!favoritesOnly || item.shelvedAt != nil) &&
-                    (topic == nil || ReadAlongTopic(category: item.category) == topic)
-            }) {
+            if let book = shelfBooks.first {
                 NavigationLink {
                     LibraryReaderView(store: store, book: book, autoplay: true, deviceOnly: true)
                 } label: { Label("用设备声听也很好", systemImage: "play.fill") }.buttonStyle(ReadAlongJelly())
@@ -446,9 +456,11 @@ struct ReadAlongBookDetails: View {
                 } else if let approved = ReadAlongApprovedAudio.track(book.versionID, page: 0) {
                     url = approved.0
                 } else if let profile = store.family?.profileID {
+                    let voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language)
                     try await ReadAlongDeviceAudio().prepare(book: book.id, revision: book.versionID, profile: profile,
-                        locale: book.language, pages: book.pages, pageOnly: 0)
-                    url = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: 0)?.0
+                        locale: book.language, pages: book.pages, voiceID: voice, pageOnly: 0)
+                    url = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile,
+                                                     page: 0, voiceID: voice)?.0
                 } else { url = nil }
                 guard let url else { throw VoiceFailure("这段声音暂时还不能试听。") }
                 try Task.checkCancellation()

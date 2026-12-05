@@ -7,6 +7,16 @@ enum ReadAlongPlaybackRate: Double, CaseIterable {
     static func allowed(_ value: Double) -> Double { Self(rawValue: value)?.rawValue ?? normal.rawValue }
 }
 
+enum ReadAlongTemporarySpeech {
+    static func rate(multiplier: Float = 1) -> Float {
+        if multiplier < 1 { return 0.45 }
+        if multiplier > 1 { return 0.50 }
+        return 0.47
+    }
+
+    static let settingsPath = "设置 → 辅助功能 → 阅读与朗读（部分版本为「朗读内容」）→ 声音 → 中文。请选择已标记为增强版或高级版的音色并下载。"
+}
+
 struct ReadAlongListeningBudget {
     static let limitKey = "readAlong.listening.limit"
     private static let dayKey = "readAlong.listening.day"
@@ -35,6 +45,7 @@ struct ReadAlongListeningBudget {
 
 #if canImport(SwiftUI)
 import SwiftUI
+import UIKit
 
 struct ReadAlongListeningSettings: View {
     @AppStorage(ReadAlongPlaybackRate.key) private var rate = ReadAlongPlaybackRate.normal.rawValue
@@ -51,6 +62,18 @@ struct ReadAlongListeningSettings: View {
                 }
             }
             Text("之后播放按新语速变速，已下载的音频可以继续使用。").font(.footnote).foregroundStyle(.secondary)
+            NavigationLink("下载增强版语音可提升朗读音质") {
+                Form {
+                    Text(ReadAlongTemporarySpeech.settingsPath)
+                    Button("打开 iPhone 设置") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    Text("系统会打开 App 设置，请返回系统设置首页后按上方路径操作。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }.navigationTitle("增强版语音")
+            }
             Picker("每日收听上限", selection: $limit) {
                 Text("不限制").tag(0)
                 ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) 分钟").tag($0) }

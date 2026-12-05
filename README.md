@@ -29,11 +29,18 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 worker
 python3 -m server.app --db .leveltales-local/family.sqlite3 provision --role parent --verified-adult
 ```
 
-模拟器中从家长空间进入家庭声音，以 `http://127.0.0.1:8765` 和输出的本人 token 连接。令牌仅在测试者本机使用。授权人完成挑战、授权声明与样本步骤，试听并启用后，在书的详情页确认对应正文、选择声音并生成有声版。任务完成后逐页播放。撤销授权后再打开该音轨，可检查取流是否已被拒绝。夹具播放的是测试音，不能用来评估家人音色或教学发音。
+命令行签发的测试凭据用于命令行及运营操作。iPhone App 使用 Apple 登录。从家长空间进入家庭账号，完成 Apple 登录和独立成年身份核验后，在家庭声音中录制授权、试听并启用。录制、撤回和删模型仍在受保护流程内。夹具音频用于验证流程，真实音色和发音另行验收。
 
-同一台 Mac 的浏览器可访问 `http://127.0.0.1:8765/ops`。用同样的 provision 命令分别签发 admin_editor、admin_reviewer 或 admin_ops 测试会话，依角色编目、审核或查看删除任务。服务只监听回环地址。真实设备的私有 HTTPS 服务和证书需另行配置。
+同一台 Mac 的浏览器可访问 `http://127.0.0.1:8765/ops`。用 provision 命令分别签发 admin_editor、admin_reviewer 或 admin_ops 测试会话，依角色编目、审核或查看删除任务。服务默认只监听回环。App 联调需要配置受信任的 HTTPS 入口。
 
-可选 Apple 登录需要为 App 配置 Sign in with Apple capability、Info.plist 字段 FamilyIdentityServiceURL（受信任的私有 HTTPS 地址），服务端设置 LEVELTALES_APPLE_CLIENT_ID 为 App bundle ID 并安装 PyJWT[crypto] 2.10 至 2.x。首次登录获取登记编号。管理员独立核验成年人和 Apple 账号归属后，使用 `python3 -m server.identity --help` 所列参数签发限时核验结果。家庭邀请绑定被邀请人的登记编号。
+使用拥有 Sign in with Apple 能力的 Apple Developer Team 签名。为对应构建选择 `LevelTales/App/FamilyService-Debug.local.xcconfig` 或 `FamilyService-Release.local.xcconfig`，写入自己的 HTTPS 域名。以下 `example.invalid` 是配置示例。
+
+```xcconfig
+FAMILY_SERVICE_SLASH = /
+LEVELTALES_FAMILY_SERVICE_URL = https:$(FAMILY_SERVICE_SLASH)$(FAMILY_SERVICE_SLASH)example.invalid
+```
+
+服务端将 `LEVELTALES_APPLE_CLIENT_ID` 设为 App 的 Bundle ID，并安装 `PyJWT[crypto]` 2.10 至 2.x。Apple 登录可解锁本机书库。连接家庭云后，首次登录会显示独立核验的登记编号。管理员核验成年人和账号归属后，使用 `python3 -m server.identity --help` 所列参数录入限时核验结果。
 
 ## 验证与数据
 
@@ -247,3 +254,13 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 serve
 | F5 缓存和断网 | 用未随包提供已审核旁白的测试构建，先下载再删缓存，断网重开绘本。播放页显示「临时设备朗读（音质较差）」和重新下载入口。恢复网络后重试下载，下一次播放使用审核旁白。随包携带的已审核旁白也需单独验证离线可播。 | ☐ 通过 / ☐ 失败 |
 
 [反馈修复与旁白发布说明](docs/read-along-feedback-fixes.md)
+
+
+## 12 月 5 日 F6–F8 回归
+
+| 项目 | 真机操作 | 记录 |
+| --- | --- | --- |
+| F6 正式版入口 | 用 Release 构建打开家庭声音，检查声音列表、添加声音及未登录提示。按 Apple 登录流程完成身份验证，界面全程无需填写后端地址。确认家庭共享与邀请入口隐藏。 | ☐ 通过 / ☐ 失败 |
+| F7 游客与登录 | 退出后点「查看全部绘本」，默认显示 3 本及登录提示。经家长门完成 Apple 登录后，返回书馆检查全部 10 本、中文和英文各 5 本；再切声音过滤、退出及复测历史与播放队列。 | ☐ 通过 / ☐ 失败 |
+| F8 语言选择 | 「每日一本」和「随机听」分别选择英文，连续随机 5 次。改变每日推荐的范围并重启 App，两处各自的语言设置仍保留。 | ☐ 通过 / ☐ 失败 |
+| F1 临时朗读 | 选择无已审核旁白的中文书，分别在有增强语音与无增强语音的设备上试听；保持临时朗读标注。从家长侧收听设置查看下载指引。 | ☐ 通过 / ☐ 失败 |

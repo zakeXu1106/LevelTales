@@ -24,3 +24,6 @@ Package.resolved
 __pycache__/
 *.py[cod]
 .leveltales-local/
+
+# Private service origins supplied to Xcode per configuration
+LevelTales/App/FamilyService-*.local.xcconfig

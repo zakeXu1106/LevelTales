@@ -5,8 +5,6 @@ import SwiftUI
 struct FamilyVoiceView: View {
     @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
-    @State private var address = ""
-    @State private var token = ""
     @State private var busy = false
     @State private var message: String?
     @State private var pendingConsents: [String] = []
@@ -15,10 +13,6 @@ struct FamilyVoiceView: View {
     var body: some View {
         Form {
             if client.connected {
-                Section("已连接的私有服务") {
-                    Text(client.address)
-                    Button("断开本机会话") { client.disconnect() }
-                }
                 Section("家庭成员的声音") {
                     ForEach(client.voices) { voice in
                         NavigationLink {
@@ -51,21 +45,9 @@ struct FamilyVoiceView: View {
                 }
                 if let deletionJob { VoiceJobView(jobID: deletionJob) { _ in } }
             } else {
-                Section("私有开发服务") {
-                    Text("使用前请确认这是你信任的家庭服务。")
-                    TextField("服务地址", text: $address)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    SecureField("本人短期会话令牌", text: $token)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("连接") {
-                        act {
-                            try await client.connect(address: address, token: token)
-                            token = ""
-                        }
-                    }.disabled(token.isEmpty || address.isEmpty || busy)
-                }
+                Text("请先使用 Apple 登录，并完成本人的成年身份核验。")
+                NavigationLink("使用 Apple 登录") { FamilySignInView() }
             }
-            NavigationLink("家庭账号与邀请") { FamilySignInView() }
             if busy { ProgressView() }
             if let message { Text(message).foregroundStyle(.red) }
         }
@@ -79,7 +61,6 @@ struct FamilyVoiceView: View {
             if client.connected && phase == .active { await refresh() }
         }
         .refreshable { await refresh() }
-        .onDisappear { token = "" }
     }
 
     private func reload() async throws {

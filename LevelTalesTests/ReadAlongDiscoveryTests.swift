@@ -12,6 +12,36 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10, bedtime: 30), .bedtime)
     }
 
+    func testCatalogGrantsExactlyThreeGuestOriginalsAndTenAfterAppleSignIn() {
+        let originals = (1...10).map {
+            UUID(uuidString: String(format: "63b8939c-185b-44d5-8c1e-8b847963%04x", $0))!
+        }
+        let trial = originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: false) }
+        XCTAssertEqual(Set(trial), ReadAlongCatalogAccess.previewRevisions)
+        XCTAssertEqual(trial.count, 3)
+        XCTAssertEqual(originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: true) }.count, 10)
+        XCTAssertTrue(ReadAlongCatalogAccess.permits(UUID(), bundled: false, signedIn: false))
+    }
+
+    func testEnglishRandomPoolAndDailyRecommendationIgnoreChineseCandidates() {
+        let chinese = ReadAlongEditorial.Candidate(id: UUID(), revision: UUID(), language: .chinese, age: .all)
+        let english = ReadAlongEditorial.Candidate(id: UUID(), revision: UUID(), language: .english, age: .all)
+        let alternatives = [chinese, english]
+        let range = ReadAlongLanguageRange(rawValue: "english")!
+        let pool = range.pool(alternatives, languageOf: { $0.language })
+        for _ in 1...5 { XCTAssertEqual(pool.randomElement()?.revision, english.revision) }
+        let schedule = ReadAlongEditorial()
+        XCTAssertEqual(schedule.choose(from: alternatives, age: .all, history: [:], range: range), english.revision)
+        XCTAssertNil(schedule.choose(from: [chinese], age: .all, history: [:], range: range))
+        XCTAssertEqual(ReadAlongLanguageRange.all.pool(alternatives, languageOf: { $0.language }).count, 2)
+    }
+
+    func testTemporaryMandarinSpeechUsesConstrainedRates() {
+        XCTAssertEqual(ReadAlongTemporarySpeech.rate(multiplier: 0.8), 0.45)
+        XCTAssertEqual(ReadAlongTemporarySpeech.rate(), 0.47)
+        XCTAssertEqual(ReadAlongTemporarySpeech.rate(multiplier: 1.2), 0.50)
+    }
+
     func testDefaultNarrationRateHasThreeSupportedSteps() {
         XCTAssertEqual(ReadAlongPlaybackRate.allCases.map(\.rawValue), [0.8, 1.0, 1.2])
         XCTAssertEqual(ReadAlongPlaybackRate.allowed(1.25), 1.0)

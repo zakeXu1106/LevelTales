@@ -646,8 +646,9 @@ struct ReadAlongStudioView: View {
         let locale = story.brief.language == "en" ? "en-US" : "zh-CN"
         if story.editionId == nil {
             do {
+                let voice = ReadAlongDeviceAudio.temporaryVoice(locale: locale)
                 try await ReadAlongDeviceAudio().prepare(book: book, revision: version, profile: profile,
-                                                        locale: locale, pages: story.pages)
+                                                        locale: locale, pages: story.pages, voiceID: voice)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

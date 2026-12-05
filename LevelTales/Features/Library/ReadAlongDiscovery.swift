@@ -9,6 +9,49 @@ enum ReadAlongLanguage: String, CaseIterable, Identifiable, Codable {
     init(locale: String) { self = locale.hasPrefix("zh") ? .chinese : .english }
 }
 
+enum ReadAlongCatalogAccess {
+    static let previewMessage = "试听 3 本 · 登录后解锁全部 10 本"
+    static let previewRevisions: Set<UUID> = Set([
+        "63b8939c-185b-44d5-8c1e-8b8479630001",
+        "63b8939c-185b-44d5-8c1e-8b8479630005",
+        "63b8939c-185b-44d5-8c1e-8b8479630006",
+    ].compactMap(UUID.init(uuidString:)))
+
+    static func permits(_ version: UUID, bundled: Bool, signedIn: Bool) -> Bool {
+        !bundled || signedIn || previewRevisions.contains(version)
+    }
+}
+
+enum ReadAlongLanguageRange: String, CaseIterable, Identifiable {
+    case all, chinese, english
+    static let dailyKey = "readAlong.dailyLanguageRange"
+    static let randomKey = "readAlong.randomLanguageRange"
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .all: "所有"
+        case .chinese: "中文"
+        case .english: "英文"
+        }
+    }
+
+    var language: ReadAlongLanguage? {
+        switch self {
+        case .all: nil
+        case .chinese: .chinese
+        case .english: .english
+        }
+    }
+
+    func includes(_ candidate: ReadAlongLanguage) -> Bool {
+        language.map { $0 == candidate } ?? true
+    }
+
+    func pool<Item>(_ books: [Item], languageOf: (Item) -> ReadAlongLanguage) -> [Item] {
+        books.filter { includes(languageOf($0)) }
+    }
+}
+
 enum ReadAlongTopic: String, CaseIterable, Identifiable, Codable {
     case bedtime, animals, habits, adventure
     var id: Self { self }
@@ -176,26 +219,30 @@ struct ReadAlongEditorial: Decodable {
     }
 
     func choose(from books: [Candidate], age: ReadAlongAgeFilter, history: [UUID: Date],
-                at now: Date = .now, calendar: Calendar = .current) -> UUID? {
+                at now: Date = .now, calendar: Calendar = .current,
+                range: ReadAlongLanguageRange = .all) -> UUID? {
         let today = calendar.startOfDay(for: now)
         let limit = calendar.date(byAdding: .day, value: -7, to: today) ?? today
         let day = Self.isoDay(now, timeZone: calendar.timeZone)
         let epoch = Date(timeIntervalSince1970: 0)
         let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: epoch), to: today).day ?? 0
-        let language: ReadAlongLanguage = offset.isMultiple(of: 2) ? .chinese : .english
+        let rotation: ReadAlongLanguage = offset.isMultiple(of: 2) ? .chinese : .english
+        let language = range.language ?? rotation
         let available = books.filter { book in
-            book.language == language &&
+            range.includes(book.language) &&
                 !(history[book.id].map { $0 >= limit && $0 < today } ?? false)
         }
         let configured = recommendations.first { $0.day == day && $0.age == age && $0.language == language }
             ?? recommendations.first { $0.day == day && $0.age == .all && $0.language == language }
-        if let configured, available.contains(where: { $0.revision == configured.versionId && (age == .all || $0.age == age || $0.age == .all) }) {
+        if let configured, available.contains(where: { $0.revision == configured.versionId && $0.language == language && (age == .all || $0.age == age || $0.age == .all) }) {
             return configured.versionId
         }
-        let eligible = available.filter { age == .all || $0.age == age || $0.age == .all }
-            .sorted { $0.revision.uuidString < $1.revision.uuidString }
+        let ageMatches = available.filter { age == .all || $0.age == age || $0.age == .all }
+        let preferred = ageMatches.filter { $0.language == language }
+        let eligible = (preferred.isEmpty ? ageMatches : preferred).sorted { $0.revision.uuidString < $1.revision.uuidString }
         guard !eligible.isEmpty else { return nil }
-        let index = ((offset / 2) % eligible.count + eligible.count) % eligible.count
+        let dayIndex = range == .all ? offset / 2 : offset
+        let index = ((dayIndex % eligible.count) + eligible.count) % eligible.count
         return eligible[index].revision
     }
 }

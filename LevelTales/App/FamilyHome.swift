@@ -62,6 +62,9 @@ struct FamilyHome: View {
         .task(id: store.family?.profileID) {
             await checkAccountDeletionThenLoadProfile()
         }
+        .task(id: phase) {
+            if phase == .active { await FamilyVoiceClient.shared.validateCatalogAppleCredential() }
+        }
         .onChange(of: phase) { _, phase in
             parentSession.sceneChanged(phase)
             if phase == .active && (pendingLocalDeletion || !pendingRemoteDeletion.isEmpty) {
@@ -346,7 +349,7 @@ struct FamilyHome: View {
             do {
                 if !AccountDeletionLocalCleanup.isPending { _ = try await AccountDeletionLocalCleanup.recoverReceipt() }
                 if AccountDeletionLocalCleanup.isPending {
-                    FamilyVoiceClient.shared.disconnect()
+                    FamilyVoiceClient.shared.signOut()
                     try AccountDeletionLocalCleanup.finish(clearDeletedAccount)
                 }
             } catch is CancellationError {

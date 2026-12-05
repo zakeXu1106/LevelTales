@@ -7,38 +7,54 @@ struct FamilyAudioSessionKeychain: Codable {
     let token: String
     let scope: String
 
-    private static var query: [String: Any] {
+    private static func query(account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "com.xiaoya.LevelTales.family-session",
-            kSecAttrAccount as String: "current"
+            kSecAttrAccount as String: account
         ]
     }
 
-    static func load() -> Self? {
-        var query = query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+    private static func read(account: String) -> Data? {
+        var item = query(account: account)
+        item[kSecReturnData as String] = true
+        item[kSecMatchLimit as String] = kSecMatchLimitOne
         var stored: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &stored) == errSecSuccess,
-              let data = stored as? Data else { return nil }
-        return try? JSONDecoder().decode(Self.self, from: data)
+        guard SecItemCopyMatching(item as CFDictionary, &stored) == errSecSuccess else { return nil }
+        return stored as? Data
+    }
+
+    private static func write(_ data: Data, account: String) -> Bool {
+        let match = query(account: account)
+        var item = match
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            return SecItemUpdate(match as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess
+        }
+        return status == errSecSuccess
+    }
+
+    static func load() -> Self? {
+        read(account: "current").flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
     }
 
     @discardableResult
     func save() -> Bool {
         guard let data = try? JSONEncoder().encode(self) else { return false }
-        var item = Self.query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
-        if status == errSecDuplicateItem {
-            return SecItemUpdate(Self.query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess
-        }
-        return status == errSecSuccess
+        return Self.write(data, account: "current")
     }
 
-    static func clear() {
-        SecItemDelete(query as CFDictionary)
+    static func clear() { SecItemDelete(query(account: "current") as CFDictionary) }
+
+    static var catalogUser: String? {
+        read(account: "catalog-apple").flatMap { String(data: $0, encoding: .utf8) }
     }
+
+    static func saveCatalogUser(_ user: String) -> Bool {
+        write(Data(user.utf8), account: "catalog-apple")
+    }
+
+    static func clearCatalogUser() { SecItemDelete(query(account: "catalog-apple") as CFDictionary) }
 }

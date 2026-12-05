@@ -164,7 +164,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         speaker.usesApplicationAudioSession = true
     }
 
-    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0, voiceID: String? = nil, volume: Float = 1,
+    func speak(_ text: String, language: String, fromSpeechIndex offset: Int = 0, voiceID: String? = nil, volume: Float = 1, rate: Float? = nil,
                onSpeechIndex: @escaping (Int) -> Void = { _ in }) async throws {
         guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
             $0.language.caseInsensitiveCompare(language) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
@@ -177,7 +177,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
         let utterance = AVSpeechUtterance(string: suffix)
         utterance.voice = voice
         utterance.volume = volume
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * playbackRate
+        utterance.rate = rate ?? AVSpeechUtteranceDefaultSpeechRate * playbackRate
         let id = ObjectIdentifier(utterance)
         try Task.checkCancellation()
         try await withTaskCancellationHandler {

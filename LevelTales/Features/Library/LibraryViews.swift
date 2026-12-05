@@ -6,12 +6,14 @@ struct LibraryView: View {
     @State private var tab = 0
     @State private var category = "全部"
     private var selection: [LibraryBook] {
+        let learning = ProductScope.current.learningEnabled
+        let inventory = learning ? store.books : store.playableReadAlongBooks(signedIn: client.catalogSignedIn)
         if tab == 1 {
-            return store.books.filter { $0.shelvedAt != nil }.sorted { ($0.shelvedAt ?? .distantPast) < ($1.shelvedAt ?? .distantPast) }
+            return inventory.filter { $0.shelvedAt != nil }
+                .sorted { ($0.shelvedAt ?? .distantPast) < ($1.shelvedAt ?? .distantPast) }
         }
-        return store.books.filter { book in
-            ProductScope.current.learningEnabled ? book.featured && ReadAlongBook.title(book.versionID) == nil
-                                                : ReadAlongBook.title(book.versionID) != nil
+        return inventory.filter { book in
+            learning ? book.featured && !book.isOriginalReadAlong : book.isOriginalReadAlong
         }
     }
     private var categories: [String] { ["全部"] + Set(selection.map(\.category)).sorted() }

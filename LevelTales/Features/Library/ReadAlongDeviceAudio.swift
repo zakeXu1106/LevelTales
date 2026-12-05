@@ -6,19 +6,23 @@ import Foundation
 final class ReadAlongDeviceAudio {
     private let speaker = AVSpeechSynthesizer()
 
-    static func systemVoices(locale: String) -> [AVSpeechSynthesisVoice] {
-        let installed = AVSpeechSynthesisVoice.speechVoices().filter {
+    private static func installedVoices(locale: String) -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().filter {
             $0.language.caseInsensitiveCompare(locale) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
         }
-        return Array(installed.sorted {
-            if $0.quality != $1.quality { return $0.quality.rawValue > $1.quality.rawValue }
-            return $0.identifier < $1.identifier
-        }.prefix(3))
     }
 
     static func temporaryVoice(locale: String) -> String? {
-        let installed = systemVoices(locale: locale)
-        return (installed.first { $0.gender == .female } ?? installed.first)?.identifier
+        let installed = installedVoices(locale: locale)
+        if locale.hasPrefix("zh"), let enhanced = installed
+            .filter({ $0.quality == .premium || $0.quality == .enhanced })
+            .sorted(by: { $0.quality.rawValue > $1.quality.rawValue }).first {
+            return enhanced.identifier
+        }
+        if let fallback = AVSpeechSynthesisVoice(language: locale), !fallback.voiceTraits.contains(.isPersonalVoice) {
+            return fallback.identifier
+        }
+        return installed.first?.identifier
     }
 
     func prepare(book: UUID, revision: UUID, profile: UUID, locale: String, pages: [String],
@@ -27,7 +31,8 @@ final class ReadAlongDeviceAudio {
             ? AVSpeechSynthesisVoice.speechVoices().first {
                 $0.language.caseInsensitiveCompare(locale) == .orderedSame && !$0.voiceTraits.contains(.isPersonalVoice)
             }
-            : Self.systemVoices(locale: locale).first { $0.identifier == voiceID }
+            : Self.installedVoices(locale: locale).first { $0.identifier == voiceID }
+                ?? AVSpeechSynthesisVoice(identifier: voiceID ?? "")
         guard let voice else { throw VoiceFailure("这台设备暂时没有这本绘本所选的朗读声音。") }
 
         let folder = Self.directory(profile: profile, key: Self.key(book, revision, voiceID))
@@ -71,7 +76,7 @@ final class ReadAlongDeviceAudio {
             let start = writer.duration
             let utterance = AVSpeechUtterance(string: sentence)
             utterance.voice = voice
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+            utterance.rate = voice.language.hasPrefix("zh") ? ReadAlongTemporarySpeech.rate() : AVSpeechUtteranceDefaultSpeechRate * 0.9
             let timeout = Task {
                 do { try await Task.sleep(for: .seconds(25)) }
                 catch { return }
@@ -113,8 +118,8 @@ final class ReadAlongDeviceAudio {
 
     private static func key(_ book: UUID, _ revision: UUID, _ voiceID: String?) -> ReadAlongAudioKey {
         let voice = voiceID.map { identifier in
-            "device-render-v1-" + SHA256.hash(data: Data(identifier.utf8)).map { String(format: "%02x", $0) }.joined()
-        } ?? "device-render-v1"
+            "device-render-v2-" + SHA256.hash(data: Data(identifier.utf8)).map { String(format: "%02x", $0) }.joined()
+        } ?? "device-render-v2"
         return .init(book: book, revision: revision, voice: voice)
     }
 

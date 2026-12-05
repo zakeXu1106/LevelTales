@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReadAlongBedtime: View {
     @ObservedObject var store: LibraryStore
+    @ObservedObject private var client = FamilyVoiceClient.shared
     let tonight: [LibraryBook]
     let suggestion: LibraryBook
     @State private var choice: LibraryBook?
@@ -58,8 +59,10 @@ struct ReadAlongBedtime: View {
     }
 
     private var selectable: [LibraryBook] {
-        let books = store.readAlongBooks.filter { ReadAlongTopic(category: $0.category) == .bedtime }
-        return books.contains(where: { $0.versionID == suggestion.versionID }) ? books : [suggestion] + books
+        let playable = store.playableReadAlongBooks(signedIn: client.catalogSignedIn)
+        let books = playable.filter { ReadAlongTopic(category: $0.category) == .bedtime }
+        if books.contains(where: { $0.versionID == suggestion.versionID }) { return books }
+        return playable.contains(where: { $0.versionID == suggestion.versionID }) ? [suggestion] + books : books
     }
 
     private var timing: some View {
