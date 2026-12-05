@@ -507,7 +507,12 @@ struct LibraryReaderView: View {
     }
 
     private var familyNarrationPicker: some View {
-        Picker(readAlong ? "全部声音" : "绘本旁白", selection: Binding(get: { selectedEdition }, set: switchNarration)) {
+        // A bound method here can crash Swift 6.2 IR generation for x86_64 simulators.
+        let selection = Binding<String?>(
+            get: { selectedEdition },
+            set: { next in switchNarration(next) }
+        )
+        return Picker(readAlong ? "全部声音" : "绘本旁白", selection: selection) {
             Text(readAlong ? deviceOptionTitle : "设备朗读").tag(nil as String?)
             ForEach(narrations) { item in Text(item.label).tag(Optional(item.editionId)) }
         }
