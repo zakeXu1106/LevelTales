@@ -13,7 +13,7 @@ import sys
 import time
 from urllib.parse import parse_qsl, urlsplit
 
-from . import read_along_discovery, read_along_narration, core, identity, read_along_entitlements, read_along_reports, read_along_story, voice
+from . import read_along_discovery, read_along_narration, read_along_system_story, core, identity, read_along_entitlements, read_along_reports, read_along_story, voice
 from .core import APIError
 
 MAX_UPLOAD_JSON = 8 * 1024 * 1024 + 4096
@@ -115,6 +115,9 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
             narration = read_along_narration.handle(actor, method, path, dict(pairs))
             if narration is not None:
                 return narration
+            system = read_along_system_story.handle(db, actor, method, path, dict(pairs))
+            if system is not None:
+                return system
             if key and method == "POST" and (
                 path == "/books" or re.fullmatch(r"/books/[^/]+/versions|/versions/[^/]+/approvals", path)
             ):
@@ -319,7 +322,8 @@ def main(argv=None):
                 plan_work = read_along_story.plan_worker(db)
                 story_work = read_along_story.worker(db)
                 revoice_work = read_along_story.revoice_worker(db)
-                if voice_count or plan_work or story_work or revoice_work:
+                system_work = read_along_system_story.worker(db)
+                if voice_count or plan_work or story_work or revoice_work or system_work:
                     continue
                 if args.once:
                     break

@@ -150,6 +150,7 @@ final class FamilyVoiceClient: ObservableObject {
     private let session: URLSession
     private let audioSession: URLSession
     private var cacheScope = ""
+    var narrationCacheScope: String? { connected && !cacheScope.isEmpty ? cacheScope : nil }
     private let audioCache = FamilyAudioCache()
     private var cacheGeneration = UUID()
     private var validatedEditions: Set<String> = []
@@ -187,6 +188,7 @@ final class FamilyVoiceClient: ObservableObject {
         generation = UUID()
         FamilyAudioSessionKeychain.clear()
         invalidateCachedAudio()
+        ReadAlongApprovedAudio.removeGenerated(scope: cacheScope)
         cacheScope = ""
         connected = false
         isParentSession = false
@@ -329,6 +331,8 @@ final class FamilyVoiceClient: ObservableObject {
                 "sample_clipped": "声音严重失真，请稍微远离麦克风重新录制。",
                 "sample_silent": "没有检测到足够清晰的声音，请检查麦克风。",
                 "sample_noise": "背景噪声较大，请换到安静的房间。",
+                "read_along_audio_redo_paid": "重读或换音色需要买断解锁。",
+                "story_segment_limit": "已达到本书的音频重做次数上限。",
                 "device_narration_unavailable": "服务暂未提供这本书已审核的旁白，请稍后重试。",
                 "edition_invalidated": "此版本的旁白已停用。",
                 "consent_inactive": "声音授权已失效。",

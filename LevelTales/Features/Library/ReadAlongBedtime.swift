@@ -35,6 +35,8 @@ struct ReadAlongBedtime: View {
                                   bedtimeMinutes: plan.minutes)
             }
             .environment(\.sproutTheme, theme)
+            .preferredColorScheme(theme.scheme)
+            .presentationBackground(theme.background)
         }
         .onAppear { if choice == nil { choice = tonight.first ?? suggestion } }
     }

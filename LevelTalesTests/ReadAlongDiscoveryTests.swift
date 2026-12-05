@@ -42,6 +42,17 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongTemporarySpeech.rate(multiplier: 1.2), 0.50)
     }
 
+    func testUnifiedLanguageControlUsesDailyPreferenceThenMigratesLegacyRandomPreference() {
+        let suite = "ReadAlongDiscoveryTests." + UUID().uuidString
+        let preferences = UserDefaults(suiteName: suite)!
+        defer { preferences.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(ReadAlongLanguageRange.initialValue(preferences: preferences), .all)
+        preferences.set("english", forKey: "readAlong.randomLanguageRange")
+        XCTAssertEqual(ReadAlongLanguageRange.initialValue(preferences: preferences), .english)
+        preferences.set("chinese", forKey: ReadAlongLanguageRange.dailyKey)
+        XCTAssertEqual(ReadAlongLanguageRange.initialValue(preferences: preferences), .chinese)
+    }
+
     func testDefaultNarrationRateHasThreeSupportedSteps() {
         XCTAssertEqual(ReadAlongPlaybackRate.allCases.map(\.rawValue), [0.8, 1.0, 1.2])
         XCTAssertEqual(ReadAlongPlaybackRate.allowed(1.25), 1.0)

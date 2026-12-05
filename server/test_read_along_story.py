@@ -1,10 +1,14 @@
 from contextlib import closing
+import io
+import math
+import struct
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from server import app, core, read_along_story, test_voice_queue, voice
+from server import app, core, read_along_entitlements, read_along_story, read_along_system_story, test_voice_queue, voice
 from server.story_provider import MockStoryProvider
 from server.provider import FakeProvider, ProviderError
 
@@ -46,6 +50,71 @@ class StoryTests(TestCase):
             if not read_along_story.worker(self.db, provider=engine):
                 return
         self.fail("unfinished work")
+
+    def test_paid_audio_redo_limit_survives_clip_expiry(self):
+        story = self.create("en")["id"]
+        family = self.parent["familyId"]
+        with self.assertRaisesRegex(core.APIError, "read_along_audio_redo_paid"), self.db:
+            read_along_entitlements.charge_audio_redo(self.db, family, story, "segment:first")
+        with self.db, patch.dict("os.environ", {"LEVELTALES_STORY_AUDIO_REDOS": "1"}):
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)", ("paid", family))
+            read_along_entitlements.charge_audio_redo(self.db, family, story, "segment:first")
+            self.db.execute("DELETE FROM read_along_revoice WHERE story=?", (story,))
+            with self.assertRaisesRegex(core.APIError, "audio_redo_expired"):
+                read_along_entitlements.charge_audio_redo(self.db, family, story, "segment:first")
+            with self.assertRaisesRegex(core.APIError, "story_segment_limit"):
+                read_along_entitlements.charge_audio_redo(self.db, family, story, "edition:second")
+
+    def test_system_narration_only_after_final_confirmation_and_reuses_audio(self):
+        class Transport:
+            def __init__(self):
+                self.calls = []
+
+            def synthesis(self, model, speaker, text, language, rate):
+                self.calls.append((model, speaker, text, language, rate))
+                output = io.BytesIO()
+                with wave.open(output, "wb") as file:
+                    file.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
+                    samples = [int(4000*math.sin(i*0.09)) for i in range(4800)]
+                    file.writeframes(struct.pack("<4800h", *samples))
+                return output.getvalue()
+
+        engine = Transport()
+        with patch.dict("os.environ", {"LEVELTALES_SYSTEM_STORY_NARRATION": "cosyvoice"}):
+            for index in range(2):
+                if index == 1:
+                    with self.db:
+                        self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)",
+                                        ("fixture", self.parent["familyId"]))
+                path = "/" + self.create("en")["id"]
+                self.drain()
+                self.request("POST", path + "/illustrate")
+                self.drain()
+                self.assertFalse(read_along_system_story.worker(self.db, transport=engine))
+                calls_before = len(engine.calls)
+                job = self.request("POST", path + "/publish", {"confirm": True})
+                self.assertEqual((job["state"], job["systemNarration"]), ("audio", True))
+                self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
+                for _ in range(8):
+                    self.assertTrue(read_along_system_story.worker(self.db, transport=engine))
+                self.assertFalse(read_along_system_story.worker(self.db, transport=engine))
+                self.assertEqual(self.request("GET", path)["state"], "ready")
+                route = "/v1/read-along/story-narration/" + job["versionId"]
+                auth = {"bearer": self.child["token"]}
+                manifest = app.dispatch(self.db, "GET", route + "/manifest", {}, **auth)[1]
+                self.assertEqual(len(manifest["pages"]), 8)
+                for _ in range(2):
+                    self.assertTrue(app.dispatch(self.db, "GET", route + "/1?release=" + manifest["releaseId"], {}, **auth)[1].startswith(b"RIFF"))
+                self.assertGreater(calls_before if index else len(engine.calls), 0)
+                if index:
+                    self.assertEqual(len(engine.calls), calls_before)
+                with self.db:
+                    outsider = core.provision(self.db, role="parent", adult=True)
+                with self.assertRaises(core.APIError):
+                    app.dispatch(self.db, "GET", route + "/manifest", {}, bearer=outsider["token"])
+            with self.db:
+                read_along_story.erase_member(self.db, self.parent["memberId"])
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM story_system_clip").fetchone()[0], 0)
 
     def test_english_and_chinese_ready_only_after_confirming_illustrations(self):
         with self.db:
@@ -204,20 +273,16 @@ class StoryTests(TestCase):
                                 {"pages": saved["pages"]})
             self.drain()
             planned_path = "/" + started["storyId"]
-            self.assertEqual(self.request("GET", planned_path)["state"], "preparing_audio")
+            self.assertEqual(self.request("GET", planned_path)["state"], "review_art")
             self.assertIsNone(self.request("GET", planned_path)["bookId"])
-            with self.assertRaises(core.APIError):
-                self.request("POST", planned_path + "/publish", {"confirm": True})
-            engine.fail = True
-            for _ in range(6):
-                self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
-            review = self.request("GET", planned_path)
-            self.assertEqual(review["state"], "review_art")
-            self.assertEqual(review["error"], "story_segment_preparation_failed")
-            self.assertEqual(len(review["segmentClips"]), 5)
-            self.request("POST", planned_path + "/retryaudio")
-            self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
-            self.assertEqual(len(self.request("GET", planned_path)["segmentClips"]), 6)
+            engine.calls.clear()
+            self.assertFalse(read_along_story.revoice_worker(self.db, provider=engine))
+            self.assertEqual(engine.calls, [])
+            self.request("POST", planned_path + "/publish",
+                         {"confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
+            voice.worker(self.db, provider=engine, max_jobs=20)
+            self.assertEqual(self.request("GET", planned_path)["state"], "ready")
+            self.assertEqual(len(engine.calls), 6)
             self.call(self.owner, "POST", "/voice-consents/" + self.consent + "/revoke")
             with self.assertRaises(core.APIError):
                 self.call(self.parent, "GET", clip + "/listen")

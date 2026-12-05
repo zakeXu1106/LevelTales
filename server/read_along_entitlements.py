@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS read_along_storekit (
     id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES family(id),
     signed_at INTEGER NOT NULL, revoked INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS read_along_audio_redo (
+    story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
+    request TEXT NOT NULL, PRIMARY KEY(story,request)
+);
 """
 
 
@@ -41,10 +45,11 @@ def snapshot(db, family):
     paid = active(db, family)
     usage = db.execute("""
         SELECT
-          COALESCE(SUM(s.state='ready' OR (s.state='audio' AND j.status='succeeded')),0) AS spent,
+          COALESCE(SUM(s.state='ready' OR (s.state='audio' AND j.status='succeeded') OR (s.state='system_audio' AND a.state='succeeded')),0) AS spent,
           COALESCE(SUM(s.state IN ('queued_text','writing','review_text','queued_art','drawing','review_art')
-           OR (s.state='audio' AND j.status IN ('queued','running','retry_wait'))),0) AS reserved
+           OR (s.state='audio' AND j.status IN ('queued','running','retry_wait')) OR (s.state='system_audio' AND a.state IN ('queued','running'))),0) AS reserved
         FROM read_along_story s LEFT JOIN voice_job j ON j.id=s.audio_job
+        LEFT JOIN story_system_job a ON a.story=s.id
         WHERE s.family=?
     """, (family,)).fetchone()
     voices = db.execute("""
@@ -63,6 +68,19 @@ def require_story_slot(db, family):
     info = snapshot(db, family)
     if info["storiesUsed"] + info["storiesReserved"] >= info["storyLimit"]:
         raise core.APIError(403, "read_along_story_limit")
+
+
+def charge_audio_redo(db, family, story, request):
+    if not active(db, family):
+        raise core.APIError(403, "read_along_audio_redo_paid")
+    existing = db.execute("SELECT 1 FROM read_along_audio_redo WHERE story=? AND request=?",
+                          (story, request)).fetchone()
+    if existing:
+        raise core.APIError(409, "audio_redo_expired")
+    count = db.execute("SELECT COUNT(*) FROM read_along_audio_redo WHERE story=?", (story,)).fetchone()[0]
+    if count >= _limit("LEVELTALES_STORY_AUDIO_REDOS", 12, 1):
+        raise core.APIError(429, "story_segment_limit")
+    db.execute("INSERT INTO read_along_audio_redo VALUES (?,?)", (story, request))
 
 
 def require_voice_slot(db, family):

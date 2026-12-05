@@ -1,5 +1,4 @@
 import Combine
-@preconcurrency import Network
 import SwiftUI
 
 @MainActor
@@ -7,8 +6,7 @@ struct ReadAlongHome<Parent: View>: View {
     @ObservedObject var store: LibraryStore
     let avatar: AdventureAvatar
     @ViewBuilder let parent: () -> Parent
-    @AppStorage(ReadAlongLanguageRange.dailyKey) private var dailyRange: ReadAlongLanguageRange = .all
-    @AppStorage(ReadAlongLanguageRange.randomKey) private var randomRange: ReadAlongLanguageRange = .all
+    @AppStorage(ReadAlongLanguageRange.dailyKey) private var listeningRange: ReadAlongLanguageRange = ReadAlongLanguageRange.initialValue()
     @State private var randomBook: UUID?
     @AppStorage(ReadAlongLocalPreferences.bedtimeKey) private var bedtime = ReadAlongLocalPreferences.defaultBedtime
     @State private var tonight = [UUID]()
@@ -16,8 +14,6 @@ struct ReadAlongHome<Parent: View>: View {
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var editorial = ReadAlongEditorial()
     @State private var activity = ReadAlongActivity()
-    @State private var voiceWithoutBooks: String?
-    @State private var reachable: Bool?
     @Environment(\.scenePhase) private var scene
 
     private var books: [LibraryBook] { store.playableReadAlongBooks(signedIn: client.catalogSignedIn) }
@@ -58,14 +54,6 @@ struct ReadAlongHome<Parent: View>: View {
             refreshTonight()
         }
         .onAppear(perform: refreshTonight)
-        .task { await watchConnectivity() }
-        .alert("还没有这个声音的旁白", isPresented: Binding(get: { voiceWithoutBooks != nil }, set: {
-            if !$0 { voiceWithoutBooks = nil }
-        })) {
-            Button("知道了", role: .cancel) { voiceWithoutBooks = nil }
-        } message: {
-            Text("\(voiceWithoutBooks ?? "家人")的声音已经准备好了。可以先选一本绘本，请家长在详情里生成旁白。")
-        }
         .onChange(of: client.generation) { editions.clear(); editorial = .init() }
         .task(id: editorialKey) {
             guard client.connected, scene == .active else { return }
@@ -91,37 +79,30 @@ struct ReadAlongHome<Parent: View>: View {
             return .init(id: book.id, revision: book.versionID, language: .init(locale: book.language), age: age)
         }
         return editorial.choose(from: candidates, age: .init(months: store.ageMonths),
-                                history: activity.recentBefore(date), at: date, range: dailyRange)
+                                history: activity.recentBefore(date), at: date, range: listeningRange)
     }
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, theme: SproutTheme, suggestion: UUID?) -> some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 24) {
+        let daily = books.first { $0.versionID == suggestion }
+        let continuing = inProgress.first
+        let featured = continuing ?? (evening ? tonightBooks.first : nil) ?? daily ?? books.first
+        return ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 22) {
                 companion(greeting, theme: theme)
-                creationActions
-                dailyListening(suggested: books.first { $0.versionID == suggestion }, theme: theme)
-                if evening { tonightListening }
-                randomListening(theme)
-                NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, recommendation: suggestion) { ReadAlongStudioView(store: store) }
-                } label: {
-                    Label("查看全部绘本", systemImage: "books.vertical.fill").frame(maxWidth: .infinity)
-                }.buttonStyle(ReadAlongJelly(compact: true))
-                if !inProgress.isEmpty { shelf("继续收听", icon: "play.circle.fill", items: inProgress, theme: theme) }
-                voiceWall(theme)
-                ForEach(ReadAlongTopic.allCases) { topic in
-                    let items = books.filter { ReadAlongTopic(category: $0.category) == topic }
-                    shelf(topic.title, icon: topic.icon, items: Array(items.prefix(8)), theme: theme, accent: theme.color(for: topic)) {
-                        ReadAlongShelf(store: store, editions: editions, topic: topic) { ReadAlongStudioView(store: store) }
-                    }
+                if let featured {
+                    listeningCard(featured, continuing: continuing != nil, evening: evening, theme: theme)
+                } else {
+                    SproutMessage(text: "还没有可听的绘本。", pose: .holdBook)
                 }
-                languageEntries(theme, recommendation: suggestion)
-                personalShelves
+                shelfSection(theme, recommendation: suggestion)
+                discovery(daily, theme: theme)
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
+        .safeAreaPadding(.bottom, 16)
         .scrollBounceBehavior(.always, axes: .vertical)
         .foregroundStyle(theme.ink)
     }
@@ -156,257 +137,129 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func dailyListening(suggested: LibraryBook?, theme: SproutTheme) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("每日一本").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
-            languageRangeChips($dailyRange)
-            if let suggested {
-                hero(suggested, theme: theme)
-            } else {
-                Text("今天这个语言范围暂时没有新的推荐，可以试试随机听。")
-                    .font(SproutTheme.bookTitle)
+    private func listeningCard(_ book: LibraryBook, continuing: Bool, evening: Bool, theme: SproutTheme) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(continuing ? "继续听" : evening ? "今晚听什么" : "现在听什么")
+                    .font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
+                Spacer()
+                ParentAccessLink("排今晚的书", systemImage: "list.bullet", iconOnly: true, sheetTheme: theme) {
+                    ReadAlongTonightEditor(store: store)
+                }.buttonStyle(.plain)
             }
-        }
-    }
-
-    private func randomListening(_ theme: SproutTheme) -> some View {
-        let pool = randomRange.pool(books) { .init(locale: $0.language) }
-        return VStack(alignment: .leading, spacing: 8) {
-            languageRangeChips($randomRange)
-                .accessibilityLabel("随机听的语言范围")
-            Button {
-                randomBook = pool.randomElement()?.versionID
-            } label: {
-                Label("随机听", systemImage: "shuffle").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(ReadAlongJelly(compact: true))
-            .disabled(pool.isEmpty)
-            if pool.isEmpty {
-                Text("这个语言范围暂时没有可听的故事。").font(SproutTheme.meta)
-            }
-        }
-        .padding(14)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
-    }
-
-    private func languageRangeChips(_ value: Binding<ReadAlongLanguageRange>) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(ReadAlongLanguageRange.allCases) { option in
-                    ReadAlongChip(title: option.title, icon: "books.vertical.fill", selected: value.wrappedValue == option) {
-                        value.wrappedValue = option
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    ReadAlongCover(book: book, profile: store.family?.profileID).frame(width: 118)
+                    Text(book.title).font(.title2.bold()).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ReadAlongCover(book: book, profile: store.family?.profileID)
+                    Text(book.title).font(.title2.bold())
                 }
             }
-        }.scrollIndicators(.hidden)
-    }
-
-    private func hero(_ book: LibraryBook, theme: SproutTheme) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            NavigationLink {
-                ReadAlongBookDetails(store: store, book: book).environment(\.sproutTheme, theme)
-            } label: {
-                HStack(spacing: 12) {
-                    ReadAlongCover(book: book, profile: store.family?.profileID)
-                        .frame(width: 102).accessibilityHidden(true)
-                    Text(book.title).font(SproutTheme.bookTitle).lineLimit(2)
-                    Spacer(minLength: 0)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
             NavigationLink {
                 LibraryReaderView(store: store, book: book, autoplay: true)
             } label: {
-                Label("开始听", systemImage: "play.fill").frame(maxWidth: .infinity)
-            }.buttonStyle(ReadAlongJelly(tone: .orange))
-        }
-        .padding(14)
-        .background(theme.cream, in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
-    }
-
-    @ViewBuilder private var tonightListening: some View {
-        if let first = tonightBooks.first ?? books.first(where: { ReadAlongTopic(category: $0.category) == .bedtime }) {
-            HStack(spacing: 12) {
-                NavigationLink {
-                    ReadAlongBedtime(store: store, tonight: tonightBooks, suggestion: first)
-                } label: {
-                    Label("睡前仪式", systemImage: "moon.stars.fill").frame(maxWidth: .infinity)
-                }.buttonStyle(ReadAlongJelly(compact: true))
-                if tonightBooks.isEmpty {
-                    ParentAccessLink("排今晚的书", systemImage: "list.bullet.circle.fill") { ReadAlongTonightEditor(store: store) }
-                        .font(.subheadline.weight(.semibold)).frame(minHeight: 48)
-                }
-            }
-        }
-    }
-
-    private func voiceWall(_ theme: SproutTheme) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("家人声音墙").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) {
-                HStack(spacing: 16) {
-                    ForEach(editions.voices) { voice in
-                        if let (book, narration) = editions.latest(for: voice.voiceId, in: books) {
-                            NavigationLink {
-                                LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: narration.editionId)
-                            } label: { voiceBadge(voice.title, relation: voice.relation, theme: theme) }
-                                .buttonStyle(.plain)
-                        } else {
-                            Button { voiceWithoutBooks = voice.title } label: {
-                                voiceBadge(voice.title, relation: voice.relation, theme: theme)
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                    if editions.voices.isEmpty {
-                        addVoice(.mother, theme: theme)
-                        addVoice(.father, theme: theme)
-                    } else {
-                        addVoice(.other, theme: theme)
-                    }
-                }.padding(.vertical, 3)
-            }.scrollIndicators(.hidden)
-        }
-    }
-
-    private func addVoice(_ relation: VoiceRelation, theme: SproutTheme) -> some View {
-        ParentAccessLink(relation == .other ? "录一个" : relation.label + "录一个", systemImage: "plus.circle.fill") {
-            if client.canManageVoices { VoiceEnrollmentView(initialRelation: relation) }
-            else { FamilyVoiceView() }
-        }
-        .font(SproutTheme.meta)
-        .frame(minWidth: 75, minHeight: 64)
-        .padding(.horizontal, 7)
-        .overlay(Capsule().strokeBorder(theme.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])))
-    }
-
-    private func voiceBadge(_ label: String, relation: VoiceRelation, theme: SproutTheme) -> some View {
-        let icon: String
-        switch relation {
-        case .mother, .grandmother: icon = "person.crop.circle.fill"
-        case .father, .grandfather: icon = "person.crop.circle.badge.checkmark"
-        case .other: icon = "person.2.circle.fill"
-        }
-        return VStack(spacing: 4) {
-            Image(systemName: icon).font(.system(size: 36))
-                .foregroundStyle(theme.ink)
-                .frame(width: 50, height: 50)
-                .background((relation == .mother || relation == .grandmother ? theme.chinese : theme.english).opacity(0.36), in: Circle())
-            Text(label).font(SproutTheme.meta).lineLimit(1)
-        }.frame(minWidth: 64, minHeight: 64)
-    }
-
-    private func shelf(_ title: String, icon: String, items: [LibraryBook], theme: SproutTheme) -> some View {
-        shelf(title, icon: icon, items: items, theme: theme) {
-            ReadAlongSimpleShelf(store: store, title: title, books: items)
-        }
-    }
-
-    private func shelf<Destination: View>(_ title: String, icon: String, items: [LibraryBook], theme: SproutTheme, accent: Color? = nil,
-                                          @ViewBuilder destination: () -> Destination) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 7) {
-                    Image(systemName: icon).foregroundStyle(theme.ink)
-                        .frame(width: 35, height: 35)
-                        .background((accent ?? theme.green).opacity(0.34), in: Circle())
-                        .accessibilityHidden(true)
-                    Text(title)
-                }.font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
-                Spacer()
-                NavigationLink(destination: destination()) {
-                    Label("看全部", systemImage: "arrow.right.circle.fill")
-                        .font(.subheadline.weight(.semibold)).frame(minHeight: 48)
-                }.buttonStyle(.plain)
-            }
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(items, id: \.versionID) { book in
-                        ReadAlongHomeTile(store: store, book: book, editions: editions.byBook[book.versionID, default: []],
-                                          resume: title == "继续收听").frame(width: 150)
-                    }
-                    NavigationLink(destination: destination()) {
-                        Label(items.isEmpty ? "看看这个主题" : "看全部", systemImage: "arrow.right.circle.fill")
-                            .font(SproutTheme.bookTitle)
-                            .frame(width: 130, height: items.isEmpty ? 58 : 108)
-                            .modifier(SproutCard(radius: SproutTheme.Radius.book))
-                    }.buttonStyle(.plain)
-                }
-                .padding(.vertical, 3)
-            }.scrollIndicators(.hidden)
-        }
-    }
-
-    private func languageEntries(_ theme: SproutTheme, recommendation: UUID?) -> some View {
-        HStack(spacing: 12) {
-            ForEach(ReadAlongLanguage.allCases) { language in
-                let titles = books.filter { $0.isOriginalReadAlong && ReadAlongLanguage(locale: $0.language) == language }
-                NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, entryLanguage: language, recommendation: recommendation) { ReadAlongStudioView(store: store) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Label(language.title, systemImage: "books.vertical.fill").font(SproutTheme.bookTitle)
-                        Text("\(titles.count) 本").font(SproutTheme.meta)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading).padding(10)
-                    .background((language == .chinese ? theme.chinese : theme.english).opacity(0.26),
-                                in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
-                }.buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func watchConnectivity() async {
-        let monitor = NWPathMonitor()
-        let updates = AsyncStream<Bool> { continuation in
-            monitor.pathUpdateHandler = { @Sendable path in continuation.yield(path.status == .satisfied) }
-            continuation.onTermination = { @Sendable _ in monitor.cancel() }
-            monitor.start(queue: DispatchQueue(label: "LevelTales.ReadAlongConnectivity"))
-        }
-        for await status in updates { reachable = status }
-    }
-
-    private var creationActions: some View {
-        VStack(spacing: 12) {
-            ParentAccessLink("编一个我的故事", systemImage: "paintbrush.fill", readAlongTone: .purple,
-                             featureDetail: reachable == false ? "联网后可以编故事"
-                                : client.connected ? "AI 写故事、画插图" : "连接家庭服务后可创作",
-                             mascot: .point) {
-                if reachable == false {
-                    ContentUnavailableView("联网后可以编故事", systemImage: "wifi.slash")
-                } else { ReadAlongStudioView(store: store) }
-            }
-            ParentAccessLink("录一个家人的声音", systemImage: "mic.fill", readAlongTone: .green,
-                             featureDetail: reachable == false ? "联网后可以录音"
-                                : client.connected ? "请家人本人录音授权" : "连接家庭服务后可录音") {
-                if reachable == false {
-                    ContentUnavailableView("联网后可以录音", systemImage: "wifi.slash")
-                } else if client.canManageVoices { VoiceEnrollmentView() }
-                else { FamilyVoiceView() }
-            }
-        }
-    }
-
-    private var personalShelves: some View {
-        HStack(spacing: 12) {
-            NavigationLink {
-                ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
-            } label: {
-                shelfShortcut("我的书架", count: books.filter { $0.shelvedAt != nil }.count, icon: "books.vertical.fill")
+                Label(evening && !continuing ? "听完这本就睡觉" : "开始听", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .font(SproutTheme.bookTitle)
+                    .foregroundStyle(SproutTheme.hex(0x2B2519))
+                    .background(theme.homeAction, in: Capsule())
             }.buttonStyle(.plain)
             NavigationLink {
-                ReadAlongStars(activity: activity, books: store.books)
+                ReadAlongBedtime(store: store, tonight: tonightBooks, suggestion: book)
             } label: {
-                shelfShortcut("故事星", count: activity.stars.count, icon: "star.fill")
+                Label("睡前仪式", systemImage: "moon.stars.fill").font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
             }.buttonStyle(.plain)
+        }.padding(16).modifier(SproutCard())
+    }
+
+    private func shelfSection(_ theme: SproutTheme, recommendation: UUID?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("书架").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { shelfLinks(theme, recommendation: recommendation) }.fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: 8) { shelfLinks(theme, recommendation: recommendation) }
+            }
+            HStack(spacing: 8) {
+                NavigationLink {
+                    ReadAlongCreationHub(store: store)
+                } label: { shortcut("创作", icon: "paintbrush.fill", theme: theme) }.buttonStyle(.plain)
+                NavigationLink {
+                    ReadAlongStars(activity: activity, books: store.books)
+                } label: { shortcut("故事星", icon: "star.fill", theme: theme) }.buttonStyle(.plain)
+            }
         }
     }
 
-    private func shelfShortcut(_ title: String, count: Int, icon: String) -> some View {
-        VStack(spacing: 4) {
-            Label(title, systemImage: icon).font(SproutTheme.bookTitle)
-            Text("\(count)").font(SproutTheme.meta)
+    @ViewBuilder private func shelfLinks(_ theme: SproutTheme, recommendation: UUID?) -> some View {
+        shelfLink("中文馆", language: .chinese, recommendation: recommendation, theme: theme)
+        shelfLink("英文馆", language: .english, recommendation: recommendation, theme: theme)
+        shelfLink("全部书架", language: nil, recommendation: recommendation, theme: theme)
+    }
+
+    private func shelfLink(_ title: String, language: ReadAlongLanguage?, recommendation: UUID?, theme: SproutTheme) -> some View {
+        NavigationLink {
+            ReadAlongShelf(store: store, editions: editions, entryLanguage: language, recommendation: recommendation) {
+                ReadAlongStudioView(store: store)
+            }
+        } label: {
+            shortcut(title, icon: "books.vertical.fill", theme: theme)
+        }.buttonStyle(.plain)
+    }
+
+    private func shortcut(_ title: String, icon: String, theme: SproutTheme) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .foregroundStyle(theme.ink)
+            .background(theme.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.outline).allowsHitTesting(false) }
+    }
+
+    private func discovery(_ daily: LibraryBook?, theme: SproutTheme) -> some View {
+        let pool = listeningRange.pool(books) { .init(locale: $0.language) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("发现").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { discoveryChips(theme) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 8) { discoveryChips(theme) }
+            }.accessibilityElement(children: .contain)
+                .accessibilityLabel("每日一本与随机听的语言范围")
+            if let daily {
+                NavigationLink {
+                    ReadAlongBookDetails(store: store, book: daily)
+                } label: {
+                    shortcut("每日一本 · " + daily.title, icon: "sun.max.fill", theme: theme)
+                }.buttonStyle(.plain)
+            } else {
+                Text("这个范围暂时没有新的每日推荐。").font(SproutTheme.meta).foregroundStyle(theme.secondary)
+            }
+            if !pool.isEmpty {
+                Button {
+                    randomBook = pool.randomElement()?.versionID
+                } label: { shortcut("随机听", icon: "shuffle", theme: theme) }.buttonStyle(.plain)
+            } else {
+                Text("这个范围暂时没有可随机播放的绘本。").font(SproutTheme.meta).foregroundStyle(theme.secondary)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).modifier(SproutCard())
+    }
+
+    private func discoveryChips(_ theme: SproutTheme) -> some View {
+        ForEach(ReadAlongLanguageRange.allCases) { option in
+            Button {
+                listeningRange = option
+            } label: {
+                Text(option.title).font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .foregroundStyle(theme.ink)
+                    .background(listeningRange == option ? theme.selectionSurface : theme.secondarySurface, in: Capsule())
+                    .overlay { Capsule().strokeBorder(theme.outline).allowsHitTesting(false) }
+            }.buttonStyle(.plain)
+                .accessibilityAddTraits(listeningRange == option ? .isSelected : [])
         }
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .modifier(SproutCard())
     }
 
     private func refreshTonight() {
@@ -449,29 +302,28 @@ struct ReadAlongCover: View {
     }
 }
 
-struct ReadAlongSimpleShelf: View {
+struct ReadAlongCreationHub: View {
     @ObservedObject var store: LibraryStore
-    let title: String
-    let books: [LibraryBook]
-    @Environment(\.sproutTheme) private var theme
+    @ObservedObject private var client = FamilyVoiceClient.shared
+    @StateObject private var editions = ReadAlongEditions()
 
     var body: some View {
-        ScrollView {
-            if books.isEmpty {
-                SproutMessage(text: "这里还没有故事，一起编一本吧。")
-                ParentAccessLink("编一本我的故事", systemImage: "sparkles", readAlongTone: .purple) {
-                    ReadAlongStudioView(store: store)
-                }
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 12)], spacing: 12) {
-                    ForEach(books, id: \.versionID) { book in ReadAlongHomeTile(store: store, book: book) }
-                }.padding(16)
+        List {
+            ParentAccessLink("编一个我的故事", systemImage: "paintbrush.fill") { ReadAlongStudioView(store: store) }
+            ParentAccessLink("录一个家人的声音", systemImage: "mic.fill") {
+                if client.canManageVoices { VoiceEnrollmentView() }
+                else { FamilyVoiceView() }
             }
+            NavigationLink("我的作品") {
+                ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
+            }
+            ParentAccessLink("声音管理", systemImage: "waveform") { FamilyVoiceView() }
         }
-        .foregroundStyle(theme.ink)
-        .background(theme.background.ignoresSafeArea())
-        .navigationTitle(title)
+        .navigationTitle("创作")
         .toolbar(.visible, for: .navigationBar)
+        .task(id: client.editionChange) {
+            await editions.reload(store.playableReadAlongBooks(signedIn: client.catalogSignedIn), client: client)
+        }
     }
 }
 
@@ -479,6 +331,7 @@ struct ReadAlongTonightEditor: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var selected = [UUID]()
+    @Environment(\.sproutTheme) private var theme
 
     var body: some View {
         List {
@@ -492,16 +345,28 @@ struct ReadAlongTonightEditor: View {
                         }
                     } label: {
                         HStack {
-                            Text(book.title)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(book.title).font(SproutTheme.bookTitle).foregroundStyle(theme.ink)
+                                Text("\(book.languageLabel) · " + ReadAlongDuration.label(book, profile: store.family?.profileID))
+                                    .font(SproutTheme.meta).foregroundStyle(theme.secondary)
+                            }
                             Spacer()
                             if let order = selected.firstIndex(of: book.versionID) {
-                                Text("\(order + 1)").font(.headline.monospacedDigit())
+                                Label("第 \(order + 1) 本", systemImage: "checkmark.circle.fill")
+                                    .font(SproutTheme.meta).foregroundStyle(theme.ink)
                             }
-                        }
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(theme.card)
+                    .listRowSeparatorTint(theme.outline)
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(theme.background.ignoresSafeArea())
+        .foregroundStyle(theme.ink)
+        .toolbarColorScheme(theme.scheme, for: .navigationBar)
         .navigationTitle("今晚的书")
         .onAppear {
             if let profile = store.family?.profileID { selected = ReadAlongLocalPreferences(profile: profile).tonight }

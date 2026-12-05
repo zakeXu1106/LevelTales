@@ -25,7 +25,10 @@ enum ReadAlongCatalogAccess {
 enum ReadAlongLanguageRange: String, CaseIterable, Identifiable {
     case all, chinese, english
     static let dailyKey = "readAlong.dailyLanguageRange"
-    static let randomKey = "readAlong.randomLanguageRange"
+    static func initialValue(preferences: UserDefaults = .standard) -> Self {
+        if let value = preferences.string(forKey: dailyKey).flatMap(Self.init(rawValue:)) { return value }
+        return preferences.string(forKey: "readAlong.randomLanguageRange").flatMap(Self.init(rawValue:)) ?? .all
+    }
     var id: Self { self }
     var title: String {
         switch self {

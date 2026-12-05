@@ -8,7 +8,7 @@ enum SproutTheme: Equatable {
     var background: Color { self == .day ? Self.hex(0xFFF7EA) : Self.hex(0x232C5B) }
     var card: Color { self == .day ? .white : Self.hex(0x2E3A73) }
     var ink: Color { self == .day ? Self.hex(0x3E3A34) : Self.hex(0xEDF0FF) }
-    var secondary: Color { self == .day ? Self.hex(0x746A5E) : Self.hex(0xA7B0D8) }
+    var secondary: Color { self == .day ? Self.hex(0x6A6155) : Self.hex(0xBCC5E8) }
     var outline: Color { self == .day ? Self.hex(0xF3E5CB) : Self.hex(0x49548B) }
     var green: Color { self == .day ? Self.hex(0x43C465) : Self.hex(0xFFD66B) }
     var greenEdge: Color { self == .day ? Self.hex(0x2F9E4F) : Self.hex(0xBA9251) }
@@ -20,6 +20,10 @@ enum SproutTheme: Equatable {
     var cream: Color { self == .day ? Self.hex(0xFFEDCB) : card }
     var sky: Color { self == .day ? Self.hex(0xE8F6FF) : card }
     var shadow: Color { self == .day ? Self.hex(0x7A4A12).opacity(0.14) : .clear }
+    var homeAction: Color { Self.hex(self == .day ? 0xFFD66B : 0xE2C77E) }
+    var secondarySurface: Color { Self.hex(self == .day ? 0xEAF0F7 : 0x2E3A73) }
+    var selectionSurface: Color { Self.hex(self == .day ? 0xDAF0DE : 0x315750) }
+    var scheme: ColorScheme { self == .day ? .light : .dark }
     var bedtimeShelf: Color { self == .day ? Self.hex(0x46578A) : green }
 
     func color(for topic: ReadAlongTopic) -> Color {

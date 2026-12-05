@@ -27,6 +27,7 @@ struct LibraryReaderView: View {
     @State private var queue = ReadAlongQueue()
     @AppStorage(ReadAlongPlaybackRate.key) private var storedRate = ReadAlongPlaybackRate.normal.rawValue
     @State private var temporaryNarration = false
+    @State private var temporaryBuiltIn: UUID?
     @State private var narrationDownload: Task<Void, Never>?
     @State private var narrationDownloadMessage: String?
     private var playbackSpeed: Double { readAlong ? ReadAlongPlaybackRate.allowed(storedRate) : 1 }
@@ -423,6 +424,7 @@ struct LibraryReaderView: View {
             catch is CancellationError { return }
             catch {}
         }
+        if book.isOriginalReadAlong && temporaryBuiltIn != book.versionID { return }
         try? await goodnightDevice.speak("晚安，" + goodnightName, language: "zh-CN", volume: 0.25)
     }
 
@@ -530,7 +532,9 @@ struct LibraryReaderView: View {
     }
 
     private var deviceOptionTitle: String {
-        ReadAlongApprovedAudio.hasEdition(book.versionID) ? ReadAlongApprovedAudio.title : ReadAlongApprovedAudio.fallbackTitle
+        if ReadAlongApprovedAudio.hasEdition(book.approvedNarration) { return ReadAlongApprovedAudio.title }
+        return book.isOriginalReadAlong && temporaryBuiltIn != book.versionID
+            ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle
     }
 
     private func switchNarration(_ next: String?) {
@@ -557,14 +561,20 @@ struct LibraryReaderView: View {
 
     private var defaultNarrationStatus: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if temporaryNarration || !ReadAlongApprovedAudio.hasEdition(book.versionID) {
-                Label(ReadAlongApprovedAudio.fallbackTitle, systemImage: "speaker.wave.2.fill")
+            if temporaryNarration || !ReadAlongApprovedAudio.hasEdition(book.approvedNarration) {
+                Label(deviceOptionTitle, systemImage: "speaker.wave.2.fill")
                     .font(.subheadline.weight(.semibold))
                 if narrationDownload != nil {
                     HStack { ProgressView(); Text("正在下载旁白音频") }
                 } else {
                     Button("重新下载旁白音频", systemImage: "arrow.down.circle.fill", action: redownloadNarration)
                         .frame(minHeight: 48)
+                }
+                if book.isOriginalReadAlong && temporaryBuiltIn != book.versionID {
+                    Button("改用临时设备朗读") {
+                        temporaryBuiltIn = book.versionID
+                        startAudio()
+                    }.frame(minHeight: 44)
                 }
             }
             if let narrationDownloadMessage { Text(narrationDownloadMessage).font(.footnote) }
@@ -573,12 +583,13 @@ struct LibraryReaderView: View {
 
     private func redownloadNarration() {
         guard narrationDownload == nil else { return }
-        let revision = book.versionID
+        let asset = book.approvedNarration
+        let revision = asset.version
         narrationDownloadMessage = nil
         narrationDownload = Task {
             defer { narrationDownload = nil }
             do {
-                try await ReadAlongApprovedAudio.download(revision)
+                try await ReadAlongApprovedAudio.download(asset)
                 guard revision == book.versionID else { return }
                 narrationDownloadMessage = "旁白已下载，下次播放时使用温和女声。"
             } catch is CancellationError {} catch {
@@ -789,7 +800,10 @@ struct LibraryReaderView: View {
     }
 
     private func playDevice(playingPage: Int, playbackID id: UUID) async throws {
-        let approved = readAlong ? ReadAlongApprovedAudio.track(book.versionID, page: playingPage) : nil
+        let approved = readAlong ? ReadAlongApprovedAudio.track(book.approvedNarration, page: playingPage) : nil
+        if readAlong && book.isOriginalReadAlong && approved == nil && temporaryBuiltIn != book.versionID {
+            throw VoiceFailure("这本书的预制旁白尚未下载。你可以重新下载，或主动选择临时设备朗读。")
+        }
         let temporaryVoice = readAlong && approved == nil ? ReadAlongDeviceAudio.temporaryVoice(locale: book.language) : nil
         var track = approved
         if readAlong { temporaryNarration = approved == nil }

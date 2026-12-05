@@ -54,6 +54,7 @@ struct ParentAccessLink<Destination: View>: View {
     let readAlongTone: SproutTone?
     let featureDetail: String?
     let mascot: SproutPose?
+    let sheetTheme: SproutTheme?
     @ViewBuilder let destination: () -> Destination
     @EnvironmentObject private var session: ParentSession
     @Environment(\.scenePhase) private var scene
@@ -61,7 +62,7 @@ struct ParentAccessLink<Destination: View>: View {
     @State private var showRetry = false
 
     init(_ title: String, systemImage: String, iconOnly: Bool = false,
-         readAlongTone: SproutTone? = nil, featureDetail: String? = nil, mascot: SproutPose? = nil,
+         readAlongTone: SproutTone? = nil, featureDetail: String? = nil, mascot: SproutPose? = nil, sheetTheme: SproutTheme? = nil,
          @ViewBuilder destination: @escaping () -> Destination) {
         self.title = title
         self.systemImage = systemImage
@@ -70,6 +71,7 @@ struct ParentAccessLink<Destination: View>: View {
         self.readAlongTone = readAlongTone
         self.featureDetail = featureDetail
         self.mascot = mascot
+        self.sheetTheme = sheetTheme
     }
 
     var body: some View {
@@ -127,6 +129,7 @@ struct ParentAccessLink<Destination: View>: View {
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("关闭") { presented = false }
+                                    .foregroundStyle(sheetTheme?.ink ?? SproutTheme.parentAccent)
                             }
                         }
                 }
@@ -137,10 +140,10 @@ struct ParentAccessLink<Destination: View>: View {
                 }
             }
         }
-        .environment(\.sproutTheme, .day)
-        .tint(SproutTheme.parentAccent)
-        .presentationBackground(SproutTheme.parentBackground)
-        .preferredColorScheme(.light)
+        .environment(\.sproutTheme, sheetTheme ?? .day)
+        .tint(sheetTheme?.ink ?? SproutTheme.parentAccent)
+        .presentationBackground(sheetTheme?.background ?? SproutTheme.parentBackground)
+        .preferredColorScheme(sheetTheme?.scheme ?? .light)
         .privacySensitive()
         .overlay {
             if scene == .background {

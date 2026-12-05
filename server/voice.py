@@ -724,6 +724,10 @@ def enqueue_edition(db, actor, version_id, body):
         edition_access(db, actor, cached["id"])
         job = find_job(db, "edition", cached["id"])
         return (200 if cached["state"] == "ready" else 202), edition_result(cached, job)
+    story = one(db, "SELECT id FROM read_along_story WHERE version=? AND family=?",
+                (version_id, actor["family"]))
+    if story is not None:
+        read_along_entitlements.charge_audio_redo(db, actor["family"], story["id"], "edition:" + cache_key)
     edition_id = uid()
     db.execute("""
         INSERT INTO voice_edition

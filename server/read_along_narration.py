@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import wave
 
 from .core import APIError
@@ -18,6 +19,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "seed" / "read_along.json"
 DEFAULT_MODEL = "cosyvoice-v2"
 DEFAULT_VOICE = "longxiaochun_v2"
 MAX_PAGE_BYTES = 3 * 1024 * 1024
+PAGE_RECIPE = "pcm24k-sentence-normalize-v2"
 ROWS = {"pace", "phrasing", "expression"}
 
 
@@ -31,6 +33,35 @@ def _read_json(path, limit):
     if len(raw) > limit:
         raise ValueError("asset metadata too large")
     return json.loads(raw)
+
+
+def render_page(transport, model, tone, locale, sentences):
+    starts, samples = [], array("h")
+    for text in sentences:
+        clip = transport.synthesis(model, tone, text, _language(locale), 1.0)
+        quality_check(clip, min_seconds=0.1, max_seconds=30)
+        data, rate = _pcm(clip, 30)
+        if rate != 24_000:
+            raise ValueError("provider must return 24 kHz audio")
+        start, end = 0, len(data)
+        while start < end and abs(data[start]) < 120: start += 1
+        while end > start and abs(data[end-1]) < 120: end -= 1
+        data = data[max(0,start-960):min(len(data),end+1440)]
+        peak = max(map(abs, data), default=1)
+        gain = min(1.5, 22_000 / max(1, peak))
+        if samples:
+            samples.extend([0] * 2160)
+        starts.append(len(samples) / rate)
+        samples.extend(round(value * gain) for value in data)
+    samples.extend([0] * 10_800)  # 450 ms between pages.
+    target = io.BytesIO()
+    with wave.open(target, "wb") as wav:
+        wav.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
+        wav.writeframes(b"".join(int(sample).to_bytes(2, "little", signed=True) for sample in samples))
+    audio = target.getvalue()
+    if not starts or len(audio) > MAX_PAGE_BYTES:
+        raise ValueError("invalid page audio")
+    return audio, starts, len(samples) / 24_000
 
 
 def build(destination, *, transport, model, voices):
@@ -48,27 +79,12 @@ def build(destination, *, transport, model, voices):
         root.mkdir()
         pages = []
         for index, page in enumerate(book["pages"], 1):
-            starts, samples = [], array("h")
-            for text in page["sentences"]:
-                clip = transport.synthesis(model, tone, text, _language(locale), 1.0)
-                quality_check(clip, min_seconds=0.1, max_seconds=30)
-                data, rate = _pcm(clip, 30)
-                if rate != 24_000:
-                    raise ValueError("requested 24 kHz but provider returned a different rate")
-                starts.append(len(samples) / rate)
-                samples.extend(data)
-            target = io.BytesIO()
-            with wave.open(target, "wb") as wav:
-                wav.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
-                wav.writeframes(b"".join(int(sample).to_bytes(2, "little", signed=True) for sample in samples))
-            audio = target.getvalue()
-            if len(audio) > MAX_PAGE_BYTES:
-                raise ValueError("page audio too large")
+            audio, starts, seconds = render_page(transport, model, tone, locale, page["sentences"])
             (root / f"{index}.wav").write_bytes(audio)
-            pages.append({"number": index, "starts": starts, "seconds": len(samples) / 24_000,
+            pages.append({"number": index, "starts": starts, "seconds": seconds,
                           "sha256": hashlib.sha256(audio).hexdigest()})
         manifest = {"versionId": revision, "provider": "cosyvoice", "model": model,
-                    "voice": tone, "locale": locale, "pages": pages}
+                    "voice": tone, "locale": locale, "recipe": PAGE_RECIPE, "speed": 1, "pages": pages}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
@@ -114,20 +130,44 @@ def page_audio(root, entry):
     return audio
 
 
-def package(repository, destination):
+def encode_aac(data, seconds):
+    result = subprocess.run(["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0",
+                             "-af", "loudnorm=I=-18:LRA=7:TP=-2", "-ar", "24000", "-ac", "1",
+                             "-c:a", "aac", "-b:a", "64k", "-movflags", "frag_keyframe+empty_moov",
+                             "-f", "mp4", "pipe:1"],
+                            input=data, capture_output=True, check=True, timeout=90).stdout
+    measured = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels,duration",
+                                "-of", "json", "pipe:0"], input=result, capture_output=True, check=True, timeout=30)
+    stream = json.loads(measured.stdout)["streams"][0]
+    if (not 8 < len(result) <= MAX_PAGE_BYTES or result[4:8] != b"ftyp"
+            or stream["sample_rate"] != "24000" or stream["channels"] != 1
+            or abs(float(stream["duration"]) - seconds) > 0.12):
+        raise ValueError("AAC changes the approved timing")
+    return result
+
+
+def package(repository, destination, *, audio_format="aac"):
     if destination.exists():
         raise ValueError("use a new packaging directory for each release")
     # Validate every book before writing a resource bundle.
     releases = {revision: ready_manifest(repository / revision, book) for revision, book in books().items()}
     material = {revision: [page_audio(repository / revision, item) for item in manifest["pages"]]
                 for revision, manifest in releases.items()}
+    if audio_format == "aac":
+        for revision, manifest in releases.items():
+            tracks = material[revision]
+            for index, meta in enumerate(manifest["pages"]):
+                output = encode_aac(tracks[index], meta["seconds"])
+                tracks[index] = output
+                meta.update(format="aac", sha256=hashlib.sha256(output).hexdigest())
+    extension = "m4a" if audio_format == "aac" else "wav"
     destination.mkdir(parents=True)
     for revision, manifest in releases.items():
         folder = destination / revision
         folder.mkdir()
         (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         for index, audio in enumerate(material[revision], 1):
-            (folder / f"{index}.wav").write_bytes(audio)
+            (folder / f"{index}.{extension}").write_bytes(audio)
 
 
 def handle(actor, method, path, query):
@@ -164,13 +204,14 @@ def main():
     pack = commands.add_parser("package")
     pack.add_argument("repository", type=Path)
     pack.add_argument("destination", type=Path)
+    pack.add_argument("--format", choices=("aac", "wav"), default="aac")
     args = parser.parse_args()
     if args.operation == "review-digest":
         raw = _read_json(args.manifest, 64 * 1024)
         print(hashlib.sha256(json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
         return
     if args.operation == "package":
-        package(args.repository, args.destination)
+        package(args.repository, args.destination, audio_format=args.format)
         return
     key = os.environ.get("DASHSCOPE_API_KEY")
     if not key:

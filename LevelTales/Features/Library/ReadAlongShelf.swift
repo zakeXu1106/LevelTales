@@ -33,6 +33,11 @@ final class ReadAlongEditions: ObservableObject {
 }
 
 extension LibraryBook {
+    @MainActor var approvedNarration: ReadAlongApprovedAudio.Story {
+        .init(version: versionID, language: language, pages: pages,
+              cacheScope: FamilyVoiceClient.shared.narrationCacheScope)
+    }
+
     var readAlongVoiceBook: VoiceBook {
         VoiceBook(id: id, versionID: versionID, title: title, locale: language, ageMonths: minAgeMonths,
                   pages: pages, isTemplate: featured, preferredVoiceID: preferredVoiceID)
@@ -61,12 +66,16 @@ enum ReadAlongDuration {
             }
             if files.count == book.pages.count { return formatted(files.reduce(0) { $0 + seconds($1) }) }
         }
-        if let duration = ReadAlongApprovedAudio.duration(book.versionID), duration > 0 { return formatted(duration) }
+        if let duration = ReadAlongApprovedAudio.duration(book.approvedNarration), duration > 0 { return formatted(duration) }
         if let profile {
             let urls = book.pages.indices.compactMap {
                 ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: $0)?.0
             }
             if !urls.isEmpty, urls.count == book.pages.count { return formatted(urls.reduce(0) { $0 + seconds($1) }) }
+        }
+        if let original = ReadAlongBook.title(book.versionID) {
+            let seconds = original.pages.reduce(0) { $0 + ($1.duration ?? 0) }
+            if seconds > 0 { return formatted(seconds) }
         }
         return "时长待生成"
     }
@@ -177,6 +186,7 @@ struct ReadAlongShelf<Creation: View>: View {
     var entryLanguage: ReadAlongLanguage?
     var topic: ReadAlongTopic?
     var favoritesOnly = false
+    var creationsOnly = false
     var recommendation: UUID?
     @ViewBuilder let creation: () -> Creation
     @ObservedObject private var client = FamilyVoiceClient.shared
@@ -195,11 +205,12 @@ struct ReadAlongShelf<Creation: View>: View {
         }
     }
 
-    private var languageTabs: Bool { topic == nil && !favoritesOnly }
+    private var languageTabs: Bool { topic == nil && !favoritesOnly && !creationsOnly }
 
     private var shelfBooks: [LibraryBook] {
         store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter { book in
             if languageTabs { return book.isOriginalReadAlong && language.includes(.init(locale: book.language)) }
+            if creationsOnly { return book.source.hasPrefix("本机家庭创作") && book.shelvedAt != nil }
             if favoritesOnly { return book.shelvedAt != nil }
             return topic.map { ReadAlongTopic(category: book.category) == $0 } ?? true
         }
@@ -208,13 +219,14 @@ struct ReadAlongShelf<Creation: View>: View {
     private var filtered: [LibraryBook] {
         shelfBooks.filter { book in
             let ids = editions.byBook[book.versionID, default: []].flatMap { $0.voiceIds ?? [] }
-            let equipped = voice != .device || ReadAlongApprovedAudio.hasEdition(book.versionID)
+            let equipped = voice != .device || ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
             return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) &&
                 voice.matches(ids, hasDeviceNarration: equipped)
         }
     }
 
     private var title: String {
+        if creationsOnly { return "我的作品" }
         if favoritesOnly { return "我的书架" }
         if let topic { return topic.title }
         return "绘本馆"
@@ -418,8 +430,8 @@ struct ReadAlongBookDetails: View {
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("旁白版本").font(SproutTheme.heading)
-            narrationRow(ReadAlongApprovedAudio.hasEdition(book.versionID)
-                ? ReadAlongApprovedAudio.title : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
+            narrationRow(ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
+                ? ReadAlongApprovedAudio.title : book.isOriginalReadAlong ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
             ForEach(narrations) { narration in narrationRow(narration.label, narration: narration) }
         }.padding(12).modifier(SproutCard())
     }
@@ -453,8 +465,10 @@ struct ReadAlongBookDetails: View {
                 if let narration {
                     try await client.prepareCachedEdition(narration, for: book.readAlongVoiceBook)
                     url = client.cachedPage(edition: narration.editionId, page: 1)
-                } else if let approved = ReadAlongApprovedAudio.track(book.versionID, page: 0) {
+                } else if let approved = ReadAlongApprovedAudio.track(book.approvedNarration, page: 0) {
                     url = approved.0
+                } else if book.isOriginalReadAlong {
+                    throw VoiceFailure("请到播放页下载这本书的高质量旁白。")
                 } else if let profile = store.family?.profileID {
                     let voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language)
                     try await ReadAlongDeviceAudio().prepare(book: book.id, revision: book.versionID, profile: profile,

@@ -35,6 +35,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let contentHash: String?
     let editionId: String?
     let audioJobId: String?
+    let systemNarration: Bool?
     let restartsRemaining: Int?
     let segmentProgress: SegmentProgress?
     let segmentClips: [SegmentClip]?
@@ -324,7 +325,7 @@ struct ReadAlongStudioView: View {
             }
             TextField("虚构主角名字（选填）", text: $character)
             Picker("旁白", selection: $narrator) {
-                Text("设备朗读").tag("")
+                Text("系统旁白").tag("")
                 ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
             }
             Toggle("我同意发送主题和虚构角色名用于绘本生成", isOn: $providerDisclosure)
@@ -423,7 +424,7 @@ struct ReadAlongStudioView: View {
             Section("选择旁白") {
                 segmentStatus
                 Picker("声音", selection: $narrator) {
-                    Text("设备朗读").tag("")
+                    Text("系统旁白").tag("")
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
                 Button("确认上架 · 使用已预留的名额") {
@@ -471,11 +472,16 @@ struct ReadAlongStudioView: View {
             VoiceJobView(jobID: audio) { _ in }
         }
         if story.state == "audio_failed" {
-            Button("改用设备朗读并保存") {
+            if story.systemNarration == true {
+                Button("重试合成旁白") {
+                    run { select(try await update(story, "publish", ["retry": true])) }
+                }.disabled(operation != nil)
+            }
+            Button("改用临时设备朗读并保存") {
                 run {
-                    let next = try await update(story, "publish")
+                    let next = try await update(story, "publish", ["useTemporarySpeech": true])
                     select(next)
-                    try await save(next)
+                    if next.state == "ready" { try await save(next) }
                 }
             }.disabled(operation != nil)
         }
@@ -501,7 +507,7 @@ struct ReadAlongStudioView: View {
 
     private func revoiceMenu(_ story: ReadAlongStoryJob, page: Int) -> some View {
         let text = ReadAlongTimeline.sentences(story.pages[page - 1])
-        return Menu("重读第 \(page) 页的某段 · 不另扣", systemImage: "waveform") {
+        return Menu("重读第 \(page) 页的某段 · 使用重做额度", systemImage: "waveform") {
             ForEach(Array(text.enumerated()), id: \.offset) { index, sentence in
                 Button(sentence) {
                     stopSegmentPreview()
@@ -644,7 +650,7 @@ struct ReadAlongStudioView: View {
         try Task.checkCancellation()
         guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         let locale = story.brief.language == "en" ? "en-US" : "zh-CN"
-        if story.editionId == nil {
+        if story.editionId == nil && story.systemNarration != true {
             do {
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: locale)
                 try await ReadAlongDeviceAudio().prepare(book: book, revision: version, profile: profile,
@@ -662,6 +668,14 @@ struct ReadAlongStudioView: View {
                                   topic: ReadAlongTopic(category: story.brief.theme))
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
+        if story.systemNarration == true {
+            do {
+                let audio = ReadAlongApprovedAudio.Story(version: version, language: locale, pages: story.pages,
+                                                         cacheScope: client.narrationCacheScope)
+                if !ReadAlongApprovedAudio.hasEdition(audio) { try await ReadAlongApprovedAudio.download(audio) }
+            } catch is CancellationError { throw CancellationError() }
+            catch { problem = "绘本已保存，系统旁白暂未下载。可以在播放页重试。" }
+        }
         if let edition = story.editionId {
             let local = VoiceBook(id: book, versionID: version, title: title, locale: locale, ageMonths: 24,
                                   pages: story.pages, isTemplate: false)
