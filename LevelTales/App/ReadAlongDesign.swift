@@ -3,28 +3,30 @@ import SwiftUI
 import UIKit
 
 enum SproutTheme: Equatable {
-    case day, bedtime
+    case day, editorial, bedtime
 
-    var background: Color { self == .day ? Self.hex(0xFFF7EA) : Self.hex(0x232C5B) }
-    var card: Color { self == .day ? .white : Self.hex(0x2E3A73) }
-    var ink: Color { self == .day ? Self.hex(0x3E3A34) : Self.hex(0xEDF0FF) }
-    var secondary: Color { self == .day ? Self.hex(0x6A6155) : Self.hex(0xBCC5E8) }
-    var outline: Color { self == .day ? Self.hex(0xF3E5CB) : Self.hex(0x49548B) }
-    var green: Color { self == .day ? Self.hex(0x43C465) : Self.hex(0xFFD66B) }
-    var greenEdge: Color { self == .day ? Self.hex(0x2F9E4F) : Self.hex(0xBA9251) }
-    var orange: Color { self == .day ? Self.hex(0xFF9F2E) : green }
-    var star: Color { self == .day ? Self.hex(0xFFC93C) : green }
-    var chinese: Color { Self.hex(self == .day ? 0xFF7A59 : 0xD98A76) }
-    var english: Color { Self.hex(self == .day ? 0x3FA7FF : 0x7FA8D9) }
-    var ai: Color { Self.hex(self == .day ? 0x9B7EDE : 0x9180BA) }
-    var cream: Color { self == .day ? Self.hex(0xFFEDCB) : card }
-    var sky: Color { self == .day ? Self.hex(0xE8F6FF) : card }
-    var shadow: Color { self == .day ? Self.hex(0x7A4A12).opacity(0.14) : .clear }
-    var homeAction: Color { Self.hex(self == .day ? 0xFFD66B : 0xE2C77E) }
-    var secondarySurface: Color { Self.hex(self == .day ? 0xEAF0F7 : 0x2E3A73) }
-    var selectionSurface: Color { Self.hex(self == .day ? 0xDAF0DE : 0x315750) }
-    var scheme: ColorScheme { self == .day ? .light : .dark }
-    var bedtimeShelf: Color { self == .day ? Self.hex(0x46578A) : green }
+    private var isNight: Bool { self == .bedtime }
+
+    var background: Color { self == .editorial ? Self.hex(0xFAF7EF) : !isNight ? Self.hex(0xFFF7EA) : Self.hex(0x182B24) }
+    var card: Color { self == .editorial ? Self.hex(0xFFFDF8) : !isNight ? .white : Self.hex(0x263B32) }
+    var ink: Color { self == .editorial ? Self.hex(0x1D382D) : !isNight ? Self.hex(0x3E3A34) : Self.hex(0xF4EEE0) }
+    var secondary: Color { self == .editorial ? Self.hex(0x56695E) : !isNight ? Self.hex(0x6A6155) : Self.hex(0xC5D2C2) }
+    var outline: Color { self == .editorial ? Self.hex(0xDBE1D7) : !isNight ? Self.hex(0xF3E5CB) : Self.hex(0x50675A) }
+    var green: Color { self == .editorial ? Self.hex(0xD0E3D3) : !isNight ? Self.hex(0x43C465) : Self.hex(0xECD494) }
+    var greenEdge: Color { self == .editorial ? Self.hex(0xA6BEAD) : !isNight ? Self.hex(0x2F9E4F) : Self.hex(0xBA9251) }
+    var orange: Color { !isNight ? Self.hex(0xFF9F2E) : green }
+    var star: Color { !isNight ? Self.hex(0xFFC93C) : green }
+    var chinese: Color { Self.hex(!isNight ? 0xFF7A59 : 0xD98A76) }
+    var english: Color { Self.hex(!isNight ? 0x3FA7FF : 0x7FA8D9) }
+    var ai: Color { Self.hex(!isNight ? 0x9B7EDE : 0x9180BA) }
+    var cream: Color { !isNight ? Self.hex(0xFFEDCB) : card }
+    var sky: Color { !isNight ? Self.hex(0xE8F6FF) : card }
+    var shadow: Color { !isNight ? Self.hex(0x7A4A12).opacity(0.14) : .clear }
+    var homeAction: Color { Self.hex(!isNight ? 0xFFD66B : 0xE2C77E) }
+    var secondarySurface: Color { Self.hex(self == .editorial ? 0xE7EEE2 : !isNight ? 0xEAF0F7 : 0x263B32) }
+    var selectionSurface: Color { Self.hex(!isNight ? 0xDAF0DE : 0x315750) }
+    var scheme: ColorScheme { !isNight ? .light : .dark }
+    var bedtimeShelf: Color { !isNight ? Self.hex(0x46578A) : green }
 
     func color(for topic: ReadAlongTopic) -> Color {
         switch topic {
@@ -180,11 +182,11 @@ final class SproutFeedback {
     private var effect: AVAudioPlayer?
 
     func say(_ label: String, locale: String = "zh-CN", theme: SproutTheme = .day, allowAtNight: Bool = false) {
-        guard theme == .day || allowAtNight, !UIAccessibility.isVoiceOverRunning,
+        guard theme != .bedtime || allowAtNight, !UIAccessibility.isVoiceOverRunning,
               UserDefaults.standard.object(forKey: Self.promptsKey) as? Bool ?? true else { return }
         let utterance = AVSpeechUtterance(string: label)
         utterance.voice = AVSpeechSynthesisVoice(language: locale)
-        utterance.volume = theme == .day ? 0.25 : 0.15
+        utterance.volume = theme != .bedtime ? 0.25 : 0.15
         narrator.stopSpeaking(at: .immediate)
         narrator.speak(utterance)
     }
@@ -193,7 +195,7 @@ final class SproutFeedback {
 
     enum Sound: String { case pop, page, star }
     func play(_ sound: Sound, theme: SproutTheme = .day) {
-        guard theme == .day, UserDefaults.standard.object(forKey: Self.effectsKey) as? Bool ?? true,
+        guard theme != .bedtime, UserDefaults.standard.object(forKey: Self.effectsKey) as? Bool ?? true,
               let url = Bundle.main.url(forResource: "sprout_\(sound.rawValue)", withExtension: "wav", subdirectory: "ReadAlongMedia")
         else { return }
         effect = try? AVAudioPlayer(contentsOf: url)

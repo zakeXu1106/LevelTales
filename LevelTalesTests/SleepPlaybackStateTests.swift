@@ -44,4 +44,28 @@ final class SleepPlaybackStateTests: XCTestCase {
         XCTAssertEqual(SleepPlaybackState.fadeVolume(remaining: 5), 0.5)
         XCTAssertEqual(SleepPlaybackState.fadeVolume(remaining: -1), 0)
     }
+
+    func testFamilyNarrationRecoveryKeepsCurrentOrPendingSentence() {
+        XCTAssertEqual(ReadAlongNarrationRecovery.sentenceToResume(highlighted: 3, pending: 1), 3)
+        XCTAssertEqual(ReadAlongNarrationRecovery.sentenceToResume(highlighted: nil, pending: 2), 2)
+        XCTAssertNil(ReadAlongNarrationRecovery.sentenceToResume(highlighted: nil, pending: nil))
+    }
+
+    func testFamilyNarrationRecoveryExplainsSamePageAndExplicitChoice() {
+        for sentence in [nil, 1] as [Int?] {
+            let message = ReadAlongNarrationRecovery.message(sentence: sentence)
+            XCTAssertTrue(message.contains("已保留本页"))
+            XCTAssertTrue(message.contains("重试"))
+            XCTAssertTrue(message.contains("选择其他旁白"))
+            XCTAssertTrue(message.contains("本页开头"))
+        }
+    }
+
+    func testBedtimeResumePrefersLastAudioOverBookDefaultUnlessExplicitlySelected() {
+        let select = ReadAlongNarrationRecovery.requestedEdition
+        XCTAssertEqual(select(nil, true, "old-family", "default-family"), "old-family")
+        XCTAssertEqual(select(nil, true, nil, "default-family"), "device")
+        XCTAssertEqual(select("new-family", true, "old-family", nil), "new-family")
+        XCTAssertEqual(select(nil, false, nil, "default-family"), "default-family")
+    }
 }

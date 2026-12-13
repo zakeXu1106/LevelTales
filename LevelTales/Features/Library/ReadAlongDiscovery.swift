@@ -111,6 +111,26 @@ enum ReadAlongGreeting: String, Decodable {
     }
 }
 
+enum ReadAlongHomePresentation {
+    static let watercolorVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
+
+    static func usesBedtime(minute: Int, bedtime: Int) -> Bool {
+        minute >= 17 * 60 || minute < 5 * 60 || ReadAlongGreeting.at(minute: minute, bedtime: bedtime) == .bedtime
+    }
+
+    // Zero is the single-book mode; the explicit bedtime screen owns playlist construction.
+    static func bedtimeMinutes(evening: Bool) -> Int? { evening ? 0 : nil }
+
+    static func featured(visible: [UUID], unfinished: UUID?, tonight: [UUID], daily: UUID?,
+                         evening: Bool) -> UUID? {
+        let eligible = Set(visible)
+        if let unfinished, eligible.contains(unfinished) { return unfinished }
+        if evening, let first = tonight.first(where: eligible.contains) { return first }
+        if let daily, eligible.contains(daily) { return daily }
+        return visible.first
+    }
+}
+
 struct ReadAlongLocalPreferences {
     static let bedtimeKey = "readAlong.bedtime"
     static let defaultBedtime = 20 * 60

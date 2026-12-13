@@ -12,6 +12,26 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10, bedtime: 30), .bedtime)
     }
 
+    func testEveningHomeStartsOneBookAndDaytimeStaysInReadingMode() {
+        XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 16 * 60 + 59, bedtime: 20 * 60))
+        XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 17 * 60, bedtime: 20 * 60))
+        XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 1 * 60, bedtime: 20 * 60))
+        XCTAssertNil(ReadAlongHomePresentation.bedtimeMinutes(evening: false))
+        XCTAssertEqual(ReadAlongHomePresentation.bedtimeMinutes(evening: true), 0)
+    }
+
+    func testHomeResumesBeforeTonightPlanAndFiltersUnavailableBooks() {
+        let (a, b, c, hidden) = (UUID(), UUID(), UUID(), UUID())
+        XCTAssertEqual(ReadAlongHomePresentation.featured(visible: [a, b, c], unfinished: a,
+                                                          tonight: [b], daily: c, evening: true), a)
+        XCTAssertEqual(ReadAlongHomePresentation.featured(visible: [a, b, c], unfinished: hidden,
+                                                          tonight: [hidden, b], daily: c, evening: true), b)
+        XCTAssertEqual(ReadAlongHomePresentation.featured(visible: [a, b, c], unfinished: nil,
+                                                          tonight: [b], daily: c, evening: false), c)
+        XCTAssertNil(ReadAlongHomePresentation.featured(visible: [], unfinished: hidden,
+                                                        tonight: [hidden], daily: hidden, evening: true))
+    }
+
     func testCatalogGrantsExactlyThreeGuestOriginalsAndTenAfterAppleSignIn() {
         let originals = (1...10).map {
             UUID(uuidString: String(format: "63b8939c-185b-44d5-8c1e-8b847963%04x", $0))!

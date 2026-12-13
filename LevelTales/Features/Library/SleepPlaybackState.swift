@@ -43,3 +43,22 @@ struct SleepPlaybackState {
         return (0..<pageCount).contains(next) ? next : nil
     }
 }
+
+enum ReadAlongNarrationRecovery {
+    static func requestedEdition(explicit: String?, hasReadingPosition: Bool, previous: String?, preferred: String?) -> String? {
+        if let explicit { return explicit }
+        if hasReadingPosition { return previous ?? "device" }
+        return preferred ?? previous
+    }
+
+    static func sentenceToResume(highlighted: Int?, pending: Int?) -> Int? {
+        highlighted ?? pending
+    }
+
+    static func message(sentence: Int?) -> String {
+        if sentence != nil {
+            return "家庭旁白暂时不可用，已保留本页。重试，或选择其他旁白；没有可用的句子时间轴时从本页开头播放。"
+        }
+        return "家庭旁白暂时不可用，已保留本页。可以重试，或选择其他旁白从本页开头播放。"
+    }
+}

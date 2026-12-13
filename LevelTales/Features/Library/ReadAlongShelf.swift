@@ -195,6 +195,16 @@ struct ReadAlongShelf<Creation: View>: View {
     @State private var age: ReadAlongAgeFilter = .all
     @State private var voice: ReadAlongVoiceFilter = .all
     @State private var selectedLanguage: ReadAlongLanguageRange?
+    @State private var source: Source = .existing
+    @State private var expandedFilters = false
+
+    private enum Source: String, CaseIterable, Identifiable {
+        case existing = "现有绘本"
+        case created = "我的作品"
+
+        var id: Self { self }
+        var icon: String { self == .existing ? "books.vertical" : "paintbrush" }
+    }
 
     private var language: ReadAlongLanguageRange {
         if let selectedLanguage { return selectedLanguage }
@@ -205,12 +215,21 @@ struct ReadAlongShelf<Creation: View>: View {
         }
     }
 
-    private var languageTabs: Bool { topic == nil && !favoritesOnly && !creationsOnly }
+    private var isSourceChooser: Bool { topic == nil && !favoritesOnly && !creationsOnly }
+    private var isExistingCatalog: Bool { isSourceChooser && source == .existing }
+    private var isCreatedShelf: Bool { creationsOnly || (isSourceChooser && source == .created) }
 
     private var shelfBooks: [LibraryBook] {
         store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter { book in
-            if languageTabs { return book.isOriginalReadAlong && language.includes(.init(locale: book.language)) }
-            if creationsOnly { return book.source.hasPrefix("本机家庭创作") && book.shelvedAt != nil }
+            if isExistingCatalog {
+                return book.isOriginalReadAlong && language.includes(.init(locale: book.language))
+            }
+            if isCreatedShelf {
+                // Keep precisely the publication boundary of the existing My Works route.
+                // Drafts and pending review belong to the gated studio, never this shelf.
+                return book.source.hasPrefix("本机家庭创作") && book.shelvedAt != nil &&
+                    (!isSourceChooser || language.includes(.init(locale: book.language)))
+            }
             if favoritesOnly { return book.shelvedAt != nil }
             return topic.map { ReadAlongTopic(category: book.category) == $0 } ?? true
         }
@@ -229,21 +248,37 @@ struct ReadAlongShelf<Creation: View>: View {
         if creationsOnly { return "我的作品" }
         if favoritesOnly { return "我的书架" }
         if let topic { return topic.title }
-        return "绘本馆"
+        return "选一本绘本"
     }
 
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 18) {
-                if languageTabs && !client.catalogSignedIn { catalogTrialNotice }
-                if languageTabs { tabs }
-                filters
+                if isSourceChooser {
+                    sourceTabs
+                    if isExistingCatalog && !client.catalogSignedIn { catalogTrialNotice }
+                    tabs
+                }
+                if isCreatedShelf {
+                    Text("这里是家长已确认的作品。草稿、生成进度与待审核内容在创作里查看。")
+                        .font(.subheadline).foregroundStyle(theme.secondary)
+                }
+                if isSourceChooser {
+                    DisclosureGroup(isExpanded: $expandedFilters) {
+                        filters.padding(.top, 8)
+                    } label: {
+                        Text(age != .all || voice != .all ? "年龄与声音 · 已筛选" : "按年龄与声音筛选")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44, alignment: .leading)
+                    }
+                } else {
+                    filters
+                }
                 if filtered.isEmpty { empty }
                 else {
-                    if languageTabs {
-                        sections
-                    }
-                    Text("全部书籍 · \(filtered.count) 本").font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
+                    if isExistingCatalog { sections }
+                    Text("\(isCreatedShelf ? "已上架作品" : "全部书籍") · \(filtered.count) 本")
+                        .font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
                         ForEach(filtered, id: \.versionID) { tile($0) }
                     }
@@ -257,29 +292,75 @@ struct ReadAlongShelf<Creation: View>: View {
         .toolbar(.visible, for: .navigationBar)
     }
 
-    private var tabs: some View {
-        HStack(spacing: 12) {
-            ForEach(ReadAlongLanguageRange.allCases) { item in
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
-                        selectedLanguage = item
-                    }
-                    SproutFeedback.shared.say(item.title, theme: theme)
-                } label: {
-                    Label(item.title, systemImage: "book.fill").font(SproutTheme.bookTitle)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background((item == .all ? theme.green : item == .chinese ? theme.chinese : theme.english).opacity(item == language ? 0.45 : 0.13), in: Capsule())
-                }.buttonStyle(.plain).accessibilityAddTraits(item == language ? .isSelected : [])
+    private var sourceTabs: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { sourceButtons(fitLabel: true) }
+            VStack(spacing: 8) { sourceButtons(fitLabel: false) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("绘本来源")
+    }
+
+    @ViewBuilder private func sourceButtons(fitLabel: Bool) -> some View {
+        ForEach(Source.allCases) { item in
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    source = item
+                }
+            } label: {
+                Label(item.rawValue, systemImage: item.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: fitLabel, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.horizontal, 10)
+                    .background(item == source ? theme.selectionSurface : theme.card, in: Capsule())
+                    .overlay { Capsule().strokeBorder(theme.outline).allowsHitTesting(false) }
+                    .contentShape(Capsule())
             }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(item == source ? .isSelected : [])
+        }
+    }
+
+    private var tabs: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { languageButtons(fitLabel: true) }
+            VStack(spacing: 8) { languageButtons(fitLabel: false) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("绘本语言")
+    }
+
+    @ViewBuilder private func languageButtons(fitLabel: Bool) -> some View {
+        ForEach(ReadAlongLanguageRange.allCases) { item in
+            let title = item == .all ? "全部语言" : item.title
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                    selectedLanguage = item
+                }
+                SproutFeedback.shared.say(title, theme: theme)
+            } label: {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: fitLabel, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.horizontal, 7)
+                    .background(item == language ? theme.selectionSurface : theme.card, in: Capsule())
+                    .overlay { Capsule().strokeBorder(theme.outline).allowsHitTesting(false) }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(item == language ? .isSelected : [])
         }
     }
 
     private var catalogTrialNotice: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(ReadAlongCatalogAccess.previewMessage).font(SproutTheme.bookTitle)
-            ParentAccessLink("使用 Apple 登录", systemImage: "person.crop.circle.fill", readAlongTone: .green) {
+            ParentAccessLink("家长使用 Apple 登录", systemImage: "person.crop.circle.fill", sheetTheme: theme) {
                 FamilySignInView()
             }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12).modifier(SproutCard())
     }
 
@@ -365,6 +446,13 @@ struct ReadAlongShelf<Creation: View>: View {
             SproutMessage(text: "换个年龄看看，也许有喜欢的故事。")
             Button("看看全部年龄", systemImage: "face.smiling.fill") { age = .all }
                 .buttonStyle(ReadAlongJelly())
+        } else if isSourceChooser && language != .all {
+            SproutMessage(text: "这个语言分类暂时没有绘本。")
+            Button("查看全部语言", systemImage: "books.vertical") { selectedLanguage = .all }
+                .buttonStyle(ReadAlongJelly())
+        } else if isCreatedShelf {
+            SproutMessage(text: "还没有已上架的作品。")
+            ParentAccessLink("去创作", systemImage: "paintbrush", readAlongTone: .purple, destination: creation)
         } else {
             SproutMessage(text: "这里等着你的新故事。")
             ParentAccessLink("编一本我的故事", systemImage: "sparkles", readAlongTone: .purple, destination: creation)
