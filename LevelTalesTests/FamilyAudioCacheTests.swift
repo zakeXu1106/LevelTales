@@ -4,6 +4,13 @@ import XCTest
 @testable import LevelTales
 
 final class FamilyAudioCacheTests: XCTestCase {
+    func testDownloadedPageIsVerifiedBeforeItReplacesAnExistingFile() {
+        let original = Data([1, 2, 3])
+        XCTAssertTrue(VerifiedAudioFile.matches(original, digest: digest(original)))
+        XCTAssertFalse(VerifiedAudioFile.matches(Data([1, 2, 4]), digest: digest(original)))
+        XCTAssertFalse(VerifiedAudioFile.matches(Data(), digest: digest(Data())))
+    }
+
     func testOnlineCatalogDistinguishesFinishedPendingAndWithdrawnEditions() {
         let catalog = FamilyNarrationCatalog(ready: ["usable"], making: "new")
         XCTAssertEqual(catalog.availability("usable"), .download)

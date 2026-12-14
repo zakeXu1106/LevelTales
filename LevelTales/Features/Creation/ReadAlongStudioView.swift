@@ -364,7 +364,7 @@ struct ReadAlongStudioView: View {
                             throw LibraryError.immutableVersion
                         }
                         select(latest)
-                        try await save(latest)
+                        try await save(latest, recheck: true)
                     }
                 } label: {
                     HStack(spacing: 12) {
@@ -818,12 +818,22 @@ struct ReadAlongStudioView: View {
         }
     }
 
-    private func save(_ story: ReadAlongStoryJob) async throws {
+    private func save(_ source: ReadAlongStoryJob, recheck: Bool = false) async throws {
+        guard recheck || savedVersion != source.versionId else { return }
+        let generation = client.generation
+        // Publishing and recent-job summaries can omit the per-page hashes.
+        // Get the exact reviewed version before replacing any local page.
+        let story: ReadAlongStoryJob
+        if source.artDigests == nil {
+            story = try await client.decode(ReadAlongStoryJob.self, path(source))
+            guard client.generation == generation, story.versionId == source.versionId,
+                  story.reviewKey == source.reviewKey else { throw LibraryError.immutableVersion }
+        } else {
+            story = source
+        }
         guard story.state == "ready", let profile = store.family?.profileID, let book = story.bookId,
               let version = story.versionId, let hash = story.contentHash, let title = story.title,
               story.art == Array(1...story.brief.pageCount) else { throw LibraryError.invalidBook }
-        if savedVersion == version { return }
-        let generation = client.generation
         defer { restoreStatus = nil }
         let scope = StoryIllustrationStore.Scope(profile: profile, book: book, version: version)
         if let digests = story.artDigests, digests.count != story.art.count { throw LibraryError.invalidBook }
@@ -834,10 +844,10 @@ struct ReadAlongStudioView: View {
             restoreStatus = "正在恢复插图 · 第 \(page) / \(story.art.count) 页"
             let image = try await ReadAlongIllustrationPreview.fetch(path(story) + "/art/\(page)")
             guard generation == client.generation, store.family?.profileID == profile else { throw CancellationError() }
-            try StoryIllustrationStore.saveReadAlong(image, page: page, in: scope)
-            if let digest, !StoryIllustrationStore.hasReadAlong(page: page, digest: digest, in: scope) {
+            if let digest, !VerifiedAudioFile.matches(image, digest: digest) {
                 throw VoiceFailure("第 \(page) 页插图校验失败，请重试。")
             }
+            try StoryIllustrationStore.saveReadAlong(image, page: page, in: scope)
         }
         restoreStatus = "正在检查绘本版本与旁白"
         try Task.checkCancellation()
@@ -883,6 +893,9 @@ struct ReadAlongStudioView: View {
             } catch is CancellationError { throw CancellationError() }
             catch { problem = "绘本已保存，系统旁白暂未下载。可以在播放页重试。" }
         }
+        try Task.checkCancellation()
+        guard client.generation == generation, client.narrationCacheScope == owner,
+              store.family?.profileID == profile else { throw CancellationError() }
         if let edition = fresh.editionId ?? fresh.laterEditionId {
             restoreStatus = "正在验证并下载家庭旁白"
             let preferences = ReadAlongLocalPreferences(profile: profile)

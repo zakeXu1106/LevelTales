@@ -273,6 +273,10 @@ enum VerifiedAudioFile {
     }
     private static let verified = Verified()
 
+    static func matches(_ bytes: Data, digest: String) -> Bool {
+        !bytes.isEmpty && SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() == digest
+    }
+
     static func matches(_ url: URL, digest: String) -> Bool {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let modified = attrs[.modificationDate] as? Date, let size = attrs[.size] as? NSNumber,
@@ -282,7 +286,7 @@ enum VerifiedAudioFile {
         if verified.entries.object(forKey: key) == stamp { return true }
         guard size.intValue > 0, size.intValue <= FamilyAudioCachePolicy.maxBytes,
               let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
-              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == digest else { return false }
+              matches(bytes, digest: digest) else { return false }
         verified.entries.setObject(stamp, forKey: key)
         return true
     }
