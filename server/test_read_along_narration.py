@@ -11,6 +11,13 @@ from server import app, core, read_along_narration as narration
 
 
 class DeviceNarrationTests(TestCase):
+    def test_bedtime_duration_uses_real_track_seconds_including_pauses(self):
+        for seconds in (25, 50):
+            narration.validate_bedtime_duration([{"seconds": seconds}] * 12)
+        for seconds in (24.99, 50.01):
+            with self.assertRaises(ValueError):
+                narration.validate_bedtime_duration([{"seconds": seconds}] * 12)
+
     def test_only_reviewed_audio_for_the_exact_release_is_served(self):
         source = next(iter(narration.books().values()))
         revision = source["versionID"]
