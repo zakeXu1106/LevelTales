@@ -116,7 +116,14 @@ def ready_manifest(root, book):
                 or any(a >= b for a, b in zip(starts, starts[1:]))
                 or not isinstance(length, (int, float)) or not starts[-1] < length <= 62):
             raise ValueError("invalid page metadata")
+    if book.get("longBedtime"):
+        validate_bedtime_duration(raw["pages"])
     return {**raw, "releaseId": check}
+
+
+def validate_bedtime_duration(pages):
+    if not 300 <= sum(page["seconds"] for page in pages) <= 600:
+        raise ValueError("bedtime story must run for 5–10 minutes at normal speed")
 
 
 def page_audio(root, entry):

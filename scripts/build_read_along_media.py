@@ -113,7 +113,10 @@ def build():
         books.append({"id": book_id, "versionID": version, "title": title, "language": language,
                       "category": category, "ageBand": age, "source": "小芽英语原创",
                       "voiceId": "device-v1", "pages": pages})
-    (ROOT / "seed" / "read_along.json").write_text(json.dumps(books, ensure_ascii=False, indent=2) + "\n")
+    catalog = ROOT / "seed" / "read_along.json"
+    if catalog.exists():
+        books.extend(book for book in json.loads(catalog.read_text()) if book.get("longBedtime"))
+    catalog.write_text(json.dumps(books, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":

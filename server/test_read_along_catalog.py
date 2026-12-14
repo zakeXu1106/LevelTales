@@ -5,9 +5,22 @@ from unittest import TestCase
 
 
 class CatalogTests(TestCase):
+    def test_long_bedtime_story_has_complete_text_and_art_without_fake_audio(self):
+        root = Path(__file__).resolve().parents[1]
+        books = json.loads((root / "seed/read_along.json").read_text())
+        self.assertEqual(len({book["versionID"] for book in books}), 11)
+        long, = [book for book in books if book.get("longBedtime")]
+        self.assertEqual(len(long["pages"]), 12)
+        self.assertGreater(sum(len("".join(page["sentences"])) for page in long["pages"]), 1000)
+        for page in long["pages"]:
+            self.assertTrue((root / "LevelTales/ReadAlongMedia" / page["art"]).is_file())
+            self.assertTrue(all(s.endswith("。") for s in page["sentences"]))
+            self.assertFalse(page["starts"] or page["audio"])
+
     def test_bundled_resources_cover_ten_complete_original_books(self):
         root = Path(__file__).resolve().parents[1]
         books = json.loads((root / "seed/read_along.json").read_text())
+        books = [book for book in books if not book.get("longBedtime")]
         self.assertEqual(Counter(book["language"] for book in books), {"en-US": 5, "zh-CN": 5})
         self.assertEqual(len({book["versionID"] for book in books}), 10)
         self.assertEqual({book["ageBand"] for book in books}, {"0–3", "3–6"})
