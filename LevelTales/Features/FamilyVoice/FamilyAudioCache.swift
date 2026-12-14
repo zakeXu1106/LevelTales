@@ -24,7 +24,7 @@ struct FamilyAudioManifest: Decodable {
 enum FamilyAudioCachePolicy {
     static let maxBytes = 96 * 1024 * 1024
     static let maxPages = 100
-    static let maxLease: TimeInterval = 3_600
+    static let maxLease: TimeInterval = 604_800
 
     static func validIdentifier(_ value: String) -> Bool {
         !value.isEmpty && value.utf8.count <= 128 && value.utf8.allSatisfy {
@@ -89,6 +89,19 @@ struct FamilyAudioCache {
             remove(edition: record.edition, scope: scope)
         }
         return current.map(\.0).filter { $0.book == book.id && $0.revision == book.versionID }
+    }
+
+    func completeRecord(edition: String, book: VoiceBook, scope: String) -> Record? {
+        guard let folder = editionURL(edition, scope: scope), let record = readRecord(folder),
+              record.edition == edition, record.book == book.id, record.revision == book.versionID,
+              !book.pages.isEmpty, record.pageDigests.count == book.pages.count,
+              FamilyAudioCachePolicy.leaseIsValid(since: record.checkedAt, until: record.validUntil, now: .now)
+        else { return nil }
+        for (index, digest) in record.pageDigests.enumerated() {
+            let url = folder.appending(path: "\(index + 1).wav")
+            guard VerifiedAudioFile.matches(url, digest: digest) else { return nil }
+        }
+        return record
     }
 
     func renew(edition: String, book: VoiceBook, scope: String, label: String, mode: String?, digest: String,
@@ -242,5 +255,27 @@ struct FamilyAudioCache {
 
     private static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// Memoize only unchanged files. Playback still verifies each page on read.
+enum VerifiedAudioFile {
+    private final class Verified: @unchecked Sendable {
+        let entries = NSCache<NSString, NSString>()
+    }
+    private static let verified = Verified()
+
+    static func matches(_ url: URL, digest: String) -> Bool {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = attrs[.modificationDate] as? Date, let size = attrs[.size] as? NSNumber,
+              let inode = attrs[.systemFileNumber] as? NSNumber else { return false }
+        let key = url.path as NSString
+        let stamp = "\(inode)-\(size)-\(modified.timeIntervalSince1970)-\(digest)" as NSString
+        if verified.entries.object(forKey: key) == stamp { return true }
+        guard size.intValue > 0, size.intValue <= FamilyAudioCachePolicy.maxBytes,
+              let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+              SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == digest else { return false }
+        verified.entries.setObject(stamp, forKey: key)
+        return true
     }
 }

@@ -3,6 +3,37 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongDiscoveryTests: XCTestCase {
+    func testAgeBandIsStableForSkipAndToddlerBoundaries() {
+        XCTAssertEqual(ReadAlongHomePresentation.ageBand(months: nil), "24-47")
+        for month in [24, 35, 36, 47] {
+            XCTAssertEqual(ReadAlongHomePresentation.ageBand(months: month), "24-47")
+        }
+        for month in [48, 59] {
+            XCTAssertEqual(ReadAlongHomePresentation.ageBand(months: month), "48-71")
+        }
+    }
+
+    func testPrivateWorksRequireOriginalAccountButLocalBooksSurviveSignOut() {
+        XCTAssertFalse(ReadAlongHomePresentation.canAccess(owner: "a", current: nil))
+        XCTAssertFalse(ReadAlongHomePresentation.canAccess(owner: "a", current: "b"))
+        XCTAssertTrue(ReadAlongHomePresentation.canAccess(owner: "a", current: "a"))
+        XCTAssertTrue(ReadAlongHomePresentation.canAccess(owner: nil, current: nil))
+    }
+
+    func testRemainingTimeUsesPageOffsetAndPlaybackSpeed() {
+        let pages = [12.0, 20, 16]
+        XCTAssertEqual(ReadAlongTimeline.remaining(durations: pages, page: 1, position: 6, speed: 1.2), 25)
+        XCTAssertEqual(ReadAlongTimeline.remaining(durations: pages, page: 1, position: 6, speed: 0.8), 38)
+        XCTAssertEqual(ReadAlongTimeline.remaining(durations: pages, page: 2, position: 22, speed: 1), 0)
+        XCTAssertNil(ReadAlongTimeline.remaining(durations: [], page: 1, position: 0, speed: 1))
+    }
+
+    func testPlaylistRequiresExplicitSelectionEvenWhenFirstBookMatches() {
+        let ids = [UUID(), UUID(), UUID()]
+        XCTAssertEqual(ReadAlongHomePresentation.following(playlist: false, tonight: ids), [])
+        XCTAssertEqual(ReadAlongHomePresentation.following(playlist: true, tonight: ids), Array(ids.dropFirst()))
+    }
+
     func testGreetingUsesLocalBedtimeAcrossMidnight() {
         XCTAssertEqual(ReadAlongGreeting.at(minute: 10 * 60, bedtime: 20 * 60), .morning)
         XCTAssertEqual(ReadAlongGreeting.at(minute: 16 * 60, bedtime: 20 * 60), .afternoon)
@@ -14,7 +45,12 @@ final class ReadAlongDiscoveryTests: XCTestCase {
 
     func testEveningHomeStartsOneBookAndDaytimeStaysInReadingMode() {
         XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 16 * 60 + 59, bedtime: 20 * 60))
-        XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 17 * 60, bedtime: 20 * 60))
+        XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 17 * 60, bedtime: 20 * 60))
+        XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 1199, bedtime: 1200))
+        XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 1200, bedtime: 1200))
+        XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 300, bedtime: 1200))
+        XCTAssertFalse(ReadAlongHomePresentation.usesBedtime(minute: 1439, bedtime: 30))
+        XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 30, bedtime: 30))
         XCTAssertTrue(ReadAlongHomePresentation.usesBedtime(minute: 1 * 60, bedtime: 20 * 60))
         XCTAssertNil(ReadAlongHomePresentation.bedtimeMinutes(evening: false))
         XCTAssertEqual(ReadAlongHomePresentation.bedtimeMinutes(evening: true), 0)
@@ -32,14 +68,14 @@ final class ReadAlongDiscoveryTests: XCTestCase {
                                                         tonight: [hidden], daily: hidden, evening: true))
     }
 
-    func testCatalogGrantsExactlyThreeGuestOriginalsAndTenAfterAppleSignIn() {
-        let originals = (1...10).map {
+    func testCatalogGrantsExactlyThreeGuestOriginalsAndElevenAfterAppleSignIn() {
+        let originals = (1...11).map {
             UUID(uuidString: String(format: "63b8939c-185b-44d5-8c1e-8b847963%04x", $0))!
         }
         let trial = originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: false) }
         XCTAssertEqual(Set(trial), ReadAlongCatalogAccess.previewRevisions)
         XCTAssertEqual(trial.count, 3)
-        XCTAssertEqual(originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: true) }.count, 10)
+        XCTAssertEqual(originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: true) }.count, 11)
         XCTAssertTrue(ReadAlongCatalogAccess.permits(UUID(), bundled: false, signedIn: false))
     }
 

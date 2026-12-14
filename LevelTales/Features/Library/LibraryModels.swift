@@ -14,6 +14,7 @@ final class LibraryBook {
     var art: String
     var source: String
     var featured: Bool
+    var cloudOwner: String?
     var preferredVoiceID: String?
     var shelvedAt: Date?
     var seriesId: UUID?

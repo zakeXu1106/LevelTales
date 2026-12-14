@@ -6,6 +6,7 @@ struct ReadAlongBedtime: View {
     let tonight: [LibraryBook]
     let suggestion: LibraryBook
     @State private var choice: LibraryBook?
+    @State private var playlist = false
     @State private var showTimer = false
     @State private var playback: Selection?
     private let theme = SproutTheme.bedtime
@@ -38,19 +39,22 @@ struct ReadAlongBedtime: View {
             .preferredColorScheme(theme.scheme)
             .presentationBackground(theme.background)
         }
-        .onAppear { if choice == nil { choice = tonight.first ?? suggestion } }
+        .onAppear { if choice == nil { choice = suggestion } }
     }
 
     private var selection: some View {
         Group {
             SproutMessage(text: "今晚，我们听什么？", pose: .sleep)
             if !tonight.isEmpty {
-                ReadAlongChip(title: "今晚的书 · \(tonight.count) 本", icon: "list.bullet", selected: choice?.versionID == tonight.first?.versionID) {
+                ReadAlongChip(title: "听今晚列表 · \(tonight.count) 本", icon: "list.bullet", selected: playlist) {
+                    playlist = true
                     choice = tonight.first
                 }
             }
+            Text("只听这本").font(.headline)
             ForEach(selectable, id: \.versionID) { book in
-                ReadAlongChip(title: book.title, icon: "book.fill", selected: choice?.versionID == book.versionID) {
+                ReadAlongChip(title: book.title, icon: "book.fill", selected: !playlist && choice?.versionID == book.versionID) {
+                    playlist = false
                     choice = book
                 }
             }
@@ -73,11 +77,11 @@ struct ReadAlongBedtime: View {
             ForEach([15, 30, 45, 0], id: \.self) { minutes in
                 Button {
                     guard let choice else { return }
-                    let usePlaylist = minutes > 0 && choice.versionID == tonight.first?.versionID
-                    playback = Selection(book: choice, following: usePlaylist ? Array(tonight.dropFirst().map(\.versionID)) : [],
+                    let queue = ReadAlongHomePresentation.following(playlist: playlist, tonight: tonight.map(\.versionID))
+                    playback = Selection(book: choice, following: queue,
                                          minutes: minutes)
                 } label: {
-                    Label(minutes == 0 ? "播完这本" : "\(minutes) 分钟", systemImage: "moon.fill")
+                    Label(minutes == 0 ? (playlist ? "播完列表" : "播完这本") : "\(minutes) 分钟", systemImage: "moon.fill")
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly())
             }

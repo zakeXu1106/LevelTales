@@ -43,7 +43,39 @@ extension LibraryBook {
                   pages: pages, isTemplate: featured, preferredVoiceID: preferredVoiceID)
     }
 
+    @MainActor func preferredNarration(profile: UUID?) -> String? {
+        if let profile, let choice = ReadAlongLocalPreferences(profile: profile).narration(for: versionID) {
+            return choice
+        }
+        return FamilyVoiceClient.shared.edition(id, versionID)
+    }
+
+    @MainActor func listeningAction(store: LibraryStore, explicit: String? = nil,
+                                    device: Bool = false) -> (title: String, note: String, play: Bool) {
+        let profile = store.family?.profileID
+        let last = store.visits.first { $0.profileID == profile && $0.versionID == versionID && $0.remoteScope == nil }
+        let resume = last?.finishedAt == nil && ((last?.position ?? 0) > 0 || (last?.page ?? 0) > 0)
+        let preferred = preferredNarration(profile: profile)
+        let chosen = ReadAlongNarrationRecovery.requestedEdition(explicit: explicit,
+            hasReadingPosition: resume, previous: last?.narrationEdition, preferred: preferred)
+        if !device, let chosen, chosen != "device" {
+            if let local = FamilyVoiceClient.shared.offlineNarration(chosen, book: readAlongVoiceBook) {
+                let date = local.expiry.formatted(.dateTime.month().day().hour().minute())
+                return (resume ? "继续听" : "听\(local.label)讲", "\(local.label) · 可离线听至 \(date)", true)
+            }
+            return ("检查原旁白", "需联网验证或下载，保留原进度", true)
+        }
+        if ReadAlongApprovedAudio.hasEdition(approvedNarration) {
+            return (resume ? "继续听" : "开始听", ReadAlongApprovedAudio.title, true)
+        }
+        return ("选择旁白", "可临时使用设备朗读", false)
+    }
+
     var readAlongAge: String {
+        if minAgeMonths == 24 && maxAgeMonths == 47 { return "2–3 岁" }
+        if minAgeMonths == 48 && maxAgeMonths == 71 { return "4–5 岁" }
+        if minAgeMonths >= 72 { return "6 岁以上" }
+        if maxAgeMonths == 23 { return "0–1 岁" }
         if maxAgeMonths < 36 { return "0–3 岁" }
         if minAgeMonths >= 36 { return "3–6 岁" }
         return "0–6 岁"
@@ -57,6 +89,14 @@ enum ReadAlongDuration {
     private static func seconds(_ url: URL?) -> Double {
         guard let url else { return 0 }
         return (try? AVAudioPlayer(contentsOf: url).duration) ?? 0
+    }
+
+    static func pageDurations(_ book: LibraryBook, edition: String?) -> [Double]? {
+        guard let edition else { return ReadAlongApprovedAudio.timings(book.approvedNarration) }
+        let pages = book.pages.indices.map {
+            seconds(FamilyVoiceClient.shared.cachedPage(edition: edition, page: $0 + 1))
+        }
+        return pages.allSatisfy { $0 > 0 } ? pages : nil
     }
 
     static func label(_ book: LibraryBook, profile: UUID?, edition: String? = nil) -> String {
@@ -96,6 +136,7 @@ struct ReadAlongHomeTile: View {
     @Environment(\.sproutTheme) private var theme
 
     var body: some View {
+        let action = book.listeningAction(store: store, explicit: edition, device: deviceOnly)
         VStack(alignment: .leading, spacing: 6) {
             NavigationLink {
                 ReadAlongBookDetails(store: store, book: book, initialEdition: edition, deviceOnly: deviceOnly)
@@ -113,9 +154,9 @@ struct ReadAlongHomeTile: View {
             }.foregroundStyle(theme.secondary)
             progress
             NavigationLink {
-                LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: edition, deviceOnly: deviceOnly)
+                LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: edition, deviceOnly: deviceOnly)
             } label: {
-                Label(resume ? "继续听" : "播放", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label(action.title, systemImage: "play.fill").frame(maxWidth: .infinity)
             }
             .buttonStyle(ReadAlongJelly(compact: true))
         }
@@ -478,6 +519,15 @@ struct ReadAlongBookDetails: View {
     private var useDevice: Bool { hasSelection ? defaultEdition == nil : deviceOnly }
 
     var body: some View {
+        if book.cloudOwner != nil && !store.readAlongBooks.contains(where: { $0.versionID == book.versionID }) {
+            Text("已移除本机作品或切换账号，请返回书架。")
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
+        let action = book.listeningAction(store: store, explicit: preferred, device: useDevice)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ReadAlongCover(book: book, profile: store.family?.profileID)
@@ -487,10 +537,11 @@ struct ReadAlongBookDetails: View {
                 if let first = book.pages.first {
                     Text(ReadAlongTimeline.sentences(first).first ?? first).font(.subheadline).foregroundStyle(theme.secondary)
                 }
+                Text(action.note).font(.footnote)
                 NavigationLink {
-                    LibraryReaderView(store: store, book: book, autoplay: true, initialEdition: preferred, deviceOnly: useDevice)
+                    LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: preferred, deviceOnly: useDevice)
                 } label: {
-                    Label("开始听", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    Label(action.title, systemImage: "play.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly())
                 NavigationLink {
                     ReadAlongCoReading(store: store, book: book)

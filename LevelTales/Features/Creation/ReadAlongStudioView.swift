@@ -8,6 +8,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let theme: String
         let language: String
         let pageCount: Int
+        let ageBand: String?
         let voiceRevisionId: String?
     }
 
@@ -29,6 +30,8 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let brief: Brief
     let pages: [String]
     let art: [Int]
+    let reviewKey: String?
+    let candidatePage: Int?
     let error: String?
     let bookId: UUID?
     let versionId: UUID?
@@ -70,6 +73,10 @@ struct ReadAlongStudioView: View {
     @State private var language = "zh-Hans"
     @State private var pageCount = 8
     @State private var providerDisclosure = false
+    @State private var removing: ReadAlongStoryJob?
+    @State private var archiveCursor: Int? = 0
+    @State private var archive: [ReadAlongStoryJob] = []
+    @State private var reviewedArt = Set<String>()
     @State private var jobs: [ReadAlongStoryJob] = []
     @State private var job: ReadAlongStoryJob?
     @State private var plan: ReadAlongOutline?
@@ -98,6 +105,13 @@ struct ReadAlongStudioView: View {
         .privacySensitive()
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
+            if theme.isEmpty {
+                language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
+            }
+            try? await client.refresh()
+            if narrator.isEmpty, client.activeVoices.count == 1 {
+                narrator = client.activeVoices.first?.voiceRevisionId ?? ""
+            }
             await loadJobs()
             await loadPlans()
             await loadAllowance()
@@ -133,6 +147,10 @@ struct ReadAlongStudioView: View {
             narrator = ""
             job = nil
             jobs = []
+            removing = nil
+            archive = []
+            archiveCursor = 0
+            reviewedArt = []
             plan = nil
             plans = []
             outlinePages = []
@@ -185,10 +203,15 @@ struct ReadAlongStudioView: View {
                         }
                     }
                 }
+                cloudLibrary
                 if !jobs.isEmpty {
                     Section("我的创作") {
                         ForEach(jobs) { previous in
-                            Button(previous.title ?? previous.brief.theme) { select(previous) }
+                            Button {
+                                run { select(try await client.decode(ReadAlongStoryJob.self, path(previous))) }
+                            } label: {
+                                LabeledContent(previous.title ?? previous.brief.theme, value: status(previous.state))
+                            }
                         }
                     }
                 }
@@ -310,25 +333,103 @@ struct ReadAlongStudioView: View {
         catch { problem = error.localizedDescription }
     }
 
+    private var cloudLibrary: some View {
+        Section("云端作品 · 恢复到本机") {
+            ForEach(archive) { item in
+                Button {
+                    run {
+                        let latest = try await client.decode(ReadAlongStoryJob.self, path(item))
+                        select(latest)
+                        try await save(latest)
+                    }
+                } label: {
+                    Label(item.title ?? item.brief.theme, systemImage: "icloud.and.arrow.down")
+                }.disabled(operation != nil)
+                Menu("管理《\(item.title ?? item.brief.theme)》") {
+                    if let version = item.versionId, let owner = client.narrationCacheScope,
+                       store.books.contains(where: { $0.versionID == version && $0.cloudOwner == owner }) {
+                        Button("移除本机下载 · 可恢复") {
+                            run {
+                                try store.removeDownload(version, owner: owner)
+                                savedVersion = nil
+                            }
+                        }
+                    }
+                    Button("从云端删除作品", role: .destructive) { removing = item }
+                }.disabled(operation != nil)
+            }
+            if let cursor = archiveCursor {
+                Button(cursor == 0 ? "查看可恢复的作品" : "加载更早的作品") {
+                    run { try await loadArchive(cursor) }
+                }.disabled(operation != nil)
+            } else if archive.isEmpty {
+                Text("当前账号还没有已完成的作品。")
+            }
+            Text("恢复已有作品免扣额度。家庭旁白需要重新验证授权。").font(.footnote)
+        }
+        .confirmationDialog("永久删除云端作品？", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing
+        ) { item in
+            Button("永久删除", role: .destructive) {
+                run { try await removeCloudWork(item) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { item in
+            Text("《\(item.title ?? item.brief.theme)》的图文和配音将无法恢复，已用额度不退。其他设备下次联网同步后移除。")
+        }
+    }
+
+    private func removeCloudWork(_ item: ReadAlongStoryJob) async throws {
+        guard let owner = client.narrationCacheScope, let version = item.versionId,
+              let key = item.reviewKey else { throw LibraryError.invalidBook }
+        let response = try await client.object(path(item) + "/remove", "POST", ["confirm": true, "reviewKey": key])
+        guard response["removed"] as? Bool == true, client.narrationCacheScope == owner else { throw CancellationError() }
+        archive.removeAll { $0.id == item.id }
+        jobs.removeAll { $0.id == item.id }
+        savedVersion = nil
+        try store.removeDownload(version, owner: owner)
+        await loadPlans()
+    }
+
+    private func loadArchive(_ cursor: Int) async throws {
+        struct Page: Decodable { let items: [ReadAlongStoryJob]; let next: Int? }
+        let generation = client.generation
+        let result = try await client.decode(Page.self, "/read-along/archive/" + String(cursor))
+        try Task.checkCancellation()
+        guard generation == client.generation else { throw CancellationError() }
+        let known = Set(archive.map(\.id))
+        archive.append(contentsOf: result.items.filter { !known.contains($0.id) })
+        archiveCursor = result.next
+    }
+
+    private var ageBand: String {
+        ReadAlongHomePresentation.ageBand(months: store.ageMonths)
+    }
+
     private var creationForm: some View {
-        Section("故事设置") {
+        Section("给孩子编故事") {
             TextField("用一句话描述故事", text: $theme)
             Menu("主题灵感", systemImage: "sparkles") {
                 ForEach(prompts, id: \.self) { topic in Button(topic) { theme = topic; request = UUID() } }
             }
-            Picker("语言", selection: $language) {
-                Text("中文").tag("zh-Hans")
-                Text("英文").tag("en")
+            DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
+                Picker("语言", selection: $language) {
+                    Text("中文").tag("zh-Hans")
+                    Text("英文").tag("en")
+                }
+                Picker("页数", selection: $pageCount) {
+                    ForEach([6, 8, 12], id: \.self) { count in Text("\(count) 页").tag(count) }
+                }
+                TextField("虚构主角名字（选填）", text: $character)
+                Picker("旁白", selection: $narrator) {
+                    Text("系统旁白").tag("")
+                    ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
+                }
             }
-            Picker("页数", selection: $pageCount) {
-                ForEach([6, 8, 12], id: \.self) { count in Text("\(count) 页").tag(count) }
+            if let selected = client.activeVoices.first(where: { $0.voiceRevisionId == narrator }) {
+                Text("计划用\(selected.label)讲故事，可在更多设置中换声。").font(.footnote)
             }
-            TextField("虚构主角名字（选填）", text: $character)
-            Picker("旁白", selection: $narrator) {
-                Text("系统旁白").tag("")
-                ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
-            }
-            Toggle("我同意发送主题和虚构角色名用于绘本生成", isOn: $providerDisclosure)
+            Toggle("同意发送主题、年龄段与虚构角色名用于创作", isOn: $providerDisclosure)
             Text("配置了百炼的服务会使用云端模型生成文字和插图。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
             if let allowance {
@@ -341,7 +442,7 @@ struct ReadAlongStudioView: View {
                 run {
                     var input: [String: Any] = [
                         "theme": theme, "character": character, "language": language,
-                        "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
+                        "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     if !narrator.isEmpty { input["voiceRevisionId"] = narrator }
                     showOutline(try await sendPlan("", input))
@@ -359,6 +460,11 @@ struct ReadAlongStudioView: View {
     private func workflow(_ story: ReadAlongStoryJob) -> some View {
         Group {
             storyProgress(story)
+            if story.state == "review_art" {
+                Button("刷新最新稿件") {
+                    run { select(try await client.decode(ReadAlongStoryJob.self, path(story))) }
+                }.disabled(operation != nil)
+            }
             storyTextReview(story)
             storyArtReview(story)
             storyRestartActions(story)
@@ -402,8 +508,9 @@ struct ReadAlongStudioView: View {
                             if story.state == "review_art" {
                                 select(try await update(story, "edit", ["pages": edited, "keepArt": true]))
                             } else {
-                                _ = try await update(story, "edit", ["pages": edited])
-                                select(try await update(story, "illustrate"))
+                                let saved = try await update(story, "edit", ["pages": edited])
+                                select(saved)
+                                select(try await update(saved, "illustrate"))
                             }
                         }
                     }.disabled(operation != nil)
@@ -412,13 +519,44 @@ struct ReadAlongStudioView: View {
         }
     }
 
+    private func artKey(_ story: ReadAlongStoryJob, _ page: Int) -> String {
+        story.id + "|" + (story.reviewKey ?? "") + "|" + String(page)
+    }
+
+    @ViewBuilder private func artChoice(_ story: ReadAlongStoryJob, page: Int) -> some View {
+        let key = artKey(story, page)
+        ReadAlongIllustrationPreview(path: path(story) + "/art/\(page)", number: page) {
+            reviewedArt.insert(key)
+        }.id(key)
+        if story.candidatePage == page {
+            Text("第 \(page) 页 · 新插图").font(.headline)
+            ReadAlongIllustrationPreview(path: path(story) + "/candidate/\(page)", number: page) {
+                reviewedArt.insert(key + "|new")
+            }.id(key + "|new")
+            Button("采用新图") { run { select(try await update(story, "accept/\(page)")) } }
+                .disabled(operation != nil || !reviewedArt.contains(key + "|new"))
+            Button("保留原图") { run { select(try await update(story, "keep/\(page)")) } }
+                .disabled(operation != nil)
+        } else if story.candidatePage == nil {
+            Button("重绘第 \(page) 页 · 不另扣") { run { select(try await update(story, "redraw/\(page)")) } }
+                .disabled(operation != nil)
+        }
+    }
+
+    private func canPublish(_ story: ReadAlongStoryJob) -> Bool {
+        story.candidatePage == nil && story.art.count == story.brief.pageCount &&
+        story.art.allSatisfy { reviewedArt.contains(artKey(story, $0)) } &&
+        operation == nil && !["queued", "running"].contains(segmentJob?.state ?? "")
+    }
+
     @ViewBuilder private func storyArtReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_art" && edited == story.pages {
             Section("逐页审核插图") {
                 ForEach(story.art, id: \.self) { page in
-                    ReadAlongIllustrationPreview(path: path(story) + "/art/\(page)", number: page)
-                    Button("重绘第 \(page) 页 · 不另扣") { run { select(try await update(story, "redraw/\(page)")) } }
-                        .disabled(operation != nil)
+                    artChoice(story, page: page)
+                    if !narrator.isEmpty && allowance?.paid == true && story.pages.indices.contains(page - 1) {
+                        revoiceMenu(story, page: page)
+                    }
                 }
             }
             Section("选择旁白") {
@@ -436,7 +574,8 @@ struct ReadAlongStudioView: View {
                         select(next)
                         if next.state == "ready" { try await save(next) }
                     }
-                }.disabled(operation != nil || ["queued", "running"].contains(segmentJob?.state ?? ""))
+                }.disabled(!canPublish(story))
+                if !canPublish(story) && operation == nil { Text("请先查看每页插图并完成选图。").font(.footnote) }
             }
         }
     }
@@ -488,6 +627,12 @@ struct ReadAlongStudioView: View {
         if story.state == "ready" {
             if savedVersion == story.versionId {
                 Label("已保存到我的书架", systemImage: "checkmark.circle")
+                if let book = store.readAlongBooks.first(where: { $0.versionID == story.versionId }) {
+                    let action = book.listeningAction(store: store)
+                    NavigationLink(action.title) {
+                        LibraryReaderView(store: store, book: book, autoplay: action.play)
+                    }
+                }
             } else {
                 Button("保存到我的书架") { run { try await save(story) } }.disabled(operation != nil)
             }
@@ -514,7 +659,7 @@ struct ReadAlongStudioView: View {
                     segmentTarget = "第 \(page) 页 · 第 \(index + 1) 段"
                     run {
                         let result = try await client.object(path(story) + "/revoice/\(page)", "POST", [
-                            "segment": index, "voiceRevisionId": narrator,
+                            "reviewKey": story.reviewKey ?? "", "segment": index, "voiceRevisionId": narrator,
                             "requestId": UUID().uuidString.lowercased(),
                         ])
                         segmentJob = try JSONDecoder().decode(ReadAlongSegmentJob.self, from: JSONSerialization.data(withJSONObject: result))
@@ -581,7 +726,9 @@ struct ReadAlongStudioView: View {
     private func path(_ story: ReadAlongStoryJob) -> String { Self.route + "/" + story.id }
 
     private func update(_ story: ReadAlongStoryJob, _ action: String, _ body: [String: Any] = [:]) async throws -> ReadAlongStoryJob {
-        try await send(path(story) + "/" + action, body: body)
+        var input = body
+        input["reviewKey"] = story.reviewKey
+        return try await send(path(story) + "/" + action, body: input)
     }
 
     private func send(_ path: String, body: [String: Any]) async throws -> ReadAlongStoryJob {
@@ -620,6 +767,7 @@ struct ReadAlongStudioView: View {
         job = selection
         edited = selection.pages
         if isNewStory {
+            reviewedArt = []
             let preferred = selection.brief.voiceRevisionId
             narrator = client.activeVoices.first { $0.voiceRevisionId == preferred }?.voiceRevisionId ?? ""
         }
@@ -663,9 +811,23 @@ struct ReadAlongStudioView: View {
         }
         try Task.checkCancellation()
         guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
+        guard client.generation == generation, let owner = client.narrationCacheScope else { throw CancellationError() }
+        let fresh = try await client.decode(ReadAlongStoryJob.self, path(story))
+        guard fresh.state == "ready", fresh.versionId == version, fresh.contentHash == hash,
+              !Task.isCancelled, client.generation == generation, store.family?.profileID == profile else {
+            throw LibraryError.immutableVersion
+        }
+        let ages: (Int, Int)
+        switch story.brief.ageBand {
+        case "0-23": ages = (0, 23)
+        case "24-47": ages = (24, 47)
+        case "48-71": ages = (48, 71)
+        case "72+": ages = (72, Int.max)
+        default: ages = (24, 71)
+        }
         try store.publishApproved(bookID: book, versionID: version, title: title, language: locale,
-                                  minAgeMonths: 24, maxAgeMonths: 71, pages: story.pages,
-                                  topic: ReadAlongTopic(category: story.brief.theme))
+                                  minAgeMonths: ages.0, maxAgeMonths: ages.1, pages: story.pages,
+                                  topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner)
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
         if story.systemNarration == true {
@@ -677,12 +839,16 @@ struct ReadAlongStudioView: View {
             catch { problem = "绘本已保存，系统旁白暂未下载。可以在播放页重试。" }
         }
         if let edition = story.editionId {
-            let local = VoiceBook(id: book, versionID: version, title: title, locale: locale, ageMonths: 24,
+            let preferences = ReadAlongLocalPreferences(profile: profile)
+            if preferences.narration(for: version) == nil { preferences.setNarration(edition, for: version) }
+            let local = VoiceBook(id: book, versionID: version, title: title, locale: locale, ageMonths: ages.0,
                                   pages: story.pages, isTemplate: false)
             do {
                 let versions = try await client.narrations(for: local)
                 if let selected = versions.first(where: { $0.editionId == edition }) {
                     try await client.prepareCachedEdition(selected, for: local)
+                } else {
+                    problem = "已恢复图文。原旁白不可用，请手动选择其他声音。"
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -710,6 +876,7 @@ struct ReadAlongStudioView: View {
         switch error {
         case "content_safety_rejected", "content_exceeds_age_band":
             "故事未通过内容或适龄检查，无法进入儿童书架。"
+        case "redraw_failed": "新插图生成失败，原图已保留。可以继续使用或重新绘制。"
         case "story_segment_preparation_failed":
             "部分旁白未合成。可以重读相应片段，或用设备朗读。"
         case "story_provider_mode_changed":
@@ -724,6 +891,7 @@ struct ReadAlongStudioView: View {
 private struct ReadAlongIllustrationPreview: View {
     let path: String
     let number: Int
+    let onLoaded: () -> Void
     @State private var image: UIImage?
     @State private var error = false
     @State private var retry = 0
@@ -736,7 +904,12 @@ private struct ReadAlongIllustrationPreview: View {
         }
         .task(id: retry) {
             error = false
-            do { image = UIImage(data: try await Self.fetch(path)) }
+            do {
+                let data = try await Self.fetch(path)
+                try Task.checkCancellation()
+                image = UIImage(data: data)
+                onLoaded()
+            }
             catch is CancellationError {}
             catch { self.error = true }
         }

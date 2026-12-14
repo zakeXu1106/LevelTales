@@ -5,6 +5,12 @@ import SwiftUI
 struct ReadAlongCoReading: View {
     @ObservedObject var store: LibraryStore
     let book: LibraryBook
+    @ObservedObject private var client = FamilyVoiceClient.shared
+
+    private var canShow: Bool {
+        guard let owner = book.cloudOwner else { return true }
+        return client.narrationCacheScope == owner && store.books.contains { $0.versionID == book.versionID }
+    }
     @Environment(\.sproutTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
@@ -31,7 +37,8 @@ struct ReadAlongCoReading: View {
 
     var body: some View {
         ScrollView {
-            if finished { summary }
+            if !canShow { Text("请切回原家庭账号后重新打开。") }
+            else if finished { summary }
             else if pages.indices.contains(cursor.page) { reader }
         }
         .foregroundStyle(theme.ink)
@@ -40,6 +47,7 @@ struct ReadAlongCoReading: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .onChange(of: scene) { _, phase in if phase != .active { stopExample() } }
+        .onChange(of: canShow) { if !canShow { stopExample() } }
         .onChange(of: cursor) { stopExample() }
         .onChange(of: example) { if !example { stopExample() } }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)

@@ -8,8 +8,11 @@ final class FamilyAudioCacheTests: XCTestCase {
         let issuedAt = Date(timeIntervalSince1970: 1_000)
         let consentExpiry = Date(timeIntervalSince1970: 1_120)
         XCTAssertEqual(FamilyAudioCachePolicy.leaseEnd(serverEnd: 1_120, now: issuedAt), consentExpiry)
-        XCTAssertEqual(FamilyAudioCachePolicy.leaseEnd(serverEnd: 99_999, now: issuedAt),
-                       issuedAt.addingTimeInterval(3_600))
+        XCTAssertEqual(FamilyAudioCachePolicy.leaseEnd(serverEnd: 999_999, now: issuedAt),
+                       issuedAt.addingTimeInterval(604_800))
+        let limit = issuedAt.addingTimeInterval(604_800)
+        XCTAssertTrue(FamilyAudioCachePolicy.leaseIsValid(since: issuedAt, until: limit, now: limit.addingTimeInterval(-1)))
+        XCTAssertFalse(FamilyAudioCachePolicy.leaseIsValid(since: issuedAt, until: limit, now: limit))
         XCTAssertNil(FamilyAudioCachePolicy.leaseEnd(serverEnd: 999, now: issuedAt))
         XCTAssertFalse(FamilyAudioCachePolicy.leaseIsValid(
             since: issuedAt, until: consentExpiry, now: issuedAt.addingTimeInterval(-1)
@@ -80,6 +83,10 @@ final class FamilyAudioCacheTests: XCTestCase {
         let valid = makeManifest(wav: wav, digest: digest(wav))
         try cache.store(wav, manifest: valid, edition: "edition", book: book,
                         scope: scope, label: "爸爸", mode: "fixture", checkedAt: now, validUntil: until)
+        XCTAssertNotNil(cache.completeRecord(edition: "edition", book: book, scope: scope))
+        let last = try XCTUnwrap(cache.page(edition: "edition", page: 2, scope: scope))
+        try Data([4, 5, 6]).write(to: last)
+        XCTAssertNil(cache.completeRecord(edition: "edition", book: book, scope: scope))
         let first = try XCTUnwrap(cache.page(edition: "edition", page: 1, scope: scope))
         try Data([1, 2, 3]).write(to: first)
         XCTAssertNil(cache.page(edition: "edition", page: 1, scope: scope))

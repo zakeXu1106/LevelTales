@@ -132,18 +132,20 @@ final class LibraryStore: ObservableObject {
     }
 
     func publishApproved(bookID: UUID, versionID: UUID, title: String, language: String,
-                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil, topic: ReadAlongTopic? = nil) throws {
+                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil, topic: ReadAlongTopic? = nil, cloudOwner: String? = nil) throws {
         guard let context else { throw LibraryError.unavailable }
         guard ["en-US", "zh-CN"].contains(language), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               minAgeMonths >= 0, maxAgeMonths >= minAgeMonths, !pages.isEmpty,
               pages.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         else { throw LibraryError.invalidBook }
         if let existing = books.first(where: { $0.versionID == versionID }) {
-            guard !existing.featured, existing.id == bookID, existing.title == title, existing.pages == pages,
+            guard existing.cloudOwner == nil || existing.cloudOwner == cloudOwner,
+                  !existing.featured, existing.id == bookID, existing.title == title, existing.pages == pages,
                   existing.language == language, existing.minAgeMonths == minAgeMonths, existing.maxAgeMonths == maxAgeMonths
             else { throw LibraryError.immutableVersion }
             for book in books where book.id == bookID && book.versionID != versionID { book.shelvedAt = nil }
             existing.shelvedAt = existing.shelvedAt ?? Date()
+            existing.cloudOwner = cloudOwner
             existing.preferredVoiceID = preferredVoiceID
             if let topic { existing.category = topic.rawValue }
         } else {
@@ -153,9 +155,24 @@ final class LibraryStore: ObservableObject {
             let book = LibraryBook(id: bookID, versionID: versionID, title: title, language: language,
                 minAgeMonths: minAgeMonths, maxAgeMonths: maxAgeMonths, pages: pages, category: topic?.rawValue ?? "家庭创作",
                 art: "storybook", source: "本机家庭创作 · 家长已确认此版本", featured: false, shelvedAt: previousPosition ?? Date())
+            book.cloudOwner = cloudOwner
             book.preferredVoiceID = preferredVoiceID
             context.insert(book)
         }
+        try commit(context)
+    }
+
+    func removeDownload(_ version: UUID, owner: String) throws {
+        let client = FamilyVoiceClient.shared
+        guard let context, let profile = family?.profileID, client.narrationCacheScope == owner,
+              let book = books.first(where: { $0.versionID == version && $0.cloudOwner == owner && !$0.featured })
+        else { return }
+        client.removeDownloadedNarrations(for: book.readAlongVoiceBook)
+        try ReadAlongApprovedAudio.removeDownload(book.approvedNarration)
+        try ReadAlongDeviceAudio.removeDownload(profile: profile, book: book.id, version: version)
+        try StoryIllustrationStore.removeReadAlong(in: .init(profile: profile, book: book.id, version: version))
+        // Visits stay on this device so an authorized re-download can resume.
+        context.delete(book)
         try commit(context)
     }
 

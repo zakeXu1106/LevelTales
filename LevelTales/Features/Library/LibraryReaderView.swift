@@ -77,6 +77,14 @@ struct LibraryReaderView: View {
     @State private var nowPlaying = BedtimeNowPlaying()
     @State private var sleepPlayback = SleepPlaybackState()
     @State private var audioDuration: Double?
+    @State private var offlineNote: String?
+    @State private var permissionEnd: Date?
+    @State private var fullTimings: [Double]?
+    private var remainingText: String? {
+        guard let fullTimings, let remaining = ReadAlongTimeline.remaining(
+            durations: fullTimings, page: page, position: position, speed: playbackSpeed) else { return nil }
+        return String(format: "本书剩余 %d:%02d", remaining / 60, remaining % 60)
+    }
     @State private var speechIndex = 0
 
     @ObservedObject private var client = FamilyVoiceClient.shared
@@ -92,7 +100,12 @@ struct LibraryReaderView: View {
     @State private var retry = 0
 
     private var hasCatalogAccess: Bool {
-        !readAlong || ReadAlongCatalogAccess.permits(book.versionID, bundled: book.isOriginalReadAlong,
+        if let owner = book.cloudOwner {
+            guard owner == client.narrationCacheScope, store.books.contains(where: { $0.versionID == book.versionID })
+            else { return false }
+        }
+        guard readAlong else { return true }
+        return ReadAlongCatalogAccess.permits(book.versionID, bundled: book.isOriginalReadAlong,
                                                     signedIn: client.catalogSignedIn)
     }
 
@@ -189,12 +202,9 @@ struct LibraryReaderView: View {
     private func autoplayOnce() async {
         guard autoplay, !didAutoplay else { return }
         didAutoplay = true
-        // An explicit “play this book” bedtime entry is always a single book.
-        if bedtimeMinutes != 0 {
-            for version in following { queue.add(version) }
-        }
+        for version in following { queue.add(version) }
         SproutFeedback.shared.stopPrompt()
-        let preferred = store.family.flatMap { ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID) }
+        let preferred = book.preferredNarration(profile: store.family?.profileID)
         let candidate: String?
         if readAlong {
             let hasReadingPosition = (visit?.page ?? 0) > 0 || (visit?.position ?? 0) > 0
@@ -277,6 +287,7 @@ struct LibraryReaderView: View {
         .task(id: readKey) { await monitorAccessAndProgress() }
         .task(id: narrationKey) { await refreshNarrations() }
         .task(id: cachedPlaybackEdition) { await monitorCachedPlayback() }
+        .task(id: permissionEnd) { await stopAtExpiry() }
         .task(id: listeningStarted != nil) { await monitorListeningBudget() }
         .task(id: sleepDeadline) { await runSleepTimer() }
     }
@@ -297,6 +308,8 @@ struct LibraryReaderView: View {
     private var readerPage: some View {
         VStack(alignment: .leading, spacing: 20) {
             if readAlong && canNarrate && selectedEdition == nil { defaultNarrationStatus }
+            if let offlineNote { Text(offlineNote).font(.footnote) }
+            if let remainingText { Text(remainingText).font(.footnote.monospacedDigit()) }
             if sleepMode {
                 Label(book.title, systemImage: "moon.stars.fill")
                     .font(.system(.title2, design: .rounded, weight: .bold))
@@ -464,6 +477,7 @@ struct LibraryReaderView: View {
             VStack(spacing: 10) {
                 Text(book.title).font(.title3.weight(.medium))
                 Text(activeNarrationTitle).font(SproutTheme.meta)
+                if let remainingText { Text(remainingText).font(.footnote.monospacedDigit()) }
                 Text("点按屏幕显示播放控制").font(.footnote)
                 if let deadline = sleepDeadline {
                     let seconds = max(0, ContinuousClock.now.duration(to: deadline).components.seconds)
@@ -598,7 +612,7 @@ struct LibraryReaderView: View {
         if !approvedPageUnavailable && ReadAlongApprovedAudio.hasEdition(book.approvedNarration) {
             return ReadAlongApprovedAudio.title
         }
-        return book.isOriginalReadAlong && temporaryBuiltIn != book.versionID
+        return temporaryBuiltIn != book.versionID
             ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle
     }
 
@@ -611,6 +625,9 @@ struct LibraryReaderView: View {
         hasChosenNarration = true
         familyNarrationBlocked = false
         if hadFamilyFailure { audioError = nil }
+        offlineNote = nil
+        permissionEnd = nil
+        fullTimings = nil
         selectedEdition = next
         resumeSentence = sentence
         position = 0
@@ -638,7 +655,7 @@ struct LibraryReaderView: View {
                     Button("重新下载旁白音频", systemImage: "arrow.down.circle.fill", action: redownloadNarration)
                         .frame(minHeight: 48)
                 }
-                if book.isOriginalReadAlong && temporaryBuiltIn != book.versionID {
+                if temporaryBuiltIn != book.versionID {
                     Button("改用临时设备朗读") {
                         temporaryBuiltIn = book.versionID
                         startAudio()
@@ -660,6 +677,7 @@ struct LibraryReaderView: View {
                 try await ReadAlongApprovedAudio.download(asset)
                 guard revision == book.versionID else { return }
                 approvedPageUnavailable = false
+                temporaryBuiltIn = nil
                 narrationDownloadMessage = "旁白已下载，下次播放时使用温和女声。"
             } catch is CancellationError {} catch {
                 if revision == book.versionID { narrationDownloadMessage = error.localizedDescription }
@@ -789,6 +807,7 @@ struct LibraryReaderView: View {
                         useDeviceNarration()
                     }
                 }
+                prepareTimings(edition)
                 if bedtimeMinutes != nil && !quietBedtime && !ritualGreeted {
                     ritualGreeted = true
                     if let edition {
@@ -860,7 +879,7 @@ struct LibraryReaderView: View {
                             visit = store.open(item)
                             if background { connectLockScreen(); updateLockScreen(force: true) }
                             if let profile = store.family?.profileID,
-                               let preference = ReadAlongLocalPreferences(profile: profile).narration(for: item.versionID),
+                               let preference = item.preferredNarration(profile: profile),
                                preference != "device" {
                                 selectedEdition = preference
                                 do {
@@ -872,6 +891,7 @@ struct LibraryReaderView: View {
                                     return
                                 }
                             }
+                            prepareTimings(edition)
                             continue
                         }
                         sleepDeadline = nil
@@ -903,6 +923,24 @@ struct LibraryReaderView: View {
         updateLockScreen(force: true)
     }
 
+    private func prepareTimings(_ edition: String?) {
+        offlineNote = nil
+        permissionEnd = nil
+        fullTimings = readAlong && (edition != nil || temporaryBuiltIn != book.versionID)
+            ? ReadAlongDuration.pageDurations(book, edition: edition) : nil
+        if let edition, let local = client.offlineNarration(edition, book: narrationBook) {
+            permissionEnd = local.expiry
+            let stamp = local.expiry.formatted(.dateTime.month().day().hour().minute())
+            if let fullTimings, let seconds = ReadAlongTimeline.remaining(
+                durations: fullTimings, page: page, position: position, speed: playbackSpeed),
+                local.expiry.timeIntervalSinceNow < Double(seconds) {
+                offlineNote = "离线许可可能在本书播完前到期，请联网验证。有效至 " + stamp
+            } else {
+                offlineNote = "可离线听至 " + stamp
+            }
+        }
+    }
+
     private func prepareFamilyNarration(_ edition: String, for book: VoiceBook) async throws -> String {
         let items: [FamilyVoiceClient.Narration]
         if narrations.contains(where: { $0.editionId == edition }) {
@@ -921,8 +959,8 @@ struct LibraryReaderView: View {
     }
 
     private func playDevice(playingPage: Int, playbackID id: UUID) async throws {
-        let approved = readAlong ? ReadAlongApprovedAudio.track(book.approvedNarration, page: playingPage) : nil
-        approvedPageUnavailable = readAlong && book.isOriginalReadAlong && approved == nil
+        let approved = readAlong && temporaryBuiltIn != book.versionID && ReadAlongApprovedAudio.hasEdition(book.approvedNarration) ? ReadAlongApprovedAudio.track(book.approvedNarration, page: playingPage) : nil
+        approvedPageUnavailable = readAlong && approved == nil
         if approvedPageUnavailable && temporaryBuiltIn != book.versionID {
             throw VoiceFailure("这本书的预制旁白尚未下载。你可以重新下载，或主动选择临时设备朗读。")
         }
@@ -984,6 +1022,16 @@ struct LibraryReaderView: View {
             let prefix = String(decoding: text.utf16.prefix(offset), as: UTF16.self)
             highlightedSentence = min(max(0, sentences.count - 1), prefix.filter { ".!?。！？".contains($0) }.count)
         }
+    }
+
+    private func stopAtExpiry() async {
+        guard let end = permissionEnd else { return }
+        do { try await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow))) }
+        catch { return }
+        guard permissionEnd == end, !Task.isCancelled, cachedPlaybackEdition != nil else { return }
+        pauseAudio()
+        showFamilyNarrationRecovery()
+        offlineNote = "离线许可已到期，请联网验证或选择其他旁白。"
     }
 
     private func monitorCachedPlayback() async {
@@ -1077,7 +1125,7 @@ struct LibraryReaderView: View {
     private func confirmDeviceNarration() {
         guard familyNarrationBlocked else { return }
         let sentence = ReadAlongNarrationRecovery.sentenceToResume(highlighted: highlightedSentence, pending: resumeSentence)
-        if book.isOriginalReadAlong && !hasApprovedCurrentPage { temporaryBuiltIn = book.versionID }
+        if readAlong && !hasApprovedCurrentPage { temporaryBuiltIn = book.versionID }
         switchNarration(nil)
         resumeSentence = sentence
         startAudio()
@@ -1166,7 +1214,7 @@ struct LibraryReaderView: View {
         if let entry = ReadAlongBook.title(book.versionID), let first = entry.pages.first,
            let url = ReadAlongBook.media(first.art) {
             cover = UIImage(contentsOfFile: url.path)
-        } else if scope == nil, let profile = store.family?.profileID {
+        } else if !readAlong, scope == nil, let profile = store.family?.profileID {
             let artScope = StoryIllustrationStore.Scope(profile: profile, book: book.id, version: book.versionID)
             cover = StoryIllustrationStore.readAlongImage(page: 1, in: artScope)
                 ?? StoryIllustrationStore.approved(in: artScope)?.backgrounds
@@ -1185,7 +1233,7 @@ struct LibraryReaderView: View {
 
     private func updateLockScreen(force: Bool = false) {
         guard sleepMode || readAlong else { return }
-        nowPlaying.update(title: book.title, page: page, pageCount: book.pages.count, elapsed: position,
+        nowPlaying.update(title: book.isOriginalReadAlong ? book.title : "家庭绘本", page: page, pageCount: book.pages.count, elapsed: position,
                           duration: audioDuration, playing: playback != nil && !preparingAudio && sleepPlayback.status == .playing,
                           interrupted: sleepPlayback.interrupted, force: force, rate: playbackSpeed)
     }

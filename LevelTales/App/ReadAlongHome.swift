@@ -65,12 +65,25 @@ struct ReadAlongHome<Parent: View>: View {
         .onChange(of: client.generation) { editions.clear(); editorial = .init() }
         .task(id: editorialKey) {
             guard client.connected, scene == .active else { return }
+            await syncRemovedWorks()
             if let result = try? await client.decode(ReadAlongEditorial.self, "/read-along/discovery"),
                !Task.isCancelled { editorial = result }
         }
         .onChange(of: client.editionChange) { editions.clear() }
         .task(id: editionKey) {
             if scene == .active { await editions.reload(books, client: client) }
+        }
+    }
+
+    private struct Removed: Decodable { let versions: [UUID] }
+
+    private func syncRemovedWorks() async {
+        guard let owner = client.narrationCacheScope, store.books.contains(where: { $0.cloudOwner == owner }),
+              let removed = try? await client.decode(Removed.self, "/read-along/removed"),
+              !Task.isCancelled, client.narrationCacheScope == owner else { return }
+        for version in removed.versions {
+            do { try store.removeDownload(version, owner: owner) }
+            catch { store.message = "云端作品已删除，本机清理未完成，请重新打开应用重试。" }
         }
     }
 
@@ -92,8 +105,16 @@ struct ReadAlongHome<Parent: View>: View {
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, suggestion: UUID?) -> some View {
         let resume = inProgress
+        let familyBook = books.first { item in
+            guard !item.isOriginalReadAlong, listeningRange.includes(.init(locale: item.language)) else { return false }
+            let preferred = item.preferredNarration(profile: store.family?.profileID)
+            if let preferred, preferred != "device" {
+                return client.offlineNarration(preferred, book: item.readAlongVoiceBook) != nil
+            }
+            return ReadAlongApprovedAudio.hasEdition(item.approvedNarration)
+        }
         let revision = ReadAlongHomePresentation.featured(visible: books.map(\.versionID), unfinished: resume?.versionID,
-                                                         tonight: tonight, daily: suggestion, evening: evening)
+                                                         tonight: tonight, daily: familyBook?.versionID ?? suggestion, evening: evening)
         let daily = books.first { $0.versionID == suggestion }
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 17) {
@@ -103,24 +124,17 @@ struct ReadAlongHome<Parent: View>: View {
                 } else {
                     Text("还没有可听的绘本。").foregroundStyle(muted)
                 }
-                sources(suggestion)
+                sources()
+                NavigationLink { shelf(suggestion) } label: {
+                    sourceCard("选一本绘本", detail: "中英文故事馆", icon: "books.vertical")
+                }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
                 NavigationLink {
-                    ReadAlongVoiceIntroduction()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "waveform").font(.title2).foregroundStyle(accent).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("爸妈的声音").font(.headline)
-                            Text("先了解试听，再录自己的声音").font(.subheadline).foregroundStyle(muted)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(muted)
-                    }
-                    .padding(13)
-                    .frame(minHeight: 54)
-                    .background(SproutTheme.hex(0xE7EEE2), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityElement(children: .combine)
-                }.buttonStyle(.plain)
+                    ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
+                } label: { Label("我的作品", systemImage: "books.vertical.fill").frame(minHeight: 44) }
+                NavigationLink {
+                    ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
+                } label: { Label("最近喜欢", systemImage: "heart.fill").frame(minHeight: 44) }
+                ParentAccessLink("本机陪伴记录", systemImage: "clock") { listeningHistory }
                 NavigationLink {
                     discoveryScreen(greeting, daily: daily, revision: revision)
                 } label: {
@@ -165,7 +179,7 @@ struct ReadAlongHome<Parent: View>: View {
     private func listeningCard(_ book: LibraryBook, resume: ReadingVisit?, evening: Bool) -> some View {
         let continued = resume?.versionID == book.versionID ? resume : nil
         let source = book.isOriginalReadAlong ? "现有绘本" : "我的作品"
-        let hasApprovedAudio = ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
+        let action = book.listeningAction(store: store)
         return VStack(alignment: .leading, spacing: 0) {
             hero(book)
             VStack(alignment: .leading, spacing: 6) {
@@ -174,17 +188,15 @@ struct ReadAlongHome<Parent: View>: View {
                 Text(book.title)
                     .font(.system(.title2, design: .serif, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(continued == nil
-                     ? "\(book.languageLabel) · " + (hasApprovedAudio ? "已找到审核旁白" : "进入后可查看旁白")
-                     : "\(book.languageLabel) · 保留原进度")
+                Text(book.languageLabel + " · " + action.note)
                     .font(.subheadline).foregroundStyle(muted)
                 NavigationLink {
-                    LibraryReaderView(store: store, book: book, autoplay: true,
+                    LibraryReaderView(store: store, book: book, autoplay: action.play,
                                       bedtimeMinutes: ReadAlongHomePresentation.bedtimeMinutes(evening: evening),
                                       quietBedtime: evening)
                         .environment(\.sproutTheme, evening ? .bedtime : .day)
                 } label: {
-                    Label(continued == nil ? "开始听" : "继续听", systemImage: "play.fill")
+                    Label(action.title, systemImage: "play.fill")
                         .font(.headline)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 50)
@@ -202,7 +214,7 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private func hero(_ book: LibraryBook) -> some View {
-        Color.clear.aspectRatio(1.93, contentMode: .fit)
+        Color.clear.aspectRatio(2.5, contentMode: .fit)
             .overlay {
                 if book.versionID == ReadAlongHomePresentation.watercolorVersion,
                    let url = Bundle.main.url(forResource: "moonlight-rabbit", withExtension: "jpg",
@@ -224,31 +236,45 @@ struct ReadAlongHome<Parent: View>: View {
         .environment(\.sproutTheme, .editorial)
     }
 
-    private func sources(_ recommendation: UUID?) -> some View {
+    private var listeningHistory: some View {
+        let versions = Set(books.map(\.versionID))
+        let visits = store.visits.filter {
+            $0.profileID == store.family?.profileID && $0.remoteScope == nil && versions.contains($0.versionID)
+        }
+        let seconds = visits.reduce(0.0) { $0 + $1.activeSeconds }
+        return List {
+            LabeledContent("累计共读", value: "\(Int(seconds / 60)) 分钟")
+            LabeledContent("读完的绘本", value: "\(Set(visits.filter { $0.finishedAt != nil }.map(\.versionID)).count) 本")
+            Text("只统计此设备当前档案中仍可访问的绘本，包含看图和听故事的时间。").font(.footnote)
+        }.navigationTitle("本机陪伴记录")
+    }
+
+    private func sources() -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("今晚听什么").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("编一本特别的绘本，听家人讲故事").font(.headline).accessibilityAddTraits(.isHeader)
             if typeSize.isAccessibilitySize {
-                VStack(spacing: 8) { sourceLinks(recommendation) }
+                VStack(spacing: 8) { sourceLinks }
             } else {
-                HStack(alignment: .top, spacing: 8) { sourceLinks(recommendation) }
+                HStack(alignment: .top, spacing: 8) { sourceLinks }
             }
         }
     }
 
-    @ViewBuilder private func sourceLinks(_ recommendation: UUID?) -> some View {
-        NavigationLink {
-            shelf(recommendation)
-        } label: {
-            sourceCard("选一本现有绘本", detail: "中英文故事馆", icon: "books.vertical")
-        }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
-        ParentAccessLink("用 AI 做一本绘本", systemImage: "sparkles", iconOnly: true) {
+    @ViewBuilder private var sourceLinks: some View {
+        ParentAccessLink("给孩子编故事", systemImage: "sparkles", iconOnly: true) {
             ReadAlongStudioView(store: store)
         }
-        .buttonStyle(ReadAlongSourceActionStyle(title: "用 AI 做一本绘本", detail: "生成故事与插画",
+        .buttonStyle(ReadAlongSourceActionStyle(title: "给孩子编故事", detail: "AI 故事与插画",
                                                icon: "sparkles", paper: card, outline: rule, muted: muted))
-        .accessibilityLabel("用 AI 做一本绘本")
-        .accessibilityHint("需要家长验证")
+        .accessibilityLabel("给孩子编故事").accessibilityHint("需要家长验证")
         .accessibilityIdentifier("readAlong.createBook")
+        ParentAccessLink("用我的声音讲", systemImage: "mic.fill", iconOnly: true) {
+            FamilyVoiceView()
+        }
+        .buttonStyle(ReadAlongSourceActionStyle(title: "用我的声音讲", detail: "录音与试听",
+                                               icon: "mic.fill", paper: card, outline: rule, muted: muted))
+        .accessibilityLabel("用我的声音讲").accessibilityHint("需要家长验证")
+        .accessibilityIdentifier("readAlong.familyVoice")
     }
 
     private func sourceCard(_ title: String, detail: String, icon: String) -> some View {
@@ -308,7 +334,7 @@ struct ReadAlongHome<Parent: View>: View {
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain)
                 NavigationLink {
-                    ReadAlongStars(activity: activity, books: store.books)
+                    ReadAlongStars(activity: activity, books: books)
                 } label: { shortcut("故事星", icon: "star", theme: theme) }.buttonStyle(.plain)
                 if let suggested = books.first(where: { $0.versionID == revision }) {
                     NavigationLink {
@@ -430,26 +456,6 @@ private struct ReadAlongSourceActionStyle: ButtonStyle {
     }
 }
 
-private struct ReadAlongVoiceIntroduction: View {
-    var body: some View {
-        List {
-            Section("用熟悉的声音讲故事") {
-                Text("可在家长空间试听已经授权的家庭音色。本机没有公共演示音轨，不会用测试音冒充家长声音。")
-                Text("成年声音本人同意后才录制。处理完成先对比原声和 AI 音色，确认后才启用。")
-            }
-            Section {
-                ParentAccessLink("进入家长空间试听与设置", systemImage: "waveform") {
-                    FamilyVoiceView()
-                }.frame(minHeight: 44)
-                Text("未设置声音或音轨未就绪，可以继续选书。现有绘本的家长旁白仍按原权益开放。")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle("爸妈的声音")
-        .toolbar(.visible, for: .navigationBar)
-    }
-}
-
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
 }
@@ -457,7 +463,8 @@ private extension String {
 extension LibraryStore {
     var readAlongBooks: [LibraryBook] {
         books.filter { book in
-            ReadAlongBook.title(book.versionID) != nil ||
+            guard ReadAlongHomePresentation.canAccess(owner: book.cloudOwner, current: FamilyVoiceClient.shared.narrationCacheScope) else { return false }
+            return ReadAlongBook.title(book.versionID) != nil ||
                 (book.shelvedAt != nil && !LibraryTemplate.adventures.contains { $0.versionID == book.versionID })
         }
     }

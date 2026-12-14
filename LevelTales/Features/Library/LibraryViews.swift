@@ -133,7 +133,8 @@ struct DailyPlanView: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var client = FamilyVoiceClient.shared
     private var today: [LibraryPlanItem] {
-        store.tasks.filter { Calendar.current.isDateInToday($0.day) && ($0.remoteScope == nil || $0.remoteScope == client.libraryScope) }
+        let allowed = Set(store.books.filter { $0.cloudOwner == nil || $0.cloudOwner == client.narrationCacheScope }.map(\.versionID))
+        return store.tasks.filter { (allowed.contains($0.versionID) || $0.remoteScope != nil) && Calendar.current.isDateInToday($0.day) && ($0.remoteScope == nil || $0.remoteScope == client.libraryScope) }
     }
     var body: some View {
         List {
@@ -161,7 +162,11 @@ struct GrowthView: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var client = FamilyVoiceClient.shared
     private var visits: [ReadingVisit] {
-        store.visits.filter { $0.remoteScope == nil || $0.remoteScope == client.libraryScope }
+        let allowed = Set(store.books.filter { $0.cloudOwner == nil || $0.cloudOwner == client.narrationCacheScope }.map(\.versionID))
+        return store.visits.filter { visit in
+            if let scope = visit.remoteScope { return scope == client.libraryScope }
+            return allowed.contains(visit.versionID)
+        }
     }
     var body: some View {
         List {

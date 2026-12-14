@@ -94,6 +94,11 @@ enum StoryIllustrationStore {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    static func removeReadAlong(in scope: Scope) throws {
+        let location = directory(scope)
+        if FileManager.default.fileExists(atPath: location.path) { try FileManager.default.removeItem(at: location) }
+    }
+
     static func saveReadAlong(_ data: Data, page: Int, in scope: Scope) throws {
         guard (1...12).contains(page), data.count <= 2 * 1024 * 1024 else { throw ArtIssue.missingImage }
         let location = directory(scope)

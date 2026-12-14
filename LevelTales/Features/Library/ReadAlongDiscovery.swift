@@ -10,7 +10,7 @@ enum ReadAlongLanguage: String, CaseIterable, Identifiable, Codable {
 }
 
 enum ReadAlongCatalogAccess {
-    static let previewMessage = "试听 3 本 · 登录后解锁全部 10 本"
+    static let previewMessage = "试听 3 本 · 登录后解锁全部 11 本"
     static let previewRevisions: Set<UUID> = Set([
         "63b8939c-185b-44d5-8c1e-8b8479630001",
         "63b8939c-185b-44d5-8c1e-8b8479630005",
@@ -112,13 +112,31 @@ enum ReadAlongGreeting: String, Decodable {
 }
 
 enum ReadAlongHomePresentation {
+    static func ageBand(months: Int?) -> String {
+        switch months ?? 36 {
+        case ..<24: "0-23"
+        case 24..<48: "24-47"
+        case 48..<72: "48-71"
+        default: "72+"
+        }
+    }
+
+    static func canAccess(owner: String?, current: String?) -> Bool {
+        owner == nil || (owner?.isEmpty == false && owner == current)
+    }
+
     static let watercolorVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
 
     static func usesBedtime(minute: Int, bedtime: Int) -> Bool {
-        minute >= 17 * 60 || minute < 5 * 60 || ReadAlongGreeting.at(minute: minute, bedtime: bedtime) == .bedtime
+        let morning = 5 * 60
+        return bedtime < morning ? (bedtime..<morning).contains(minute) : minute >= bedtime || minute < morning
     }
 
-    // Zero is the single-book mode; the explicit bedtime screen owns playlist construction.
+    static func following(playlist: Bool, tonight: [UUID]) -> [UUID] {
+        playlist ? Array(tonight.dropFirst()) : []
+    }
+
+    // Zero means no time limit. The home shortcut always passes an empty queue.
     static func bedtimeMinutes(evening: Bool) -> Int? { evening ? 0 : nil }
 
     static func featured(visible: [UUID], unfinished: UUID?, tonight: [UUID], daily: UUID?,
@@ -133,7 +151,7 @@ enum ReadAlongHomePresentation {
 
 struct ReadAlongLocalPreferences {
     static let bedtimeKey = "readAlong.bedtime"
-    static let defaultBedtime = 20 * 60
+    static let defaultBedtime = 20 * 60 + 30
     let profile: UUID
     var preferences: UserDefaults = .standard
     private var playlistKey: String { "readAlong.tonight." + profile.uuidString }

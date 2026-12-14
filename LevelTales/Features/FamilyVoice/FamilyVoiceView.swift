@@ -179,7 +179,7 @@ private struct VoiceDetail: View {
     var body: some View {
         detailForm
         .navigationTitle("音色详情")
-        .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即停用声音，清理家中服务的样本与音轨，并请求真实删除已建立的云端模型。删除结果可在此页查看。", isPresented: Binding(
+        .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即停用声音，清理家中服务的样本与音轨，并请求真实删除已建立的云端模型。其他离线设备可能继续播放至许可到期，最长 7 天。删除结果可在此页查看。", isPresented: Binding(
             get: { destructive != nil }, set: { if !$0 { destructive = nil } }
         ), titleVisibility: .visible) {
             if let voice, let action = destructive {
@@ -232,6 +232,10 @@ private struct VoiceDetail: View {
 
     @ViewBuilder private func previewSection(_ voice: FamilyVoice) -> some View {
         if ["preview_ready", "active", "inactive"].contains(voice.status) {
+            if let left = voice.retakesRemaining {
+                Text(left > 0 ? "本人还可免费重录 \(left) 次，确认启用新声音才扣次。" : "免费重录已用完，可保留原声或撤回授权。")
+                    .font(.footnote)
+            }
             if let script = voice.comparisonText {
                 Section("同一段话，听听区别") {
                     Text(script)
@@ -255,7 +259,9 @@ private struct VoiceDetail: View {
                     if voice.mode == "fixture" {
                         Text("当前克隆声是测试音效。").font(.caption)
                     }
-                    NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                    if voice.retakesRemaining != 0 {
+                        NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                    }
                 }
             } else {
                 Button(previewTask == nil ? (voice.mode == "fixture" ? "试听测试音效" : "试听家庭音色") : "停止试听") {
@@ -263,12 +269,22 @@ private struct VoiceDetail: View {
                 }.disabled(busy)
             }
             if voice.status != "active" {
+                Text("如果这是重录，确认后原声和关联的整本或混合音轨都会停用。").font(.footnote)
                 Button("我已试听，确认在家庭内启用") {
                     perform("/voices/" + voiceID + "/activate", body: ["previewConfirmed": true])
                 }.disabled(!heard || busy || (voice.originalAvailable == true && !heardOriginal))
             } else {
                 Button("暂停家庭使用") { perform("/voices/" + voiceID + "/deactivate") }
-                NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                if voice.retakesRemaining != 0 {
+                    NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
+                }
+                if let entry = ReadAlongBook.bundled.first(where: { $0.versionID == ReadAlongBook.trialVersion }) {
+                    NavigationLink("用这个声音讲《小兔借月光》") {
+                        BookAudioSetup(book: VoiceBook(id: entry.id, versionID: entry.versionID, title: entry.title,
+                            locale: entry.language, ageMonths: 0, pages: entry.pages.map { $0.text(language: entry.language) },
+                            isTemplate: true, preferredVoiceID: voice.voiceRevisionId))
+                    }
+                }
             }
         }
     }

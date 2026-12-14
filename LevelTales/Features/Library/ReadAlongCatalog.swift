@@ -22,6 +22,7 @@ struct ReadAlongBook: Decodable {
     let voiceId: String
     let pages: [Page]
 
+    static let trialVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
     static var bundled: [Self] { catalog }
     private static let catalog: [Self] = {
         guard let url = Bundle.main.url(forResource: "read_along", withExtension: "json"),
@@ -30,7 +31,7 @@ struct ReadAlongBook: Decodable {
     }()
 
     static func media(_ filename: String) -> URL? {
-        guard let bundle = Bundle.main.resourceURL else { return nil }
+        guard !filename.isEmpty, let bundle = Bundle.main.resourceURL else { return nil }
         let path = bundle.appending(path: "ReadAlongMedia", directoryHint: .isDirectory).appending(path: filename)
         return FileManager.default.fileExists(atPath: path.path) ? path : nil
     }
@@ -39,6 +40,14 @@ struct ReadAlongBook: Decodable {
 }
 
 enum ReadAlongTimeline {
+    static func remaining(durations: [Double], page: Int, position: Double, speed: Double) -> Int? {
+        guard durations.indices.contains(page), speed.isFinite, speed > 0, position.isFinite,
+              durations.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
+        let seconds = (durations.dropFirst(page).reduce(0, +) - min(max(0, position), durations[page])) / speed
+        guard seconds < Double(Int.max) else { return nil }
+        return Int(ceil(seconds))
+    }
+
     static func sentence(at position: Double, starts: [Double]) -> Int? {
         guard position.isFinite, position >= 0, starts.first == 0,
               zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 && $1.isFinite }) else { return nil }

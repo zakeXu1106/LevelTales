@@ -69,7 +69,7 @@ enum ReadAlongApprovedAudio {
 
     static func hasEdition(_ story: Story) -> Bool {
         sources(story).contains { manifest, folder in
-            manifest.pages.allSatisfy { FileManager.default.fileExists(atPath: file($0, in: folder).path) }
+            manifest.pages.allSatisfy { VerifiedAudioFile.matches(file($0, in: folder), digest: $0.sha256) }
         }
     }
 
@@ -83,10 +83,19 @@ enum ReadAlongApprovedAudio {
         return nil
     }
 
-    static func duration(_ story: Story) -> Double? {
+    static func timings(_ story: Story) -> [Double]? {
         sources(story).first { manifest, folder in
-            manifest.pages.allSatisfy { FileManager.default.fileExists(atPath: file($0, in: folder).path) }
-        }?.0.pages.reduce(0) { $0 + $1.seconds }
+            manifest.pages.allSatisfy { VerifiedAudioFile.matches(file($0, in: folder), digest: $0.sha256) }
+        }?.0.pages.map(\.seconds)
+    }
+
+    static func duration(_ story: Story) -> Double? {
+        timings(story)?.reduce(0, +)
+    }
+
+    static func removeDownload(_ story: Story) throws {
+        guard !story.isBundled, let folder = cacheFolder(story) else { return }
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
     }
 
     static func removeGenerated(scope: String) {

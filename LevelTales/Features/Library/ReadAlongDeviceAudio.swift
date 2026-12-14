@@ -60,6 +60,11 @@ final class ReadAlongDeviceAudio {
         return (audio, starts)
     }
 
+    static func removeDownload(profile: UUID, book: UUID, version: UUID) throws {
+        let folder = root.appending(path: profile.uuidString).appending(path: book.uuidString).appending(path: version.uuidString)
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+    }
+
     static func removeAll(profile: UUID) throws {
         let folder = root.appending(path: profile.uuidString, directoryHint: .isDirectory)
         do { try FileManager.default.removeItem(at: folder) }

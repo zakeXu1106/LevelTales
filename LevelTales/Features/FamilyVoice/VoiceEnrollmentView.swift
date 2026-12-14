@@ -148,13 +148,15 @@ struct VoiceEnrollmentView: View {
                 Button("返回声音列表") { dismiss() }
             } else {
                 Section("声音本人授权") {
+                    Text("免费体验含 1 位家人、同一人 2 次重录、《小兔借月光》家庭版和首本 AI 绘本各一次配音。")
+                    Text("本人声明与样本供家庭服务审核人员核验，审核和建模期间可退出，稍后从声音管理查看进度。")
                     Text("仅限成年家庭成员为本人操作。录音会传到当前的私有家庭服务。已启用的声音可在多本家庭绘本中使用。")
                     if providerMode == "fixture" {
                         Text("当前服务使用固定测试音效。")
                     } else if providerMode == "cosyvoice" {
                         Text("家庭服务会将声音样本交给阿里云百炼创建供本家庭使用的声音模型。")
                     }
-                    Text("本人可以删除样本、音色或撤销授权。本机立即停用已撤销的音轨。其他正在离线的设备在重新联网核验或离线授权到期后停用。未提交的录音会在离开本页时清除。")
+                    Text("本人可以删除样本、音色或撤销授权。本机立即停用已撤销的音轨。其他正在离线的设备在重新联网核验或离线授权到期后停用，最长 7 天。未提交的录音会在离开本页时清除。")
                     Picker("和孩子的关系", selection: $relation) {
                         ForEach(VoiceRelation.allCases) { item in Text(item.label).tag(item) }
                     }

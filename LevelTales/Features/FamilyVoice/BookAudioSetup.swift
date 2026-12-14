@@ -80,6 +80,11 @@ struct BookAudioSetup: View {
                     pendingFinished = false
                 }
             } else {
+                if book.isTemplate {
+                    Text(book.versionID == ReadAlongBook.trialVersion
+                         ? "这本书首次制作使用 1 次指定书配音体验，不占 AI 绘本名额。重下已有版本免费。"
+                         : "其他内置书制作家庭版需要买断。重下已有版本免费。")
+                }
                 submissionControls
             }
             if submitting { ProgressView() }

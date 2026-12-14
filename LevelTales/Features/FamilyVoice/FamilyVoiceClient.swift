@@ -59,6 +59,7 @@ struct FamilyVoice: Decodable, Identifiable {
     let mode: String?
     let consentId: String?
     let sourceAssetId: String?
+    let retakesRemaining: Int?
     let previewHeard: Bool?
     let jobId: String?
     let deletionJobId: String?
@@ -316,7 +317,11 @@ final class FamilyVoiceClient: ObservableObject {
                 "adult_verification_required": "请先由服务核验授权人本人的成年身份。",
                 "read_along_story_limit": "暂无可用绘本名额。每个家庭第一本完整免费，可先完成或放弃已占名额的绘本，也可在「购买与恢复」解锁更多。",
                 "read_along_voice_limit": "已达到家庭音色额度。请在家长空间升级，或由声音本人撤回旧授权。",
-                "read_along_bundled_voice_paid": "内置绘本的家庭声音版需要买断解锁。设备旁白可免费使用。",
+                "read_along_bundled_voice_paid": "可免费为《小兔借月光》制作一次家庭版，其他内置书需买断。",
+                "trial_narration_used": "这项免费配音已使用或正在制作，可重下已有音轨。",
+                "retake_limit": "同一人的两次免费重录已用完，原声音仍可用。",
+                "story_review_changed": "作品已有更新，请重新打开并审核最新内容。",
+                "story_choose_art": "请先确认保留原图还是替换为新图。",
                 "storekit_verifier_unconfigured": "家庭服务还未配置购买验证。请稍后恢复购买。",
                 "storekit_different_family": "这笔购买已关联另一组家庭账号。",
                 "invalid_storekit_receipt": "家庭服务无法验证这笔购买。",
@@ -450,6 +455,13 @@ final class FamilyVoiceClient: ObservableObject {
         return try await decode(Response.self, "/read-along/voices").items
     }
 
+    func offlineNarration(_ edition: String, book: VoiceBook) -> (label: String, expiry: Date)? {
+        guard let scope = narrationCacheScope,
+              let record = audioCache.completeRecord(edition: edition, book: book, scope: scope)
+        else { return nil }
+        return (record.mode == "fixture" ? "测试音效" : record.label, record.validUntil)
+    }
+
     func narrations(for book: VoiceBook) async throws -> [Narration] {
         guard connected else { return [] }
         let records = audioCache.records(for: book, scope: cacheScope)
@@ -527,7 +539,7 @@ final class FamilyVoiceClient: ObservableObject {
             validatedEditions.insert(edition)
         } catch where Self.transportUnavailable(error) {
             guard attempt == cacheGeneration, requestScope == cacheScope,
-                  audioCache.records(for: book, scope: requestScope).contains(where: { $0.edition == edition }) else {
+                  audioCache.completeRecord(edition: edition, book: book, scope: requestScope) != nil else {
                 throw error
             }
             validatedEditions.insert(edition)
@@ -572,6 +584,11 @@ final class FamilyVoiceClient: ObservableObject {
               saved["localRevision"] == local, let remote = saved["versionId"],
               FamilyAudioCachePolicy.validIdentifier(remote) else { return nil }
         return remote
+    }
+
+    func removeDownloadedNarrations(for book: VoiceBook) {
+        guard let scope = narrationCacheScope else { return }
+        removeCachedEditions(audioCache.records(for: book, scope: scope))
     }
 
     private func removeCachedEditions(_ records: [FamilyAudioCache.Record]) {
