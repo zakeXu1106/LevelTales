@@ -301,7 +301,10 @@ struct ReadAlongShelf<Creation: View>: View {
                     tabs
                 }
                 if isCreatedShelf {
-                    Text("这里是家长已确认的作品。草稿、生成进度与待审核内容在创作里查看。")
+                    ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
+                        ReadAlongStudioView(store: store, libraryFirst: true)
+                    }.frame(minHeight: 48)
+                    Text("这里只展示家长已确认的作品。恢复作品和继续审核需要家长验证。")
                         .font(.subheadline).foregroundStyle(theme.secondary)
                 }
                 if isSourceChooser {

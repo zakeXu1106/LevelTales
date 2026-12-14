@@ -388,6 +388,31 @@ class StoryTests(TestCase):
         self.assertIsNone(self.db.execute("SELECT pages FROM read_along_story").fetchone()[0])
         self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesUsed"], 1)
 
+    def test_private_restore_summary_omits_body_and_detail_identifies_corrupt_pages(self):
+        import hashlib
+        import base64
+        path = self.reviewed_story()
+        def summary(actor):
+            return app.dispatch(self.db, "GET", "/v1/read-along/archive/summary/0", {}, bearer=actor["token"])[1]
+        self.assertFalse(summary(self.parent)["items"])
+        self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
+        entry, = summary(self.parent)["items"]
+        self.assertEqual(entry["pageCount"], 8)
+        self.assertNotIn("pages", entry)
+        self.assertNotIn("brief", entry)
+        full = self.request("GET", path)
+        self.assertEqual(entry["reviewKey"], full["reviewKey"])
+        self.assertEqual(len(full["artDigests"]), 8)
+        cover = base64.b64decode(self.request("GET", path + "/art/1")["image"])
+        self.assertEqual(full["artDigests"][0], hashlib.sha256(cover).hexdigest())
+        with self.db:
+            outsider = core.provision(self.db, role="parent", adult=True)
+        self.assertFalse(summary(outsider)["items"])
+        with self.assertRaises(core.APIError):
+            summary(self.child)
+        self.request("POST", path + "/remove", {"confirm": True, **self.review(path)})
+        self.assertFalse(summary(self.parent)["items"])
+
     def test_restore_pages_owned_published_books_without_recharging(self):
         path = self.reviewed_story()
         self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
@@ -400,6 +425,10 @@ class StoryTests(TestCase):
         def restore(actor, cursor=0):
             return app.dispatch(self.db, "GET", "/v1/read-along/archive/" + str(cursor), {},
                                 bearer=actor["token"])[1]
+        summaries = app.dispatch(self.db, "GET", "/v1/read-along/archive/summary/0", {},
+                                 bearer=self.parent["token"])[1]
+        self.assertEqual(len(summaries["items"]), 20)
+        self.assertIsNotNone(summaries["next"])
         first = restore(self.parent)
         second = restore(self.parent, first["next"])
         self.assertEqual(len(first["items"]), 20)

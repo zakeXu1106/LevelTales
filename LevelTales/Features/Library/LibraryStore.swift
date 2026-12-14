@@ -139,10 +139,17 @@ final class LibraryStore: ObservableObject {
               pages.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         else { throw LibraryError.invalidBook }
         if let existing = books.first(where: { $0.versionID == versionID }) {
+            let legacyCloudRestore = cloudOwner != nil && existing.cloudOwner == nil &&
+                existing.minAgeMonths == 24 && existing.maxAgeMonths == 71
             guard existing.cloudOwner == nil || existing.cloudOwner == cloudOwner,
                   !existing.featured, existing.id == bookID, existing.title == title, existing.pages == pages,
-                  existing.language == language, existing.minAgeMonths == minAgeMonths, existing.maxAgeMonths == maxAgeMonths
+                  existing.language == language,
+                  legacyCloudRestore || (existing.minAgeMonths == minAgeMonths && existing.maxAgeMonths == maxAgeMonths)
             else { throw LibraryError.immutableVersion }
+            if legacyCloudRestore {
+                existing.minAgeMonths = minAgeMonths
+                existing.maxAgeMonths = maxAgeMonths
+            }
             for book in books where book.id == bookID && book.versionID != versionID { book.shelvedAt = nil }
             existing.shelvedAt = existing.shelvedAt ?? Date()
             existing.cloudOwner = cloudOwner

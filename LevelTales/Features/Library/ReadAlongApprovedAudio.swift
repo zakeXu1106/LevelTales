@@ -113,22 +113,43 @@ enum ReadAlongApprovedAudio {
         let path = "/read-along/" + endpoint + "/" + story.version.uuidString.lowercased()
         let manifest = try await client.decode(Manifest.self, path + "/manifest")
         guard story.accepts(manifest) else { throw VoiceFailure("旁白版本和绘本内容不匹配。") }
+        try await install(manifest, in: folder) { page in
+            let bytes = try await client.approvedDevicePage(path + "/\(page.number)", release: manifest.releaseId)
+            guard generation == client.generation else { throw CancellationError() }
+            return bytes
+        }
+    }
+
+    /// The active pointer changes only after the entire release is verified.
+    @MainActor
+    static func install(_ manifest: Manifest, in folder: URL,
+                        fetch: (Manifest.Page) async throws -> Data) async throws {
+        let partial = folder.appending(path: ".partial", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
         let destination = folder.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         var published = false
         defer { if !published { try? FileManager.default.removeItem(at: destination) } }
         for page in manifest.pages {
-            let bytes = try await client.approvedDevicePage(path + "/\(page.number)", release: manifest.releaseId)
-            guard valid(bytes, for: page) else { throw VoiceFailure("旁白文件校验失败，请重新下载。") }
+            try Task.checkCancellation()
+            let staged = file(page, in: partial)
+            let bytes: Data
+            if let existing = try? Data(contentsOf: staged), valid(existing, for: page) {
+                bytes = existing
+            } else {
+                bytes = try await fetch(page)
+                guard valid(bytes, for: page) else { throw VoiceFailure("旁白文件校验失败，请重新下载。") }
+                try bytes.write(to: staged, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
             try bytes.write(to: file(page, in: destination), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
         try Task.checkCancellation()
-        guard generation == client.generation else { throw CancellationError() }
         try JSONEncoder().encode(manifest).write(to: destination.appending(path: "manifest.json"), options: .atomic)
         let pointer = folder.appending(path: "current")
         let existing = (try? String(contentsOf: pointer, encoding: .utf8)).flatMap(UUID.init(uuidString:))
         try destination.lastPathComponent.write(to: pointer, atomically: true, encoding: .utf8)
         published = true
+        try? FileManager.default.removeItem(at: partial)
         if let existing, existing.uuidString != destination.lastPathComponent {
             try? FileManager.default.removeItem(at: folder.appending(path: existing.uuidString))
         }

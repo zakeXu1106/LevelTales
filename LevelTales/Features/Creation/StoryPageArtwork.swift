@@ -99,6 +99,11 @@ enum StoryIllustrationStore {
         if FileManager.default.fileExists(atPath: location.path) { try FileManager.default.removeItem(at: location) }
     }
 
+    static func hasReadAlong(page: Int, digest: String, in scope: Scope) -> Bool {
+        let location = directory(scope).appending(path: "read-along-\(page).image")
+        return VerifiedAudioFile.matches(location, digest: digest) && readAlongImage(page: page, in: scope) != nil
+    }
+
     static func saveReadAlong(_ data: Data, page: Int, in scope: Scope) throws {
         guard (1...12).contains(page), data.count <= 2 * 1024 * 1024 else { throw ArtIssue.missingImage }
         let location = directory(scope)

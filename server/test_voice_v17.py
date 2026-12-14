@@ -380,6 +380,7 @@ class VoiceV17Tests(TestCase):
         ai = self.request_edition()
         self.run_worker()
         self.assertEqual(ai["editionId"], self.request_edition()["editionId"])
+        self.assertEqual(self.call(self.parent, "GET", path)["laterEditionId"], ai["editionId"])
         self.book = {"bookId": "63b8939c-185b-44d5-8c1e-8b8479620001",
                      "versionId": "63b8939c-185b-44d5-8c1e-8b8479630001"}
         self.approve()
@@ -392,3 +393,7 @@ class VoiceV17Tests(TestCase):
         self.assertEqual((quota["storiesUsed"], quota["trialState"]), (1, "spent"))
         with self.assertRaisesRegex(core.APIError, "trial_narration_used"):
             post(self.edition_path, {"voiceRevisionId": self.v["voiceRevisionId"], "speed": 1.2})
+        self.revoke()
+        restored = self.call(self.parent, "GET", path)
+        self.assertEqual(restored["state"], "ready")
+        self.assertNotIn("laterEditionId", restored)

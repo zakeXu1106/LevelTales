@@ -1,5 +1,6 @@
 """Private, resumable read-along generation backed by the regular SQLite worker."""
 import base64
+import hashlib
 import json
 import os
 import re
@@ -363,7 +364,7 @@ def handle(db, actor, method, path, body):
     plan = PLAN_ROUTE.fullmatch(path)
     match = ROUTE.fullmatch(path)
     regen = re.fullmatch(r"/read-along/segments/([a-f0-9-]+)(?:/(listen|retry))?", path)
-    archive = re.fullmatch(r"/read-along/archive/([0-9]{1,18})", path)
+    archive = re.fullmatch(r"/read-along/archive/(summary/)?([0-9]{1,18})", path)
     removals = path == "/read-along/removed"
     if not match and not plan and not regen and not archive and not removals:
         return None
@@ -378,7 +379,25 @@ def handle(db, actor, method, path, body):
         return 200, {"versions": [v[0] for v in versions]}
     if archive and method == "GET":
         # A stable cursor lets earlier works survive new submissions and interrupted downloads.
-        cursor = int(archive[1]) or 2**63 - 1
+        cursor = int(archive[2]) or 2**63 - 1
+        if archive[1]:
+            # Paginate finished works only, without pulling drafts, story text or art into the list.
+            rows = db.execute("""SELECT s.rowid AS cursor,s.id,s.title,s.version,s.book,s.review_key,s.brief
+                FROM read_along_story s
+                JOIN book b ON b.id=s.book AND b.deleted_at IS NULL
+                LEFT JOIN voice_job j ON j.id=s.audio_job
+                LEFT JOIN story_system_job a ON a.story=s.id
+                WHERE s.member=? AND s.family=? AND s.rowid<? AND
+                (s.state='ready' OR (s.state='audio' AND j.status='succeeded')
+                    OR (s.state='system_audio' AND a.state='succeeded'))
+                ORDER BY s.rowid DESC LIMIT 21""", (actor["member"], actor["family"], cursor)).fetchall()
+            items = []
+            for item in rows[:20]:
+                brief = json.loads(item["brief"])
+                items.append({"id": item["id"], "bookId": item["book"], "versionId": item["version"],
+                              "title": item["title"], "reviewKey": item["review_key"],
+                              "language": brief["language"], "pageCount": brief["pageCount"]})
+            return 200, {"items": items, "next": rows[19]["cursor"] if len(rows) > 20 else None}
         rows = db.execute("""SELECT rowid AS cursor,* FROM read_along_story
             WHERE member=? AND family=? AND book IS NOT NULL AND state!='removed' AND rowid<?
             ORDER BY rowid DESC LIMIT 21""", (actor["member"], actor["family"], cursor)).fetchall()
@@ -419,7 +438,17 @@ def handle(db, actor, method, path, body):
 
     row = _owned(db, actor, identifier)
     if method == "GET" and action is None:
-        return 200, _status(db, row)
+        result = _status(db, row)
+        if result["state"] == "ready":
+            result["artDigests"] = [hashlib.sha256(asset[0]).hexdigest() for asset in db.execute(
+                "SELECT image FROM read_along_art WHERE story=? ORDER BY page", (identifier,))]
+            # A narration added after publication is not stored on the initial story job.
+            # Never silently substitute another voice if the original was withdrawn.
+            if not row["edition"]:
+                versions = voice.list_editions(db, actor, row["version"])[1]["items"]
+                if len(versions) == 1:
+                    result["laterEditionId"] = versions[0]["editionId"]
+        return 200, result
     if method == "GET" and action == "candidate" and page:
         candidate = db.execute("SELECT image FROM read_along_redraw WHERE story=? AND page=?",
                                (identifier, int(page))).fetchone()

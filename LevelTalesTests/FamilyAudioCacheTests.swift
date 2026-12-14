@@ -23,6 +23,40 @@ final class FamilyAudioCacheTests: XCTestCase {
         XCTAssertFalse(FamilyAudioCachePolicy.leaseIsValid(since: issuedAt, until: consentExpiry, now: consentExpiry))
     }
 
+    @MainActor
+    func testInterruptedSystemAudioResumesOnlyVerifiedPagesAndPublishesAtomically() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var wav = makeWAV()
+        // Approved releases use 24 kHz mono PCM, unlike the 16 kHz family fixture.
+        wav.replaceSubrange(24..<32, with: [192, 93, 0, 0, 128, 187, 0, 0])
+        let pages = (1...3).map { number in
+            ReadAlongApprovedAudio.Manifest.Page(number: number, starts: [0], seconds: 0.002,
+                                                sha256: digest(wav), format: nil)
+        }
+        let manifest = ReadAlongApprovedAudio.Manifest(versionId: UUID(), provider: "cosyvoice", model: "test",
+            voice: "test", locale: "en-US", releaseId: digest(wav), pages: pages)
+        do {
+            try await ReadAlongApprovedAudio.install(manifest, in: root) { page in
+                if page.number == 3 { throw CancellationError() }
+                return wav
+            }
+            XCTFail("Partial release was accepted")
+        } catch is CancellationError {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "current").path))
+        try Data([0]).write(to: root.appending(path: ".partial/2.wav"))
+        var fetched = [Int]()
+        try await ReadAlongApprovedAudio.install(manifest, in: root) { page in
+            fetched.append(page.number)
+            return wav
+        }
+        XCTAssertEqual(fetched, [2, 3])
+        let release = try String(contentsOf: root.appending(path: "current"), encoding: .utf8)
+        for number in 1...3 {
+            XCTAssertEqual(try Data(contentsOf: root.appending(path: release + "/\(number).wav")), wav)
+        }
+    }
+
     func testPageRangesUseExactSamplesAndRejectInvalidPageBounds() {
         XCTAssertEqual(FamilyAudioCachePolicy.pageByteRanges(startFrames: [0, 17, 41], totalBytes: 100, pageCount: 3),
                        [0..<34, 34..<82, 82..<100])
