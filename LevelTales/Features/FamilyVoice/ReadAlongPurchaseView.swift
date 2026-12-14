@@ -12,8 +12,9 @@ struct ReadAlongAllowance: Decodable {
     let voicesUsed: Int
     let bundledVoice: Bool
     let trialState: String?
-    var trialLabel: String {
-        switch trialState {
+    var trialLabel: String? {
+        guard !bundledVoice else { return nil }
+        return switch trialState {
         case "available": "可免费制作 1 次"
         case "reserved": "制作中"
         case "spent": "已使用"
@@ -41,10 +42,10 @@ struct ReadAlongPurchaseView: View {
                     }
                     LabeledContent("家庭音色", value: "\(allowance.voicesUsed) / \(allowance.voiceLimit)")
                     LabeledContent("其他内置书家庭版", value: allowance.bundledVoice ? "已解锁" : "买断解锁")
-                } else {
-                    if !allowance.bundledVoice {
-                        LabeledContent("《小兔借月光》家庭版", value: allowance.trialLabel)
+                    if let label = allowance.trialLabel {
+                        LabeledContent("《小兔借月光》家庭版", value: label)
                     }
+                } else {
                     Text("免费克隆 1 位家人，同一人可免费重录 2 次。首本 AI 绘本包含一次家庭配音，和指定内置书分开计算。")
                 }
                 if !client.isParentSession {

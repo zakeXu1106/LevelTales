@@ -3,6 +3,21 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongDiscoveryTests: XCTestCase {
+    func testTrialLabelRequiresLoadedAllowanceWithoutBundledNarration() {
+        func allowance(_ state: String?, unlocked: Bool = false) -> ReadAlongAllowance {
+            ReadAlongAllowance(familyId: UUID(), paid: unlocked, storyLimit: 1, storiesUsed: 0,
+                               storiesReserved: nil, voiceLimit: 1, voicesUsed: 0,
+                               bundledVoice: unlocked, trialState: state)
+        }
+        let loading: ReadAlongAllowance? = nil
+        XCTAssertNil(loading?.trialLabel)
+        XCTAssertEqual(allowance("available").trialLabel, "可免费制作 1 次")
+        XCTAssertEqual(allowance("reserved").trialLabel, "制作中")
+        XCTAssertEqual(allowance("spent").trialLabel, "已使用")
+        XCTAssertEqual(allowance(nil).trialLabel, "请刷新权益")
+        XCTAssertNil(allowance("available", unlocked: true).trialLabel)
+    }
+
     func testAgeBandIsStableForSkipAndToddlerBoundaries() {
         XCTAssertEqual(ReadAlongHomePresentation.ageBand(months: nil), "24-47")
         for month in [24, 35, 36, 47] {

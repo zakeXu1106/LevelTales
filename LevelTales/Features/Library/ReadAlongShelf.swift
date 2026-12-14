@@ -545,7 +545,7 @@ struct ReadAlongBookDetails: View {
 
     private var details: some View {
         let action = book.listeningAction(store: store, explicit: preferred, device: useDevice)
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ReadAlongCover(book: book, profile: store.family?.profileID)
                 Text(book.title).font(SproutTheme.heading)
