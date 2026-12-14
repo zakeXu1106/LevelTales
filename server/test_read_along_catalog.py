@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -12,8 +13,14 @@ class CatalogTests(TestCase):
         long, = [book for book in books if book.get("longBedtime")]
         self.assertEqual(len(long["pages"]), 12)
         self.assertGreater(sum(len("".join(page["sentences"])) for page in long["pages"]), 1000)
+        other_art = {page["art"] for book in books if book is not long for page in book["pages"]}
+        illustrations = set()
         for page in long["pages"]:
-            self.assertTrue((root / "LevelTales/ReadAlongMedia" / page["art"]).is_file())
+            self.assertNotIn(page["art"], other_art)
+            art = (root / "LevelTales/ReadAlongMedia" / page["art"]).read_bytes()
+            self.assertTrue(art.startswith(b"\xff\xd8") and art.endswith(b"\xff\xd9"))
+            self.assertNotIn(hashlib.sha256(art).digest(), illustrations)
+            illustrations.add(hashlib.sha256(art).digest())
             self.assertTrue(all(s.endswith("。") for s in page["sentences"]))
             self.assertFalse(page["starts"] or page["audio"])
 
