@@ -4,6 +4,45 @@ import XCTest
 @testable import LevelTales
 
 final class FamilyAudioCacheTests: XCTestCase {
+    func testOnlineCatalogDistinguishesFinishedPendingAndWithdrawnEditions() {
+        let catalog = FamilyNarrationCatalog(ready: ["usable"], making: "new")
+        XCTAssertEqual(catalog.availability("usable"), .download)
+        XCTAssertEqual(catalog.availability("new"), .making)
+        XCTAssertEqual(catalog.availability("withdrawn"), .unavailable)
+    }
+
+    @MainActor
+    func testTimeoutPreservesLeaseButAuthAndCertificateFailuresDoNot() async {
+        XCTAssertTrue(FamilyVoiceClient.transportUnavailable(URLError(.timedOut)))
+        XCTAssertFalse(FamilyVoiceClient.transportUnavailable(URLError(.cancelled)))
+        XCTAssertFalse(FamilyVoiceClient.transportUnavailable(URLError(.userAuthenticationRequired)))
+        XCTAssertFalse(FamilyVoiceClient.transportUnavailable(URLError(.serverCertificateUntrusted)))
+        XCTAssertFalse(FamilyVoiceClient.transportUnavailable(VoiceFailure("已停用")))
+    }
+
+    @MainActor
+    func testVerifiedMigrationResumesOfflineWithoutSharingWithOtherMembers() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let book = UUID(), version = UUID()
+        let legacy = "xiaoya.family.edition|family|" + book.uuidString + "|" + version.uuidString
+        defaults.set("edition", forKey: legacy)
+        defaults.set(["job": "id"], forKey: legacy + "|pending")
+        func key(_ member: String, family: String = "", pending: Bool = false) -> String {
+            FamilyVoiceClient.referenceKey(book, version, pending: pending, member: member,
+                                           family: family, defaults: defaults)
+        }
+        XCTAssertNil(defaults.object(forKey: key("A")))
+        XCTAssertEqual(defaults.string(forKey: key("A", family: "family")), "edition")
+        XCTAssertEqual(defaults.string(forKey: key("A")), "edition")
+        XCTAssertNil(defaults.object(forKey: key("B", family: "family")))
+        let pending = key("A", family: "family", pending: true)
+        XCTAssertEqual(defaults.dictionary(forKey: pending)?["job"] as? String, "id")
+        defaults.removeObject(forKey: pending)
+        XCTAssertNil(defaults.object(forKey: key("A", family: "family", pending: true)))
+    }
+
     func testLeaseNeverExtendsServerDeadlineAndRejectsClockRollback() {
         let issuedAt = Date(timeIntervalSince1970: 1_000)
         let consentExpiry = Date(timeIntervalSince1970: 1_120)

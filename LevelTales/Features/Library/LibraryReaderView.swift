@@ -147,7 +147,9 @@ struct LibraryReaderView: View {
                 savedAudio = (edition, page, visit.position)
             }
             position = visit?.narrationEdition == nil ? (visit?.position ?? 0) : 0
-            if readAlong, let visit, visit.narrationEdition == nil, visit.position > 0 || visit.page > 0 {
+            if readAlong && !hasChosenNarration {
+                let candidate = requestedNarration
+                selectedEdition = deviceOnly || candidate == "device" ? nil : candidate
                 hasChosenNarration = true
             }
         }
@@ -199,20 +201,20 @@ struct LibraryReaderView: View {
         }
     }
 
+    private var requestedNarration: String? {
+        let preferred = book.preferredNarration(profile: store.family?.profileID)
+        if !readAlong { return initialEdition ?? preferred ?? visit?.narrationEdition }
+        let resume = (visit?.page ?? 0) > 0 || (visit?.position ?? 0) > 0
+        return ReadAlongNarrationRecovery.requestedEdition(explicit: initialEdition,
+            hasReadingPosition: resume, previous: visit?.narrationEdition, preferred: preferred)
+    }
+
     private func autoplayOnce() async {
         guard autoplay, !didAutoplay else { return }
         didAutoplay = true
         for version in following { queue.add(version) }
         SproutFeedback.shared.stopPrompt()
-        let preferred = book.preferredNarration(profile: store.family?.profileID)
-        let candidate: String?
-        if readAlong {
-            let hasReadingPosition = (visit?.page ?? 0) > 0 || (visit?.position ?? 0) > 0
-            candidate = ReadAlongNarrationRecovery.requestedEdition(explicit: initialEdition,
-                hasReadingPosition: hasReadingPosition, previous: visit?.narrationEdition, preferred: preferred)
-        } else {
-            candidate = initialEdition ?? preferred ?? visit?.narrationEdition
-        }
+        let candidate = requestedNarration
         hasChosenNarration = true
         if deviceOnly || candidate == "device" {
             selectedEdition = nil
@@ -555,22 +557,33 @@ struct LibraryReaderView: View {
                 Label(activeNarrationTitle, systemImage: "waveform")
                     .font(.subheadline)
             }
-            Button(playback == nil ? playbackActionTitle : preparingAudio ? "取消准备" : "暂停",
-                   systemImage: playback == nil ? "play.fill" : preparingAudio ? "xmark" : "pause.fill") {
-                if playback == nil { startAudio() }
-                else { pauseAudio() }
+            if playback != nil || blockedEditionReason == nil {
+                Button(playback == nil ? playbackActionTitle : preparingAudio ? "取消准备" : "暂停",
+                       systemImage: playback == nil ? "play.fill" : preparingAudio ? "xmark" : "pause.fill") {
+                    if playback == nil { startAudio() }
+                    else { pauseAudio() }
+                }
+                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             }
-            .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             if !readAlong && narrations.contains(where: { $0.editionId == selectedEdition && $0.isFixture }) {
                 Text("家庭服务测试音效").font(.caption).foregroundStyle(.secondary)
             }
             if preparingAudio { ProgressView("正在准备旁白") }
-            if let audioError { SproutMessage(text: audioError) }
-            if familyNarrationBlocked {
+            if let reason = blockedEditionReason ?? audioError { SproutMessage(text: reason) }
+            if familyNarrationBlocked || blockedEditionReason != nil {
                 Button(hasApprovedCurrentPage ? "改用普通旁白继续" : "改用临时设备朗读继续",
                        systemImage: "speaker.wave.2", action: confirmDeviceNarration)
                     .frame(minHeight: 44)
             }
+        }
+    }
+
+    private var blockedEditionReason: String? {
+        guard readAlong, let selectedEdition else { return nil }
+        switch client.availability(selectedEdition, for: book.versionID) {
+        case .unavailable: return "原家庭旁白已停用。进度已保留，请选择其他旁白。"
+        case .making: return "家庭旁白正在制作。可以先选其他旁白。"
+        case .download, .check: return nil
         }
     }
 
@@ -580,7 +593,7 @@ struct LibraryReaderView: View {
     }
 
     private var activeNarrationTitle: String {
-        if familyNarrationBlocked { return "家庭旁白暂不可用" }
+        if familyNarrationBlocked || blockedEditionReason != nil { return "家庭旁白暂不可用" }
         if let edition = selectedEdition, let narration = narrations.first(where: { $0.editionId == edition }) {
             return narration.isFixture ? "家庭服务测试音效" : "家庭旁白 · " + narration.label
         }
@@ -698,10 +711,7 @@ struct LibraryReaderView: View {
             try Task.checkCancellation()
             narrations = items
             if !hasChosenNarration && playback == nil {
-                let savedDefault = store.family.flatMap {
-                    ReadAlongLocalPreferences(profile: $0.profileID).narration(for: book.versionID)
-                }
-                let preferred = initialEdition ?? savedDefault ?? savedAudio?.edition
+                let preferred = requestedNarration
                 if deviceOnly || preferred == "device" {
                     selectedEdition = nil
                 } else if readAlong {
@@ -753,6 +763,7 @@ struct LibraryReaderView: View {
             audioError = "今天的收听时间已用完。家长可在收听设置中调整。"
             return
         }
+        if blockedEditionReason != nil { showFamilyNarrationRecovery(); return }
         guard hasCatalogAccess, !ritualFinished, playback == nil, canNarrate, book.pages.indices.contains(page),
               phase == .active || sleepMode, scope == nil || scope == client.libraryScope,
               canRead || sleepMode, sleepPlayback.start() else { return }
@@ -1123,7 +1134,7 @@ struct LibraryReaderView: View {
     }
 
     private func confirmDeviceNarration() {
-        guard familyNarrationBlocked else { return }
+        guard familyNarrationBlocked || blockedEditionReason != nil else { return }
         let sentence = ReadAlongNarrationRecovery.sentenceToResume(highlighted: highlightedSentence, pending: resumeSentence)
         if readAlong && !hasApprovedCurrentPage { temporaryBuiltIn = book.versionID }
         switchNarration(nil)

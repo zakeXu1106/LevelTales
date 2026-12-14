@@ -120,6 +120,19 @@ struct VoiceJob: Decodable {
     }
 }
 
+// Only a successful online listing can exclude an edition. An empty offline
+// cache says nothing about the voice owner's consent.
+struct FamilyNarrationCatalog: Equatable {
+    enum Availability { case check, download, making, unavailable }
+    let ready: Set<String>
+    let making: String?
+
+    func availability(_ id: String) -> Availability {
+        if ready.contains(id) { return .download }
+        return id == making ? .making : .unavailable
+    }
+}
+
 struct VoiceFailure: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -159,6 +172,17 @@ final class FamilyVoiceClient: ObservableObject {
     private let audioCache = FamilyAudioCache()
     private var cacheGeneration = UUID()
     private var validatedEditions: Set<String> = []
+    @Published private var catalogs: [UUID: FamilyNarrationCatalog] = [:]
+
+    func availability(_ id: String, for version: UUID) -> FamilyNarrationCatalog.Availability {
+        catalogs[version]?.availability(id) ?? .check
+    }
+
+    func isMakingNarration(for version: UUID) -> Bool { catalogs[version]?.making != nil }
+
+    private func updateCatalog(_ catalog: FamilyNarrationCatalog?, for version: UUID) {
+        if catalogs[version] != catalog { catalogs[version] = catalog }
+    }
 
     private init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -272,10 +296,10 @@ final class FamilyVoiceClient: ObservableObject {
         SHA256.hash(data: Data(string.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func transportUnavailable(_ error: Error) -> Bool {
+    static func transportUnavailable(_ error: Error) -> Bool {
         guard let urlError = error as? URLError else { return false }
         switch urlError.code {
-        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
+        case .timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
              .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
             return true
         default:
@@ -309,7 +333,18 @@ final class FamilyVoiceClient: ObservableObject {
         if let key { request.setValue(key, forHTTPHeaderField: "Idempotency-Key") }
         if let range { request.setValue(range, forHTTPHeaderField: "Range") }
         let transport = completeAudio ? audioSession : session
-        let (data, response) = try await transport.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await transport.data(for: request)
+        } catch {
+            // Cancelling a view's task can surface as URLError.cancelled. A
+            // cancelled check must neither evict a lease nor grant offline access.
+            if Task.isCancelled || start != generation || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
+            throw error
+        }
         try Task.checkCancellation()
         guard start == generation else { throw CancellationError() }
         guard let http = response as? HTTPURLResponse else { throw VoiceFailure("家庭服务未响应。") }
@@ -439,8 +474,24 @@ final class FamilyVoiceClient: ObservableObject {
 
     func job(_ id: String) async throws -> VoiceJob { try await decode(VoiceJob.self, "/jobs/\(id)") }
 
-    private func referenceKey(_ book: UUID, _ version: UUID) -> String {
-        "xiaoya.family.edition|" + scope + "|" + book.uuidString + "|" + version.uuidString
+    // The member digest is available from Keychain before the first network
+    // request. Import old family-scoped references only after session verification.
+    private func referenceKey(_ book: UUID, _ version: UUID, pending: Bool = false) -> String {
+        Self.referenceKey(book, version, pending: pending, member: cacheScope, family: scope)
+    }
+
+    static func referenceKey(_ book: UUID, _ version: UUID, pending: Bool, member: String,
+                             family: String, defaults: UserDefaults = .standard) -> String {
+        let suffix = "|" + book.uuidString + "|" + version.uuidString + (pending ? "|pending" : "")
+        let key = "xiaoya.family.edition|" + member + suffix
+        if !family.isEmpty && !member.isEmpty && member != family {
+            let oldKey = "xiaoya.family.edition|" + family + suffix
+            if let value = defaults.object(forKey: oldKey) {
+                if defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
+                defaults.removeObject(forKey: oldKey)
+            }
+        }
+        return key
     }
 
     func edition(_ book: UUID, _ version: UUID) -> String? {
@@ -480,11 +531,14 @@ final class FamilyVoiceClient: ObservableObject {
 
     func narrations(for book: VoiceBook) async throws -> [Narration] {
         guard connected else { return [] }
+        let attempt = cacheGeneration
         let records = audioCache.records(for: book, scope: cacheScope)
         do {
             // On cold launch, confirm the current account before discovering online assets.
             if scope.isEmpty, let origin { try await establishSession(at: origin, expectedCacheScope: cacheScope) }
+            guard attempt == cacheGeneration else { throw CancellationError() }
             guard let version = remoteVersion(for: book) else {
+                updateCatalog(nil, for: book.versionID)
                 removeCachedEditions(records)
                 return []
             }
@@ -494,14 +548,33 @@ final class FamilyVoiceClient: ObservableObject {
                 Narration(editionId: $0.editionId, label: $0.label, mode: $0.mode ?? response.mode, voiceIds: $0.voiceIds, createdAt: $0.createdAt)
             }
             let allowed = Set(result.map(\.editionId))
+            guard attempt == cacheGeneration else { throw CancellationError() }
             removeCachedEditions(records.filter { !allowed.contains($0.edition) })
+            var making: String?
+            if let ids = pending(for: book), let id = ids["edition"] {
+                if allowed.contains(id) {
+                    setPending(nil, book: book)
+                    if edition(book.id, book.versionID) == nil { remember(edition: id, book: book) }
+                } else if let task = ids["job"], let status = try? await job(task), !status.finished,
+                          pending(for: book) == ids {
+                    making = id
+                }
+            }
+            try Task.checkCancellation()
+            guard attempt == cacheGeneration else { throw CancellationError() }
+            updateCatalog(.init(ready: allowed, making: making), for: book.versionID)
             return result
         } catch where Self.transportUnavailable(error) {
+            guard attempt == cacheGeneration else { throw CancellationError() }
+            updateCatalog(nil, for: book.versionID)
             return audioCache.records(for: book, scope: cacheScope).map {
                 Narration(editionId: $0.edition, label: $0.label, mode: $0.mode, voiceIds: $0.voiceIds, createdAt: $0.createdAt)
             }
         } catch {
-            if !(error is CancellationError) { removeCachedEditions(records) }
+            if !(error is CancellationError), attempt == cacheGeneration {
+                updateCatalog(nil, for: book.versionID)
+                removeCachedEditions(records)
+            }
             throw error
         }
     }
@@ -510,7 +583,9 @@ final class FamilyVoiceClient: ObservableObject {
     /// cover transport loss, but an HTTP/authentication failure can never grant offline access.
     func prepareCachedEdition(_ narration: Narration, for book: VoiceBook) async throws {
         let edition = narration.editionId
-        guard connected, FamilyAudioCachePolicy.validIdentifier(edition) else {
+        let state = availability(edition, for: book.versionID)
+        guard state != .unavailable, state != .making, connected,
+              FamilyAudioCachePolicy.validIdentifier(edition) else {
             throw VoiceFailure("此家庭有声版暂时不可用。")
         }
         guard !book.pages.isEmpty else { throw VoiceFailure("此绘本没有可播放页面。") }
@@ -580,12 +655,14 @@ final class FamilyVoiceClient: ObservableObject {
     private func invalidateVoice(_ voice: String?) {
         guard let voice, let scope = narrationCacheScope else { invalidateCachedAudio(); return }
         cacheGeneration = UUID()
+        catalogs.removeAll()
         for id in audioCache.affectedEditions(voice: voice, scope: scope) { removeCachedEdition(id) }
         editionChange = UUID()
     }
 
     func invalidateCachedAudio() {
         cacheGeneration = UUID()
+        catalogs.removeAll()
         validatedEditions.removeAll()
         audioCache.removeAll()
         editionChange = UUID()
@@ -688,17 +765,20 @@ final class FamilyVoiceClient: ObservableObject {
 
     func pending(for book: VoiceBook) -> [String: String]? {
         guard connected else { return nil }
-        return UserDefaults.standard.dictionary(forKey: referenceKey(book.id, book.versionID) + "|pending") as? [String: String]
+        return UserDefaults.standard.dictionary(forKey: referenceKey(book.id, book.versionID, pending: true)) as? [String: String]
     }
 
     func setPending(_ ids: [String: String]?, book: VoiceBook) {
         guard connected else { return }
-        let key = referenceKey(book.id, book.versionID) + "|pending"
+        let key = referenceKey(book.id, book.versionID, pending: true)
         if let ids { UserDefaults.standard.set(ids, forKey: key) }
         else { UserDefaults.standard.removeObject(forKey: key) }
+        updateCatalog(nil, for: book.versionID)
     }
 
     func remember(edition: String, book: VoiceBook) {
+        guard connected else { return }
+        updateCatalog(nil, for: book.versionID)
         UserDefaults.standard.set(edition, forKey: referenceKey(book.id, book.versionID))
         editionChange = UUID()
     }

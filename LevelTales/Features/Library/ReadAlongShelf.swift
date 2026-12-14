@@ -53,17 +53,31 @@ extension LibraryBook {
     @MainActor func listeningAction(store: LibraryStore, explicit: String? = nil,
                                     device: Bool = false) -> (title: String, note: String, play: Bool) {
         let profile = store.family?.profileID
-        let last = store.visits.first { $0.profileID == profile && $0.versionID == versionID && $0.remoteScope == nil }
-        let resume = last?.finishedAt == nil && ((last?.position ?? 0) > 0 || (last?.page ?? 0) > 0)
+        let last = store.visits.first { $0.profileID == profile && $0.versionID == versionID && $0.remoteScope == nil && $0.finishedAt == nil }
+        let resume = (last?.position ?? 0) > 0 || (last?.page ?? 0) > 0
         let preferred = preferredNarration(profile: profile)
         let chosen = ReadAlongNarrationRecovery.requestedEdition(explicit: explicit,
             hasReadingPosition: resume, previous: last?.narrationEdition, preferred: preferred)
+        let client = FamilyVoiceClient.shared
         if !device, let chosen, chosen != "device" {
-            if let local = FamilyVoiceClient.shared.offlineNarration(chosen, book: readAlongVoiceBook) {
+            let availability = client.availability(chosen, for: versionID)
+            if availability == .unavailable {
+                return ("重新选声", "原旁白已停用，进度已保留", false)
+            }
+            if availability == .making {
+                return ("制作中 · 选其他旁白", "家庭旁白正在制作", false)
+            }
+            if let local = client.offlineNarration(chosen, book: readAlongVoiceBook) {
                 let date = local.expiry.formatted(.dateTime.month().day().hour().minute())
                 return (resume ? "继续听" : "听\(local.label)讲", "\(local.label) · 可离线听至 \(date)", true)
             }
+            if availability == .download {
+                return ("下载后听", "家庭旁白可下载，保留原进度", true)
+            }
             return ("检查原旁白", "需联网验证或下载，保留原进度", true)
+        }
+        if !device && chosen == nil && client.isMakingNarration(for: versionID) {
+            return ("制作中 · 选其他旁白", "家庭旁白正在制作", false)
         }
         if ReadAlongApprovedAudio.hasEdition(approvedNarration) {
             return (resume ? "继续听" : "开始听", ReadAlongApprovedAudio.title, true)
