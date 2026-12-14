@@ -41,6 +41,9 @@ class StoryTests(TestCase):
         return app.dispatch(self.db, method, "/v1/read-along/stories" + path, body or {},
                             bearer=(actor or self.parent)["token"])[1]
 
+    def review(self, path):
+        return {"reviewKey": self.request("GET", path)["reviewKey"]}
+
     def create(self, language):
         return self.request("POST", body={"theme": "A garden", "language": language,
                                           "pageCount": 8, "requestId": core.new_id()})
@@ -92,7 +95,7 @@ class StoryTests(TestCase):
                 self.drain()
                 self.assertFalse(read_along_system_story.worker(self.db, transport=engine))
                 calls_before = len(engine.calls)
-                job = self.request("POST", path + "/publish", {"confirm": True})
+                job = self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
                 self.assertEqual((job["state"], job["systemNarration"]), ("audio", True))
                 self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
                 for _ in range(8):
@@ -129,18 +132,18 @@ class StoryTests(TestCase):
             with self.assertRaises(core.APIError):
                 self.request("GET", path, actor=self.child)
             with self.assertRaises(core.APIError):
-                self.request("POST", path + "/publish", {"confirm": True})
+                self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
             story["pages"][1] = edit
-            self.request("POST", path + "/edit", {"pages": story["pages"]})
+            self.request("POST", path + "/edit", {**self.review(path), "pages": story["pages"]})
             self.request("POST", path + "/illustrate")
             self.drain()
             approved = self.request("GET", path)
             self.assertEqual(approved["art"], list(range(1, 9)))
             self.assertEqual(approved["pages"][1], edit)
             self.assertIsNone(approved["bookId"])
-            published = self.request("POST", path + "/publish", {"confirm": True})
+            published = self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
             self.assertEqual(published["state"], "ready")
-            self.assertEqual(self.request("POST", path + "/publish", {"confirm": True})["bookId"], published["bookId"])
+            self.assertEqual(self.request("POST", path + "/publish", {**self.review(path), "confirm": True})["bookId"], published["bookId"])
 
     def test_retries_only_missing_art_and_uses_one_character_anchor(self):
         path = "/" + self.create("en")["id"]
@@ -156,7 +159,7 @@ class StoryTests(TestCase):
         self.assertEqual(len(worker.calls), 9)
         self.assertEqual(len({anchor for anchor, _ in worker.calls}), 1)
         first_art = self.request("GET", path + "/art/1")
-        self.request("POST", path + "/redraw/2")
+        self.request("POST", path + "/redraw/2", self.review(path))
         self.drain(worker)
         self.assertEqual(self.request("GET", path + "/art/1"), first_art)
         self.assertEqual(len(worker.calls), 10)
@@ -178,7 +181,7 @@ class StoryTests(TestCase):
             self.request("POST", path + "/illustrate")
             self.drain()
             job = self.request("POST", path + "/publish",
-                               {"confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
+                               {**self.review(path), "confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
             self.assertEqual(job["state"], "audio")
             voice.worker(self.db, max_jobs=20)
             self.assertEqual(self.request("GET", path)["state"], "ready")
@@ -242,10 +245,10 @@ class StoryTests(TestCase):
             existing = self.request("GET", path)
             pages = existing["pages"]
             pages[0] = "A bird finds a blue seed. It sings softly."
-            edited = self.request("POST", path + "/edit", {"pages": pages, "keepArt": True})
+            edited = self.request("POST", path + "/edit", {**self.review(path), "pages": pages, "keepArt": True})
             self.assertEqual(edited["art"], list(range(1, 9)))
             render = self.request("POST", path + "/revoice/1", {
-                "segment": 1, "requestId": core.new_id(), "voiceRevisionId": self.v["voiceRevisionId"]})
+                **self.review(path), "segment": 1, "requestId": core.new_id(), "voiceRevisionId": self.v["voiceRevisionId"]})
             clip = "/read-along/segments/" + render["id"]
             engine = Speaker()
             self.assertTrue(read_along_story.revoice_worker(self.db, provider=engine))
@@ -257,7 +260,7 @@ class StoryTests(TestCase):
             with self.assertRaises(core.APIError):
                 self.call(self.child, "GET", clip + "/listen")
             job = self.request("POST", path + "/publish",
-                               {"confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
+                               {**self.review(path), "confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
             engine.calls.clear()
             voice.worker(self.db, provider=engine, max_jobs=20)
             self.assertEqual(self.request("GET", path)["state"], "ready")
@@ -279,7 +282,7 @@ class StoryTests(TestCase):
             self.assertFalse(read_along_story.revoice_worker(self.db, provider=engine))
             self.assertEqual(engine.calls, [])
             self.request("POST", planned_path + "/publish",
-                         {"confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
+                         {**self.review(planned_path), "confirm": True, "voiceRevisionId": self.v["voiceRevisionId"]})
             voice.worker(self.db, provider=engine, max_jobs=20)
             self.assertEqual(self.request("GET", planned_path)["state"], "ready")
             self.assertEqual(len(engine.calls), 6)
@@ -300,6 +303,19 @@ class StoryTests(TestCase):
             self.request("POST", path + "/restart", {"requestId": core.new_id()})
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM read_along_story").fetchone()[0], 1)
 
+    def test_age_band_is_consistent_from_story_request_through_publication(self):
+        body = {"theme": "A garden", "language": "en", "ageBand": "48-71", "pageCount": 8, "requestId": core.new_id()}
+        with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
+            self.request("POST", body={**body, "ageBand": "unknown"})
+        path = "/" + self.request("POST", body=body)["id"]
+        self.drain()
+        self.request("POST", path + "/illustrate")
+        self.drain()
+        done = self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
+        self.assertEqual(done["brief"]["ageBand"], "48-71")
+        row = self.db.execute("SELECT age_band FROM book_version WHERE id=?", (done["versionId"],)).fetchone()
+        self.assertEqual(row[0], "48-71")
+
     def test_model_content_rejected_before_review(self):
         class Unsafe(MockStoryProvider):
             def write(self, brief):
@@ -313,3 +329,83 @@ class StoryTests(TestCase):
         self.assertEqual(result["state"], "failed")
         self.assertEqual(result["pages"], [])
         self.assertEqual(result["error"], "content_safety_rejected")
+
+    def reviewed_story(self):
+        path = "/" + self.create("en")["id"]
+        self.drain()
+        self.request("POST", path + "/illustrate")
+        self.drain()
+        return path
+
+    def test_stale_review_cannot_publish_after_another_editor_changes_text(self):
+        path = self.reviewed_story()
+        draft = self.request("GET", path)
+        old = {"reviewKey": draft["reviewKey"], "confirm": True}
+        draft["pages"][0] = "A bear waves."
+        new = self.request("POST", path + "/edit", {**old, "pages": draft["pages"], "keepArt": True})
+        for body in [old, {"confirm": True}]:
+            with self.assertRaisesRegex(core.APIError, "story_review_changed"):
+                self.request("POST", path + "/publish", body)
+        self.assertIsNone(self.request("GET", path)["bookId"])
+        self.assertEqual(self.request("POST", path + "/publish",
+                                      {"confirm": True, "reviewKey": new["reviewKey"]})["state"], "ready")
+
+    def test_redraw_preserves_original_until_choice_and_keeps_slot_on_failure(self):
+        class FailedDraw(MockStoryProvider):
+            def draw(self, anchor, text):
+                raise core.APIError(503, "story_provider_unavailable")
+
+        path = self.reviewed_story()
+        old = self.request("GET", path + "/art/3")
+        self.request("POST", path + "/redraw/3", self.review(path))
+        self.drain(FailedDraw())
+        self.assertEqual(self.request("GET", path)["state"], "review_art")
+        self.assertEqual(self.request("GET", path + "/art/3"), old)
+        self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
+        for choice in ("keep", "accept"):
+            self.request("POST", path + "/redraw/3", self.review(path))
+            self.drain()
+            self.assertEqual(self.request("GET", path)["candidatePage"], 3)
+            with self.assertRaisesRegex(core.APIError, "story_choose_art"):
+                self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
+            self.request("POST", path + "/" + choice + "/3", self.review(path))
+            self.assertIsNone(self.request("GET", path)["candidatePage"])
+
+    def test_delete_requires_confirmation_erases_content_and_blocks_old_restores(self):
+        path = self.reviewed_story()
+        review = self.review(path)
+        ready = self.request("POST", path + "/publish", {**review, "confirm": True})
+        with self.assertRaises(core.APIError):
+            self.request("POST", path + "/remove", review)
+        self.assertTrue(self.request("POST", path + "/remove", {**review, "confirm": True})["removed"])
+        for suffix in ("", "/art/1"):
+            with self.assertRaises(core.APIError):
+                self.request("GET", path + suffix)
+        self.assertFalse(self.request("GET")["items"])
+        removed = app.dispatch(self.db, "GET", "/v1/read-along/removed", {}, bearer=self.parent["token"])[1]
+        self.assertEqual(removed["versions"], [ready["versionId"]])
+        self.assertFalse(self.db.execute("SELECT 1 FROM read_along_art").fetchone())
+        self.assertIsNone(self.db.execute("SELECT pages FROM read_along_story").fetchone()[0])
+        self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesUsed"], 1)
+
+    def test_restore_pages_owned_published_books_without_recharging(self):
+        path = self.reviewed_story()
+        self.request("POST", path + "/publish", {**self.review(path), "confirm": True})
+        with self.db:
+            outsider = core.provision(self.db, role="parent", adult=True)
+            row = dict(self.db.execute("SELECT * FROM read_along_story").fetchone())
+            for _ in range(21):
+                row.update(id=core.new_id(), request=core.new_id(), version=core.new_id())
+                self.db.execute("INSERT INTO read_along_story VALUES (" + ",".join("?" for _ in row) + ")", tuple(row.values()))
+        def restore(actor, cursor=0):
+            return app.dispatch(self.db, "GET", "/v1/read-along/archive/" + str(cursor), {},
+                                bearer=actor["token"])[1]
+        first = restore(self.parent)
+        second = restore(self.parent, first["next"])
+        self.assertEqual(len(first["items"]), 20)
+        self.assertEqual(len(second["items"]), 2)
+        self.assertEqual(second["items"][-1]["id"], path[1:])
+        self.assertIsNone(second["next"])
+        self.assertFalse(restore(outsider)["items"])
+        with self.assertRaises(core.APIError):
+            restore(self.child)

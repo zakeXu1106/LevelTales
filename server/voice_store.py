@@ -470,6 +470,7 @@ def invalidate_edition(db, edition, actor, deletion_job_id=None):
         deletion_job_id = deletion_queued(db, actor, edition["id"], entries)
     db.execute("UPDATE voice_edition SET state='invalidated',deletion_job_id=? WHERE id=?",
                (deletion_job_id, edition["id"]))
+    db.execute("DELETE FROM narration_trial WHERE edition=? AND spent=0", (edition["id"],))
     cancel_work(db, "edition", edition["id"])
 
 

@@ -47,7 +47,7 @@ class VoiceV17Tests(TestCase):
 
     def test_bundled_clone_has_exact_sentence_timing_and_is_invalidated_on_revoke(self):
         with self.db:
-            self.assertEqual(core.seed_read_along(self.db)["installed"], 10)
+            self.assertEqual(core.seed_read_along(self.db)["installed"], 11)
             core.seed_read_along(self.db)
             self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,?,0)",
                             ("test-purchase", self.parent["familyId"], 0))
@@ -313,3 +313,53 @@ class VoiceV17Tests(TestCase):
             self.run_worker(provider)
             self.assertEqual(provider.deletes, [(self.v["voiceId"], self.consent, None)])
             self.assertEqual(self.call(self.owner, "GET", deletion)["status"], "succeeded")
+
+    def test_retake_allowance_counts_only_activated_successors(self):
+        base = self.call
+        original = None
+
+        def replace(actor, method, path, body=None):
+            if original and method == "POST" and path in ("/voices", "/voice-consents/challenges"):
+                body = {**(body or {}), "replaceVoiceId": original}
+            return base(actor, method, path, body)
+
+        self.call = replace
+        for remaining in [2, 1, 0]:
+            test_voice_queue.VoiceWorkerTests.activate(self)
+            original = self.v["voiceId"]
+            self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+            self.assertEqual(self.call(self.owner, "GET", self.voice_path)["retakesRemaining"], remaining)
+        with self.assertRaisesRegex(core.APIError, "retake_limit"):
+            self.submit_voice()
+
+    def test_free_narration_both_orders_and_offline_week(self):
+        from server import read_along_story
+        with self.db:
+            core.seed_read_along(self.db)
+        def post(route, data=None):
+            return self.call(self.parent, "POST", route, data)
+        path = "/read-along/stories/" + post("/read-along/stories", {
+            "theme": "A garden", "language": "en", "pageCount": 8, "requestId": core.new_id()})["id"]
+        for phase in ("text", "art"):
+            if phase == "art":
+                post(path + "/illustrate")
+            while read_along_story.worker(self.db):
+                pass
+        story = post(path + "/publish", {"confirm": True, "reviewKey": self.call(self.parent, "GET", path)["reviewKey"]})
+        test_voice_queue.VoiceWorkerTests.activate(self)
+        self.book = story
+        ai = self.request_edition()
+        self.run_worker()
+        self.assertEqual(ai["editionId"], self.request_edition()["editionId"])
+        self.book = {"bookId": "63b8939c-185b-44d5-8c1e-8b8479620001",
+                     "versionId": "63b8939c-185b-44d5-8c1e-8b8479630001"}
+        self.approve()
+        edition = self.request_edition()
+        self.run_worker()
+        start = voice.now()
+        info = self.call(self.child, "GET", "/editions/" + edition["editionId"] + "/manifest")
+        self.assertGreaterEqual(info["offline"]["until"], start + 604800)
+        quota = self.call(self.parent, "GET", "/read-along/entitlements")
+        self.assertEqual((quota["storiesUsed"], quota["trialState"]), (1, "spent"))
+        with self.assertRaisesRegex(core.APIError, "trial_narration_used"):
+            post(self.edition_path, {"voiceRevisionId": self.v["voiceRevisionId"], "speed": 1.2})

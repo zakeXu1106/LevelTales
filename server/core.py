@@ -538,6 +538,9 @@ def _remove_private_book(db, actor, book_id):
     book = _by_id(db, "book", book_id)
     if book["family_id"] != family or book["deleted_at"] is not None:
         raise APIError(404, "not_found")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='read_along_story'").fetchone():
+        from .read_along_story import remove_finished
+        remove_finished(db, actor, book_id)
     _erase_private_book(db, family, book_id)
     return 204, None
 

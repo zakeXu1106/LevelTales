@@ -7,7 +7,17 @@ from . import core
 
 PRODUCT = "leveltales.fullaccess"
 BUNDLE = "app.leveltales"
+TRIAL_BOOK = "63b8939c-185b-44d5-8c1e-8b8479630001"
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS narration_trial (
+    family TEXT NOT NULL REFERENCES family(id), kind TEXT NOT NULL,
+    edition TEXT UNIQUE NOT NULL, spent INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(family,kind)
+);
+CREATE TABLE IF NOT EXISTS voice_retake_use (
+    candidate TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS read_along_storekit (
     id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES family(id),
     signed_at INTEGER NOT NULL, revoked INTEGER NOT NULL
@@ -45,7 +55,7 @@ def snapshot(db, family):
     paid = active(db, family)
     usage = db.execute("""
         SELECT
-          COALESCE(SUM(s.state='ready' OR (s.state='audio' AND j.status='succeeded') OR (s.state='system_audio' AND a.state='succeeded')),0) AS spent,
+          COALESCE(SUM(s.state IN ('ready','removed') OR (s.state='audio' AND j.status='succeeded') OR (s.state='system_audio' AND a.state='succeeded')),0) AS spent,
           COALESCE(SUM(s.state IN ('queued_text','writing','review_text','queued_art','drawing','review_art')
            OR (s.state='audio' AND j.status IN ('queued','running','retry_wait')) OR (s.state='system_audio' AND a.state IN ('queued','running'))),0) AS reserved
         FROM read_along_story s LEFT JOIN voice_job j ON j.id=s.audio_job
@@ -56,9 +66,12 @@ def snapshot(db, family):
         SELECT COUNT(*) FROM voice_revision r JOIN voice v ON r.voice_id=v.id
         JOIN voice_consent c ON r.consent_id=c.id
         WHERE v.family_id=? AND c.revoked_at IS NULL AND c.expires_at>?
-          AND r.state NOT IN ('deleting','deleted','needs_recording')
+          AND r.state NOT IN ('deleting','deleted','needs_recording','failed')
+          AND NOT EXISTS (SELECT 1 FROM voice_retake t WHERE t.candidate=r.id AND r.state IN ('cloning','preview_ready'))
     """, (family, core.now())).fetchone()[0]
-    return {"paid": paid, "storiesUsed": usage["spent"], "storiesReserved": usage["reserved"], "voicesUsed": voices,
+    trial = db.execute("SELECT spent FROM narration_trial WHERE family=? AND kind='bundled'", (family,)).fetchone()
+    return {"trialBook": TRIAL_BOOK, "trialState": ("spent" if trial[0] else "reserved") if trial else "available",
+            "paid": paid, "storiesUsed": usage["spent"], "storiesReserved": usage["reserved"], "voicesUsed": voices,
             "storyLimit": _limit("LEVELTALES_PAID_STORIES", 100, 2) if paid else 1,
             "voiceLimit": _limit("LEVELTALES_PAID_VOICES", 8, 2) if paid else 1,
             "bundledVoice": paid}
@@ -91,8 +104,26 @@ def require_voice_slot(db, family):
         raise core.APIError(403, "read_along_voice_limit")
 
 
+def retakes_remaining(db, family, member):
+    count = db.execute("SELECT COUNT(*) FROM voice_retake_use WHERE family=? AND member=?",
+                       (family, member)).fetchone()[0]
+    return max(0, 2 - count)
+
+
+def reserve_trial(db, family, kind, edition):
+    if active(db, family):
+        return
+    existing = db.execute("SELECT edition FROM narration_trial WHERE family=? AND kind=?",
+                          (family, kind)).fetchone()
+    if existing:
+        if existing["edition"] != edition:
+            raise core.APIError(403, "trial_narration_used")
+        return
+    db.execute("INSERT INTO narration_trial(family,kind,edition) VALUES (?,?,?)", (family, kind, edition))
+
+
 def require_bundled_voice(db, family, version):
-    if version.startswith("63b8939c-185b-44d5-8c1e-8b847963") and not active(db, family):
+    if version != TRIAL_BOOK and version.startswith("63b8939c-185b-44d5-8c1e-8b847963") and not active(db, family):
         raise core.APIError(403, "read_along_bundled_voice_paid")
 
 

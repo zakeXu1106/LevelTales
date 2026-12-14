@@ -23,7 +23,7 @@ from .voice_store import (
 
 CAST_CACHE_PREFIX = "cast-v1:"
 COSYVOICE = "cosyvoice"
-OFFLINE_SECONDS = 3600
+OFFLINE_SECONDS = 7 * 24 * 60 * 60
 MAX_BOOK_AUDIO_BYTES = 96 * 1024 * 1024
 PROVIDER_LEASE_SECONDS = 240
 ENROLLMENT_SETTLE_SECONDS = 300
@@ -108,9 +108,12 @@ def replacement_target(db, actor, voice_id):
     check_consent(old)
     if old["state"] not in {"preview_ready", "active", "inactive"}:
         raise APIError(409, "voice_state_conflict")
+    if not read_along_entitlements.active(db, actor["family"]) and not read_along_entitlements.retakes_remaining(
+            db, actor["family"], actor["member"]):
+        raise APIError(403, "retake_limit")
     pending = one(db, """SELECT 1 FROM voice_retake t JOIN voice_revision r ON r.id=t.candidate
         JOIN voice_consent c ON c.id=r.consent_id WHERE t.original=? AND c.revoked_at IS NULL
-        AND c.expires_at>? AND r.state IN ('cloning','preview_ready','failed')""", (voice_id, now()))
+        AND c.expires_at>? AND r.state IN ('cloning','preview_ready')""", (voice_id, now()))
     is_candidate = one(db, "SELECT 1 FROM voice_retake WHERE candidate=?", (old["id"],))
     if pending or (is_candidate and old["state"] == "preview_ready"):
         raise APIError(409, "voice_retake_pending")
@@ -310,6 +313,8 @@ def voice_json(db, row, owned):
                 source = one(db, "SELECT deleted_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
                 payload["originalAvailable"] = bool(source and source["deleted_at"] is None)
     if owned:
+        if not read_along_entitlements.active(db, row["family_id"]):
+            payload["retakesRemaining"] = read_along_entitlements.retakes_remaining(db, row["family_id"], row["owner_member_id"])
         payload.update({"consentId": row["consent_id"], "previewHeard": bool(row["preview_heard"])})
         source = one(db, "SELECT deleted_at,expires_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
         if source and source["deleted_at"] is None and (source["expires_at"] or 0) > now():
@@ -426,9 +431,14 @@ def voice_action(db, actor, voice_id, method, action, body):
         if changed:
             deletion_queued(db, actor, row["source_asset_id"], [("media", row["source_asset_id"], None)])
         retake = one(db, "SELECT original FROM voice_retake WHERE candidate=?", (row["id"],))
-        if retake and row["state"] != "active":
+        if retake and row["state"] == "preview_ready":
+            if not read_along_entitlements.active(db, actor["family"]):
+                if not read_along_entitlements.retakes_remaining(db, actor["family"], actor["member"]):
+                    raise APIError(403, "retake_limit")
+                db.execute("INSERT INTO voice_retake_use VALUES (?,?,?)", (row["id"], actor["family"], actor["member"]))
             old = revision(db, "v.id", retake["original"])
             visible_voice(db, actor, old, owner_only=True)
+            check_consent(old)
             if old["revoked_at"] is None:
                 revoke_consent(db, actor, owner_consent(db, actor, old["consent_id"]), action="voice_replaced")
         audit(db, actor, "voice_activated", voice_id)
@@ -692,7 +702,14 @@ def synthesize_timed_page(provider, profile, text, locale, speed, check_access, 
     return output.getvalue(), [start / rate for start in frames]
 
 
-def enqueue_edition(db, actor, version_id, body):
+def reserve_narration(db, family, version, edition, story_id=None):
+    if version == read_along_entitlements.TRIAL_BOOK:
+        read_along_entitlements.reserve_trial(db, family, "bundled", edition)
+    elif story_id or one(db, "SELECT 1 FROM read_along_story WHERE family=? AND version=?", (family, version)):
+        read_along_entitlements.reserve_trial(db, family, "story", edition)
+
+
+def enqueue_edition(db, actor, version_id, body, *, story_id=None):
     version, pages, cast = _edition_request_cast(db, actor, version_id, body)
     read_along_entitlements.require_bundled_voice(db, actor["family"], version_id)
     locale = normalized_locale(body.get("locale", version["language"]))
@@ -726,9 +743,10 @@ def enqueue_edition(db, actor, version_id, body):
         return (200 if cached["state"] == "ready" else 202), edition_result(cached, job)
     story = one(db, "SELECT id FROM read_along_story WHERE version=? AND family=?",
                 (version_id, actor["family"]))
-    if story is not None:
+    if story is not None and read_along_entitlements.active(db, actor["family"]):
         read_along_entitlements.charge_audio_redo(db, actor["family"], story["id"], "edition:" + cache_key)
     edition_id = uid()
+    reserve_narration(db, actor["family"], version_id, edition_id, story_id)
     db.execute("""
         INSERT INTO voice_edition
         (id,cache_key,family_id,version_id,content_hash,voice_revision_id,consent_epoch,locale,speed,state,page_count,provider_name)
@@ -780,12 +798,10 @@ def bundle_record(db, edition_id):
 def offline_until(db, actor, row, cast):
     grant = one(db, """SELECT l.ends_at FROM book_version v JOIN book b ON b.id=v.book_id
                        JOIN license l ON l.id=b.license_id WHERE v.id=?""", (row["version_id"],))
-    credential = one(db, "SELECT expires_at FROM session WHERE token_hash=?", (actor["session_id"],))
+    # The scoped offline grant is independent of the short-lived API session.
     deadlines = [now() + OFFLINE_SECONDS, *(entry["expires_at"] for entry in cast.values())]
     if grant:
         deadlines.append(grant["ends_at"])
-    if credential:
-        deadlines.append(credential["expires_at"])
     return min(deadlines)
 
 
@@ -864,6 +880,10 @@ def retry_job(db, actor, job, admin=False):
     if job["status"] not in ("failed", "cancelled") or not job["retryable"] or not _job_has_attempts(job):
         raise APIError(409, "job_not_retryable")
     row = None
+    if job["kind"] == "edition":
+        item = one(db, "SELECT version_id FROM voice_edition WHERE id=?", (job["target_id"],))
+        if item:
+            reserve_narration(db, job["family_id"], item["version_id"], job["target_id"])
     if job["kind"] == "edition" and one(db, "SELECT 1 FROM read_along_story WHERE audio_job=?", (job["id"],)):
         read_along_entitlements.require_story_slot(db, job["family_id"])
     if not admin:
@@ -876,6 +896,11 @@ def retry_job(db, actor, job, admin=False):
             visible_voice(db, actor, row, owner_only=True)
             check_consent(row)
             read_media(db, row["source_asset_id"], actor["family"])
+            previous = one(db, "SELECT original FROM voice_retake WHERE candidate=?", (row["id"],))
+            if previous:
+                replacement_target(db, actor, previous["original"])
+            else:
+                read_along_entitlements.require_voice_slot(db, actor["family"])
             db.execute("UPDATE voice_revision SET state='cloning' WHERE id=?", (row["id"],))
     stage, due_at = "queued", now()
     if row is not None and row["provider_name"] == COSYVOICE and not one(
@@ -907,6 +932,7 @@ def job_action(db, actor, job_id, method, action):
         if job["kind"] == "clone":
             db.execute("UPDATE voice_revision SET state='failed' WHERE id=?", (job["target_id"],))
         else:
+            db.execute("DELETE FROM narration_trial WHERE edition=? AND spent=0", (job["target_id"],))
             db.execute("UPDATE voice_edition SET state='partial' WHERE id=?", (job["target_id"],))
         return 200, job_json(db, one(db, "SELECT * FROM voice_job WHERE id=?", (job_id,)))
     return None
@@ -1308,6 +1334,7 @@ def _edition(db, job, injected, root):
                 asset = store_media(db, actor, "book", audio, round(1000 * frame_count / rate), root=root)
                 db.execute("INSERT INTO voice_edition_bundle VALUES (?,?,?,?)", (edition["id"], asset, rate, json.dumps(frames)))
                 db.execute("UPDATE voice_edition SET state='ready' WHERE id=?", (edition["id"],))
+                db.execute("UPDATE narration_trial SET spent=1 WHERE edition=?", (edition["id"],))
                 _finish(db, job)
             return
 
@@ -1416,6 +1443,8 @@ def _record_failure(db, row, error):
     if row["kind"] == "clone" and not automatic:
         db.execute("UPDATE voice_revision SET state='failed' WHERE id=? AND state='cloning'", (row["target_id"],))
     if row["kind"] == "edition":
+        if not automatic:
+            db.execute("DELETE FROM narration_trial WHERE edition=? AND spent=0", (row["target_id"],))
         db.execute("UPDATE voice_edition SET state='partial' WHERE id=? AND state!='invalidated'", (row["target_id"],))
 
 

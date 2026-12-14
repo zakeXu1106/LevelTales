@@ -91,13 +91,13 @@ class DashScopeStoryProvider:
             conn.close()
 
     def outline(self, brief):
-        result = self._write_json(brief, "Create an outline for an original gentle picture book for ages 3 to 6. "
+        result = self._write_json(brief, "Create an outline for an original gentle picture book for the requested ageBand in months (72+ means six and up). "
                                   "Return JSON with pages, exactly one brief plot sentence per requested page. "
                                   "Use the requested language and exact page count.")
         return result.get("pages") if isinstance(result, dict) else None
 
     def write(self, brief):
-        return self._write_json(brief, "Write an original, gentle picture book for ages 3–6. "
+        return self._write_json(brief, "Write an original, gentle picture book for the requested ageBand in months (72+ means six and up). For toddlers use repetition and one simple action per page. "
             "Use the requested language and exact page count. Follow the parent's confirmed outline when supplied. "
             "Use one or two short sentences per page, and provide JSON with title, anchor "
             "(brief stable physical appearance only) and pages (strings).")

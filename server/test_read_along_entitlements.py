@@ -100,7 +100,7 @@ class EntitlementTests(TestCase):
         while read_along_story.worker(self.db):
             pass
         for _ in range(2):
-            self.call("POST", path + "/publish", {"confirm": True})
+            self.call("POST", path + "/publish", {"confirm": True, "reviewKey": self.call("GET", path)["reviewKey"]})
         allowance = self.call("GET", "/read-along/entitlements")
         self.assertEqual((allowance["storiesUsed"], allowance["storiesReserved"]), (1, 0))
         with self.assertRaisesRegex(core.APIError, "read_along_story_limit"):
@@ -127,8 +127,9 @@ class EntitlementTests(TestCase):
         version = "63b8939c-185b-44d5-8c1e-8b8479630001"
         limits = self.call("GET", "/read-along/entitlements")
         self.assertEqual((limits["voiceLimit"], limits["storyLimit"]), (1, 1))
+        entitlements.require_bundled_voice(self.db, family, version)
         with self.assertRaisesRegex(core.APIError, "read_along_bundled_voice_paid"):
-            entitlements.require_bundled_voice(self.db, family, version)
+            entitlements.require_bundled_voice(self.db, family, version[:-1] + "2")
         with patch.object(entitlements, "snapshot", return_value={"voicesUsed": 1, "voiceLimit": 1}):
             with self.assertRaisesRegex(core.APIError, "read_along_voice_limit"):
                 self.call("POST", "/voice-consents/challenges")
