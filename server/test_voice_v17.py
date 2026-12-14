@@ -314,6 +314,35 @@ class VoiceV17Tests(TestCase):
             self.assertEqual(provider.deletes, [(self.v["voiceId"], self.consent, None)])
             self.assertEqual(self.call(self.owner, "GET", deletion)["status"], "succeeded")
 
+    def test_pending_retake_reserves_one_and_discard_preserves_original_and_tracks(self):
+        test_voice_queue.VoiceWorkerTests.activate(self)
+        original, original_path = self.v["voiceId"], self.voice_path
+        self.approve()
+        audio = self.request_edition()
+        self.run_worker()
+        base = self.call
+
+        def replace(actor, method, path, body=None):
+            if method == "POST" and path in ("/voices", "/voice-consents/challenges"):
+                body = {**(body or {}), "replaceVoiceId": original}
+            return base(actor, method, path, body)
+
+        self.call = replace
+        self.submit_voice()
+        self.assertEqual(self.call(self.owner, "GET", original_path)["retakesReserved"], 1)
+        with self.assertRaisesRegex(core.APIError, "voice_retake_pending"):
+            self.call(self.owner, "POST", "/voice-consents/challenges")
+        self.run_worker()
+        detail = self.call(self.owner, "GET", self.voice_path)
+        self.assertEqual((detail["retakesReserved"], detail["retakesRemaining"]), (1, 2))
+        self.assertEqual(detail["replacesVoiceId"], original)
+        self.assertEqual((detail["replacementTracks"], detail["replacementBooks"]), (1, 1))
+        self.assertNotIn("retakesReserved", self.call(self.parent, "GET", original_path))
+        self.revoke()
+        saved = self.call(self.owner, "GET", original_path)
+        self.assertEqual((saved["status"], saved["retakesReserved"], saved["retakesRemaining"]), ("active", 0, 2))
+        self.assertTrue(self.call(self.child, "GET", "/editions/" + audio["editionId"] + "/manifest"))
+
     def test_retake_allowance_counts_only_activated_successors(self):
         base = self.call
         original = None

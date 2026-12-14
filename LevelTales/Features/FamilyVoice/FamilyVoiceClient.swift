@@ -60,6 +60,10 @@ struct FamilyVoice: Decodable, Identifiable {
     let consentId: String?
     let sourceAssetId: String?
     let retakesRemaining: Int?
+    let retakesReserved: Int?
+    let replacesVoiceId: String?
+    let replacementTracks: Int?
+    let replacementBooks: Int?
     let previewHeard: Bool?
     let jobId: String?
     let deletionJobId: String?
@@ -353,8 +357,20 @@ final class FamilyVoiceClient: ObservableObject {
 
     func object(_ path: String, _ method: String = "GET", _ body: [String: Any]? = nil, key: String? = nil, ifMatch: String? = nil) async throws -> [String: Any] {
         let (bytes, _) = try await data(path, method: method, body: body, key: key, ifMatch: ifMatch)
-        if ((path.hasPrefix("/voice-consents/") || path.hasPrefix("/cast-grants/")) && path.hasSuffix("/revoke")) ||
-            (path.hasPrefix("/voices/") && (method == "DELETE" || path.hasSuffix("/deactivate") || path.hasSuffix("/activate"))) {
+        if path.hasPrefix("/voice-consents/") && path.hasSuffix("/revoke") {
+            invalidateVoice(voices.first { voice in
+                guard let consent = voice.consentId else { return false }
+                return path == "/voice-consents/" + consent + "/revoke"
+            }?.voiceId)
+        } else if path.hasPrefix("/voices/") && (method == "DELETE" || path.hasSuffix("/deactivate") || path.hasSuffix("/activate")) {
+            let id = String(path.split(separator: "/")[1])
+            if path.hasSuffix("/activate") {
+                // The previous model is invalidated only on a successful replacement.
+                invalidateVoice(voices.first(where: { $0.voiceId == id })?.replacesVoiceId)
+            } else {
+                invalidateVoice(id)
+            }
+        } else if path.hasPrefix("/cast-grants/") && path.hasSuffix("/revoke") {
             invalidateCachedAudio()
         }
         if bytes.isEmpty { return [:] }
@@ -559,6 +575,13 @@ final class FamilyVoiceClient: ObservableObject {
     func cachedSentenceStarts(edition: String, page: Int) -> [Double] {
         guard connected, validatedEditions.contains(edition) else { return [] }
         return audioCache.timing(edition: edition, page: page, scope: cacheScope)
+    }
+
+    private func invalidateVoice(_ voice: String?) {
+        guard let voice, let scope = narrationCacheScope else { invalidateCachedAudio(); return }
+        cacheGeneration = UUID()
+        for id in audioCache.affectedEditions(voice: voice, scope: scope) { removeCachedEdition(id) }
+        editionChange = UUID()
     }
 
     func invalidateCachedAudio() {

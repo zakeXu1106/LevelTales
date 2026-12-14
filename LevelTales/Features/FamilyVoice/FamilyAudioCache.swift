@@ -205,6 +205,14 @@ struct FamilyAudioCache {
         try? files.removeItem(at: folder)
     }
 
+    // Unknown legacy casts must fail closed when consent changes.
+    func affectedEditions(voice: String, scope: String) -> [String] {
+        allRecords(scope: scope).compactMap { record, _ in
+            guard let ids = record.voiceIds, !ids.isEmpty else { return record.edition }
+            return ids.contains(voice) ? record.edition : nil
+        }
+    }
+
     func removeAll() {
         try? files.removeItem(at: root)
     }

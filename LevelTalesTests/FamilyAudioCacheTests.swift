@@ -93,6 +93,26 @@ final class FamilyAudioCacheTests: XCTestCase {
         XCTAssertNil(cache.page(edition: "edition", page: 2, scope: scope))
     }
 
+    func testRevokingOneVoiceDropsSoloMixedAndUnknownButKeepsOtherFamilyVoices() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = FamilyAudioCache(root: root)
+        let book = makeBook()
+        let scope = String(repeating: "a", count: 64)
+        let wav = makeWAV()
+        let now = Date.now
+        let casts = ["solo": ["a"], "mixed": ["a", "b"], "other": ["b"], "unknown": []]
+        for (id, cast) in casts {
+            try cache.store(wav, manifest: makeManifest(wav: wav, digest: digest(wav)), edition: id,
+                            book: book, scope: scope, label: "Family", mode: "fixture", checkedAt: now,
+                            validUntil: now.addingTimeInterval(60), voiceIds: cast)
+        }
+        let targets = cache.affectedEditions(voice: "a", scope: scope)
+        XCTAssertEqual(Set(targets), ["solo", "mixed", "unknown"])
+        for id in targets { cache.remove(edition: id, scope: scope) }
+        XCTAssertEqual(cache.records(for: book, scope: scope).map(\.edition), ["other"])
+    }
+
     func testExplicitInvalidationClearsBookAndAllPages() throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }

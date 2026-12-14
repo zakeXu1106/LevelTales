@@ -100,6 +100,15 @@ def upload(db, actor, body):
     return 201, {"assetId": asset_id, "durationMs": round(duration * 1000), "mode": enrollment_provider()}
 
 
+def reserved_retakes(db, family, member):
+    # The candidate is the reservation. No second ledger to release on failure or revocation.
+    return one(db, """SELECT COUNT(*) AS total FROM voice_retake t
+        JOIN voice_revision r ON r.id=t.candidate JOIN voice v ON v.id=r.voice_id
+        JOIN voice_consent c ON c.id=r.consent_id WHERE v.family_id=? AND v.owner_member_id=?
+        AND r.state IN ('cloning','preview_ready') AND c.revoked_at IS NULL AND c.expires_at>?""",
+        (family, member, now()))["total"]
+
+
 def replacement_target(db, actor, voice_id):
     if not isinstance(voice_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", voice_id):
         raise APIError(422, "invalid_voice_comparison")
@@ -117,6 +126,10 @@ def replacement_target(db, actor, voice_id):
     is_candidate = one(db, "SELECT 1 FROM voice_retake WHERE candidate=?", (old["id"],))
     if pending or (is_candidate and old["state"] == "preview_ready"):
         raise APIError(409, "voice_retake_pending")
+    if not read_along_entitlements.active(db, actor["family"]):
+        remaining = read_along_entitlements.retakes_remaining(db, actor["family"], actor["member"])
+        if reserved_retakes(db, actor["family"], actor["member"]) >= remaining:
+            raise APIError(409, "voice_retake_pending")
     return old
 
 
@@ -315,6 +328,18 @@ def voice_json(db, row, owned):
     if owned:
         if not read_along_entitlements.active(db, row["family_id"]):
             payload["retakesRemaining"] = read_along_entitlements.retakes_remaining(db, row["family_id"], row["owner_member_id"])
+            payload["retakesReserved"] = reserved_retakes(db, row["family_id"], row["owner_member_id"])
+        original = one(db, "SELECT original FROM voice_retake WHERE candidate=?", (row["id"],))
+        if original and row["state"] in ("cloning", "preview_ready"):
+            payload["replacesVoiceId"] = original["original"]
+            # Expose counts only. A relative may lend a voice without access to private story titles.
+            impact = one(db, """SELECT COUNT(*) AS tracks, COUNT(DISTINCT e.version_id) AS books
+                FROM voice_edition e JOIN voice_revision r ON r.voice_id=?
+                WHERE e.family_id=? AND e.state!='invalidated' AND (e.voice_revision_id=r.id OR EXISTS
+                (SELECT 1 FROM voice_edition_cast c WHERE c.edition_id=e.id AND c.voice_revision_id=r.id))""",
+                (original["original"], row["family_id"]))
+            payload["replacementTracks"] = impact["tracks"]
+            payload["replacementBooks"] = impact["books"]
         payload.update({"consentId": row["consent_id"], "previewHeard": bool(row["preview_heard"])})
         source = one(db, "SELECT deleted_at,expires_at FROM voice_media WHERE id=?", (row["source_asset_id"],))
         if source and source["deleted_at"] is None and (source["expires_at"] or 0) > now():

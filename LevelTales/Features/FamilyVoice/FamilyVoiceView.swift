@@ -230,11 +230,25 @@ private struct VoiceDetail: View {
         }
     }
 
+    private func canRetake(_ voice: FamilyVoice) -> Bool {
+        if voice.replacesVoiceId != nil || client.voices.contains(where: { $0.replacesVoiceId == voice.id }) {
+            return false
+        }
+        guard let remaining = voice.retakesRemaining else { return true }
+        return remaining > (voice.retakesReserved ?? 0)
+    }
+
     @ViewBuilder private func previewSection(_ voice: FamilyVoice) -> some View {
         if ["preview_ready", "active", "inactive"].contains(voice.status) {
             if let left = voice.retakesRemaining {
-                Text(left > 0 ? "本人还可免费重录 \(left) 次，确认启用新声音才扣次。" : "免费重录已用完，可保留原声或撤回授权。")
-                    .font(.footnote)
+                let reserved = voice.retakesReserved ?? 0
+                if reserved > 0 {
+                    Text("免费重录可用 \(max(0, left - reserved)) 次，待确认 \(reserved) 次。放弃候选声音会释放占用。")
+                        .font(.footnote)
+                } else {
+                    Text(left > 0 ? "本人还可免费重录 \(left) 次，确认启用新声音才扣次。" : "免费重录已用完，可保留原声或撤回授权。")
+                        .font(.footnote)
+                }
             }
             if let script = voice.comparisonText {
                 Section("同一段话，听听区别") {
@@ -259,7 +273,7 @@ private struct VoiceDetail: View {
                     if voice.mode == "fixture" {
                         Text("当前克隆声是测试音效。").font(.caption)
                     }
-                    if voice.retakesRemaining != 0 {
+                    if canRetake(voice) {
                         NavigationLink("再录一次") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
                     }
                 }
@@ -269,13 +283,17 @@ private struct VoiceDetail: View {
                 }.disabled(busy)
             }
             if voice.status != "active" {
-                Text("如果这是重录，确认后原声和关联的整本或混合音轨都会停用。").font(.footnote)
+                if voice.replacesVoiceId != nil {
+                    Text("启用后原声音将撤回，涉及 \(voice.replacementBooks ?? 0) 本绘本、\(voice.replacementTracks ?? 0) 个配音版本，含混合音轨。不会自动重新制作。")
+                        .font(.footnote)
+                    Button("放弃本次重录，保留原声音", role: .destructive) { destructive = "revoke" }
+                }
                 Button("我已试听，确认在家庭内启用") {
                     perform("/voices/" + voiceID + "/activate", body: ["previewConfirmed": true])
                 }.disabled(!heard || busy || (voice.originalAvailable == true && !heardOriginal))
             } else {
                 Button("暂停家庭使用") { perform("/voices/" + voiceID + "/deactivate") }
-                if voice.retakesRemaining != 0 {
+                if canRetake(voice) {
                     NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
                 }
                 if let entry = ReadAlongBook.bundled.first(where: { $0.versionID == ReadAlongBook.trialVersion }) {
