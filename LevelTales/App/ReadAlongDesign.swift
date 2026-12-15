@@ -3,17 +3,20 @@ import SwiftUI
 import UIKit
 
 enum SproutTheme: Equatable {
-    case day, editorial, bedtime
+    case day, bedtime
 
     private var isNight: Bool { self == .bedtime }
 
-    var background: Color { self == .editorial ? Self.hex(0xFAF7EF) : !isNight ? Self.hex(0xFFF7EA) : Self.hex(0x182B24) }
-    var card: Color { self == .editorial ? Self.hex(0xFFFDF8) : !isNight ? .white : Self.hex(0x263B32) }
-    var ink: Color { self == .editorial ? Self.hex(0x1D382D) : !isNight ? Self.hex(0x3E3A34) : Self.hex(0xF4EEE0) }
-    var secondary: Color { self == .editorial ? Self.hex(0x56695E) : !isNight ? Self.hex(0x6A6155) : Self.hex(0xC5D2C2) }
-    var outline: Color { self == .editorial ? Self.hex(0xDBE1D7) : !isNight ? Self.hex(0xF3E5CB) : Self.hex(0x50675A) }
-    var green: Color { self == .editorial ? Self.hex(0xD0E3D3) : !isNight ? Self.hex(0x43C465) : Self.hex(0xECD494) }
-    var greenEdge: Color { self == .editorial ? Self.hex(0xA6BEAD) : !isNight ? Self.hex(0x2F9E4F) : Self.hex(0xBA9251) }
+    var background: Color { Self.hex(isNight ? 0x17253E : 0xFFFAEE) }
+    var card: Color { Self.hex(isNight ? 0x253753 : 0xFFFFFF) }
+    var ink: Color { Self.hex(isNight ? 0xFFF6DF : 0x203E39) }
+    var secondary: Color { Self.hex(isNight ? 0xC1CFE4 : 0x526C65) }
+    var outline: Color { Self.hex(isNight ? 0x405371 : 0xECE6D7) }
+    var accent: Color { Self.hex(isNight ? 0xFFDB86 : 0x176B59) }
+    var green: Color { Self.hex(isNight ? 0xFFDB86 : 0x99E4BA) }
+    var greenEdge: Color { Self.hex(isNight ? 0xC69250 : 0x60BC91) }
+    var lavender: Color { Self.hex(0xECE3FF) }
+    var mint: Color { Self.hex(0xD7F5E4) }
     var orange: Color { !isNight ? Self.hex(0xFF9F2E) : green }
     var star: Color { !isNight ? Self.hex(0xFFC93C) : green }
     var chinese: Color { Self.hex(!isNight ? 0xFF7A59 : 0xD98A76) }
@@ -21,10 +24,10 @@ enum SproutTheme: Equatable {
     var ai: Color { Self.hex(!isNight ? 0x9B7EDE : 0x9180BA) }
     var cream: Color { !isNight ? Self.hex(0xFFEDCB) : card }
     var sky: Color { !isNight ? Self.hex(0xE8F6FF) : card }
-    var shadow: Color { !isNight ? Self.hex(0x7A4A12).opacity(0.14) : .clear }
-    var homeAction: Color { Self.hex(!isNight ? 0xFFD66B : 0xE2C77E) }
-    var secondarySurface: Color { Self.hex(self == .editorial ? 0xE7EEE2 : !isNight ? 0xEAF0F7 : 0x263B32) }
-    var selectionSurface: Color { Self.hex(!isNight ? 0xDAF0DE : 0x315750) }
+    var shadow: Color { isNight ? .clear : Self.hex(0x714F20).opacity(0.08) }
+    var homeAction: Color { Self.hex(isNight ? 0xFFDB86 : 0xFFDA76) }
+    var secondarySurface: Color { Self.hex(isNight ? 0x304461 : 0xF2F1E5) }
+    var selectionSurface: Color { isNight ? Self.hex(0x405371) : mint }
     var scheme: ColorScheme { !isNight ? .light : .dark }
     var bedtimeShelf: Color { !isNight ? Self.hex(0x46578A) : green }
 
@@ -37,14 +40,14 @@ enum SproutTheme: Equatable {
         }
     }
 
-    static let parentBackground = hex(0xF7F7F5)
-    static let parentAccent = hex(0x2F7D4F)
+    static let parentBackground = SproutTheme.day.background
+    static let parentAccent = SproutTheme.day.accent
 
     enum Radius { static let section: CGFloat = 24; static let book: CGFloat = 16 }
     enum Size { static let primary: CGFloat = 64; static let secondary: CGFloat = 48 }
-    static let heading = Font.system(size: 23, weight: .bold, design: .rounded)
-    static let bookTitle = Font.system(size: 17, weight: .semibold, design: .rounded)
-    static let meta = Font.system(size: 13, weight: .medium, design: .rounded)
+    static let heading = Font.system(.title2, design: .rounded, weight: .bold)
+    static let bookTitle = Font.system(.headline, design: .rounded, weight: .bold)
+    static let meta = Font.system(.footnote, design: .rounded, weight: .medium)
 
     static func hex(_ rgb: UInt32) -> Color {
         Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
@@ -59,7 +62,7 @@ extension EnvironmentValues {
     }
 }
 
-enum SproutTone { case green, orange, purple }
+enum SproutTone { case green, orange, purple, honey }
 
 struct ReadAlongJelly: ButtonStyle {
     var tone: SproutTone = .green
@@ -69,20 +72,29 @@ struct ReadAlongJelly: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     private var fill: Color {
-        switch tone { case .green: theme.green; case .orange: theme.orange; case .purple: theme.ai }
+        switch tone { case .green: theme.green; case .orange: theme.orange; case .purple: theme.ai; case .honey: theme.homeAction }
+    }
+
+    private var edge: Color {
+        switch tone {
+        case .honey: SproutTheme.hex(0xECAA4D)
+        case .green: theme.greenEdge
+        default: fill.opacity(0.68)
+        }
     }
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        configuration.label
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .padding(.horizontal, compact ? 14 : 22)
+        return configuration.label
+            .font(.system(compact ? .subheadline : .headline, design: .rounded, weight: .bold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, compact ? 10 : 16)
             .frame(minHeight: compact ? SproutTheme.Size.secondary - 4 : SproutTheme.Size.primary - 4)
             .foregroundStyle(SproutTheme.hex(0x28251C))
             .background(fill, in: Capsule())
             .offset(y: pressed ? 4 : 0)
             .padding(.bottom, 4)
-            .background(tone == .green ? theme.greenEdge : fill.opacity(0.68), in: Capsule())
+            .background(edge, in: Capsule())
             .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
             .opacity(enabled ? 1 : 0.48)
             .animation(reduceMotion ? nil : .spring(response: theme == .bedtime ? 0.14 : 0.24, dampingFraction: 0.66), value: pressed)
@@ -169,7 +181,7 @@ struct SproutCard: ViewModifier {
     func body(content: Content) -> some View {
         content.background(theme.card, in: RoundedRectangle(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(theme.outline))
-            .shadow(color: theme.shadow, radius: 16, y: 4)
+            .shadow(color: theme.shadow, radius: 7, y: 4)
     }
 }
 

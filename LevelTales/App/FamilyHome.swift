@@ -48,6 +48,8 @@ struct FamilyHome: View {
                 }
             }
         }
+        .tint(productScope.learningEnabled ? nil : SproutTheme.day.accent)
+        .preferredColorScheme(productScope.learningEnabled ? nil : .light)
         .id(navigationRevision)
         .environmentObject(parentSession)
         .onChange(of: parentSession.verificationDeferred) {

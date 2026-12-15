@@ -142,6 +142,7 @@ struct ParentAccessLink<Destination: View>: View {
         }
         .environment(\.sproutTheme, sheetTheme ?? .day)
         .tint(sheetTheme?.ink ?? SproutTheme.parentAccent)
+        .buttonStyle(.automatic)
         .presentationBackground(sheetTheme?.background ?? SproutTheme.parentBackground)
         .preferredColorScheme(sheetTheme?.scheme ?? .light)
         .privacySensitive()
