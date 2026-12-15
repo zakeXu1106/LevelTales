@@ -8,6 +8,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* LevelTalesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* LevelTalesApp.swift */; };
 		A10000000000000000000002 /* LaunchRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* LaunchRoute.swift */; };
+		EAD01642F92CEEC0AC039B28 /* ReadAlongPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50883EE6288FD7C243AD471D /* ReadAlongPreview.swift */; };
 		A10000000000000000000003 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WelcomeView.swift */; };
 		A10000000000000000000004 /* UnsupportedDeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* UnsupportedDeviceView.swift */; };
 		A10000000000000000000005 /* LaunchRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* LaunchRouteTests.swift */; };
@@ -123,6 +124,7 @@
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* LevelTalesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelTalesApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* LaunchRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchRoute.swift; sourceTree = "<group>"; };
+		50883EE6288FD7C243AD471D /* ReadAlongPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongPreview.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* UnsupportedDeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsupportedDeviceView.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* LaunchRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchRouteTests.swift; sourceTree = "<group>"; };
@@ -279,6 +281,7 @@
 				A20000000000000000000001 /* LevelTalesApp.swift */,
 				0AD3101845C041CBA69AA082 /* SproutButtonStyle.swift */,
 				A20000000000000000000002 /* LaunchRoute.swift */,
+				50883EE6288FD7C243AD471D /* ReadAlongPreview.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -564,6 +567,7 @@
 				A10000000000000000000001 /* LevelTalesApp.swift in Sources */,
 				0AD3101845C041CBA69AA083 /* SproutButtonStyle.swift in Sources */,
 				A10000000000000000000002 /* LaunchRoute.swift in Sources */,
+				EAD01642F92CEEC0AC039B28 /* ReadAlongPreview.swift in Sources */,
 				A10000000000000000000003 /* WelcomeView.swift in Sources */,
 				A10000000000000000000004 /* UnsupportedDeviceView.swift in Sources */,
 			);

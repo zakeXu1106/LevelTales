@@ -48,7 +48,7 @@ struct ReadAlongShelfPlan {
 
 enum ReadAlongLanguageRange: String, CaseIterable, Identifiable {
     case all, chinese, english
-    static let dailyKey = "readAlong.dailyLanguageRange"
+    static let dailyKey = ProductScope.current.preferenceKey("readAlong.dailyLanguageRange")
     static func initialValue(preferences: UserDefaults = .standard) -> Self {
         if let value = preferences.string(forKey: dailyKey).flatMap(Self.init(rawValue:)) { return value }
         return preferences.string(forKey: "readAlong.randomLanguageRange").flatMap(Self.init(rawValue:)) ?? .all
@@ -174,7 +174,7 @@ enum ReadAlongHomePresentation {
 }
 
 struct ReadAlongLocalPreferences {
-    static let bedtimeKey = "readAlong.bedtime"
+    static let bedtimeKey = ProductScope.current.preferenceKey("readAlong.bedtime")
     static let defaultBedtime = 20 * 60 + 30
     let profile: UUID
     var preferences: UserDefaults = .standard

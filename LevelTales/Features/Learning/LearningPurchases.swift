@@ -29,6 +29,10 @@ final class LearningPurchases: ObservableObject {
     ) {
         self.quota = LearningGenerationQuota(defaults: preferences, calendar: calendar)
         self.now = now
+        guard !ProductScope.current.localPreview else {
+            isLoadingProduct = false
+            return
+        }
 
         transactionUpdates = Task { [weak self] in
             for await result in StoreKit.Transaction.updates {

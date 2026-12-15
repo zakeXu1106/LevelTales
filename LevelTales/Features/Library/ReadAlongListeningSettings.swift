@@ -1,7 +1,7 @@
 import Foundation
 
 enum ReadAlongPlaybackRate: Double, CaseIterable {
-    static let key = "readAlong.playbackRate"
+    static let key = ProductScope.current.preferenceKey("readAlong.playbackRate")
     case slow = 0.8, normal = 1.0, quick = 1.2
 
     static func allowed(_ value: Double) -> Double { Self(rawValue: value)?.rawValue ?? normal.rawValue }
@@ -18,9 +18,9 @@ enum ReadAlongTemporarySpeech {
 }
 
 struct ReadAlongListeningBudget {
-    static let limitKey = "readAlong.listening.limit"
-    private static let dayKey = "readAlong.listening.day"
-    private static let usedKey = "readAlong.listening.used"
+    static let limitKey = ProductScope.current.preferenceKey("readAlong.listening.limit")
+    private static let dayKey = ProductScope.current.preferenceKey("readAlong.listening.day")
+    private static let usedKey = ProductScope.current.preferenceKey("readAlong.listening.used")
 
     let preferences: UserDefaults
 
@@ -110,7 +110,9 @@ struct ReadAlongReportView: View {
                 Text("旁白有问题").tag("audio")
                 Text("其他问题").tag("other")
             }
-            if client.isParentSession {
+            if ProductScope.current.localPreview {
+                Button("模拟提交") { message = "体验模式下未向运营发送举报。" }
+            } else if client.isParentSession {
                 Button("提交给运营审核") {
                     sending = true
                     Task {

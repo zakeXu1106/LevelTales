@@ -33,6 +33,18 @@ struct ReadAlongPurchaseView: View {
     @State private var loading = false
 
     var body: some View {
+        #if DEBUG
+        if ProductScope.current.localPreview {
+            PreviewAccessView()
+        } else {
+            serviceView
+        }
+        #else
+        serviceView
+        #endif
+    }
+
+    private var serviceView: some View {
         Form {
             Section("家庭额度") {
                 if let allowance {

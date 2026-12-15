@@ -12,7 +12,7 @@
       </BuildActionEntries>
    </BuildAction>
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB"
-               selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+               selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
       <Testables>
          <TestableReference skipped="NO">
             <BuildableReference BuildableIdentifier="primary"
@@ -35,6 +35,9 @@
                              BuildableName="LevelTales.app" BlueprintName="LevelTales"
                              ReferencedContainer="container:LevelTales.xcodeproj"/>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+         <CommandLineArgument argument="--local-preview" isEnabled="YES"/>
+      </CommandLineArguments>
    </LaunchAction>
    <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES"
                   useCustomWorkingDirectory="NO" debugDocumentVersioning="YES">

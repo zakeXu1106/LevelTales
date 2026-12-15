@@ -54,6 +54,18 @@ struct BookAudioSetup: View {
     }
 
     var body: some View {
+        #if DEBUG
+        if ProductScope.current.localPreview {
+            PreviewVoices(book: book)
+        } else {
+            serviceView
+        }
+        #else
+        serviceView
+        #endif
+    }
+
+    private var serviceView: some View {
         Form {
             if canEditCast {
                 castingControls

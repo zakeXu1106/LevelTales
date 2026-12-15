@@ -130,3 +130,34 @@ final class LibraryStoreTests: XCTestCase {
         })
     }
 }
+
+#if DEBUG
+extension LibraryStoreTests {
+    @MainActor
+    func testPreviewShelfPersistsSeparatelyFromTheFamilyLibrary() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let normalURL = folder.appending(path: "FamilyLibrary.store")
+        let scope = ProductScope(arguments: ["--local-preview"])
+        let previewURL = folder.appending(path: try XCTUnwrap(scope.previewLibraryURL?.lastPathComponent))
+        XCTAssertNotEqual(normalURL, previewURL)
+        let version = UUID()
+        do {
+            let normal = LibraryStore(storageURL: normalURL)
+            normal.saveProfile(name: "Pip", age: 40)
+            let demo = LibraryStore(storageURL: previewURL)
+            XCTAssertNotEqual(normal.family?.profileID, demo.family?.profileID)
+            XCTAssertEqual(demo.family?.nickname, "")
+            try demo.publishApproved(bookID: UUID(), versionID: version, title: "Sample", language: "en-US",
+                                     minAgeMonths: 0, maxAgeMonths: 35, pages: ["A little bird."])
+        }
+        let original = LibraryStore(storageURL: normalURL)
+        XCTAssertEqual(original.family?.nickname, "Pip")
+        XCTAssertFalse(original.books.contains { $0.versionID == version })
+        let reopened = LibraryStore(storageURL: previewURL)
+        XCTAssertTrue(reopened.books.contains { $0.versionID == version && $0.shelvedAt != nil })
+    }
+}
+#endif

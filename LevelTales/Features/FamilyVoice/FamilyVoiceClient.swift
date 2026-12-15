@@ -4,7 +4,7 @@ import CryptoKit
 
 enum FamilyServiceConfiguration {
     static var origin: URL? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "FamilyIdentityServiceURL") as? String,
+        guard !ProductScope.current.localPreview, let value = Bundle.main.object(forInfoDictionaryKey: "FamilyIdentityServiceURL") as? String,
               let parts = URLComponents(string: value), parts.scheme == "https",
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
               parts.fragment == nil, parts.query == nil, ["", "/"].contains(parts.path) else { return nil }
@@ -154,8 +154,9 @@ final class FamilyVoiceClient: ObservableObject {
     static let shared = FamilyVoiceClient()
 
     @Published private(set) var connected = false
-    @Published private(set) var catalogUser = FamilyAudioSessionKeychain.catalogUser
+    @Published private(set) var catalogUser: String?
     var catalogSignedIn: Bool { catalogUser != nil || connected }
+    var fullCatalogAccess: Bool { ProductScope.current.localPreview || catalogSignedIn }
     @Published private(set) var isParentSession = false
     @Published private(set) var canManageVoices = false
     @Published private(set) var voices: [FamilyVoice] = []
@@ -195,6 +196,9 @@ final class FamilyVoiceClient: ObservableObject {
         session = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
         configuration.timeoutIntervalForResource = 180
         audioSession = URLSession(configuration: configuration, delegate: NoVoiceRedirects(), delegateQueue: nil)
+        // Never restore, validate or erase an actual session while using the preview library.
+        guard !ProductScope.current.localPreview else { return }
+        catalogUser = FamilyAudioSessionKeychain.catalogUser
         if let saved = FamilyAudioSessionKeychain.load(),
            saved.address == FamilyServiceConfiguration.origin,
            FamilyAudioCachePolicy.validDigest(saved.scope) {

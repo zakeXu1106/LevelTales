@@ -7,7 +7,7 @@ struct LibraryView: View {
     @State private var category = "全部"
     private var selection: [LibraryBook] {
         let learning = ProductScope.current.learningEnabled
-        let inventory = learning ? store.books : store.playableReadAlongBooks(signedIn: client.catalogSignedIn)
+        let inventory = learning ? store.books : store.playableReadAlongBooks(signedIn: client.fullCatalogAccess)
         if tab == 1 {
             return inventory.filter { $0.shelvedAt != nil }
                 .sorted { ($0.shelvedAt ?? .distantPast) < ($1.shelvedAt ?? .distantPast) }
@@ -76,7 +76,11 @@ struct LibraryDetailView: View {
                 Text(book.title).font(.system(.title, design: .serif, weight: .bold))
                 Text("\(book.languageLabel) · \(book.ageLabel) · \(book.pages.count) 页")
                 Label(book.source, systemImage: "checkmark.seal")
-                Text(scope == nil ? "文字可在本机阅读。播放家庭旁白时需要联网验证声音授权。" : "打开绘本、翻页和播放旁白时需要联网核对当前许可。").font(.footnote).foregroundStyle(.secondary)
+                if ProductScope.current.localPreview {
+                    Text("体验模式使用本机系统音色。").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text(scope == nil ? "文字可在本机阅读。播放家庭旁白时需要联网验证声音授权。" : "打开绘本、翻页和播放旁白时需要联网核对当前许可。").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             Section {
                 NavigationLink { LibraryReaderView(store: store, book: book, scope: scope, canNarrate: canNarrate) } label: {
@@ -104,7 +108,8 @@ struct LibraryDetailView: View {
                     ParentAccessLink("安排今天共读", systemImage: "calendar") { PlanBookView(store: store, book: book, scope: scope) }
                 }
                 if canNarrate && (scope == nil || client.isParentSession) {
-                    ParentAccessLink(ReadAlongBook.title(book.versionID) == nil ? "家长生成有声版" : "用我的声音生成", systemImage: "waveform") {
+                    let label = ReadAlongBook.title(book.versionID) == nil ? "家长生成有声版" : "用我的声音生成"
+                    ParentAccessLink(ProductScope.current.localPreview ? "选择家人示例音色" : label, systemImage: "waveform") {
                         BookAudioSetup(book: VoiceBook(id: book.id, versionID: book.versionID, title: book.title,
                             locale: book.language, ageMonths: book.minAgeMonths, pages: book.pages,
                             isTemplate: scope != nil || book.featured, preferredVoiceID: book.preferredVoiceID))

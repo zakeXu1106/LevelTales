@@ -18,7 +18,7 @@ struct ReadAlongHome<Parent: View>: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var books: [LibraryBook] { store.playableReadAlongBooks(signedIn: client.catalogSignedIn) }
+    private var books: [LibraryBook] { store.playableReadAlongBooks(signedIn: client.fullCatalogAccess) }
     private var tonightBooks: [LibraryBook] {
         tonight.compactMap { version in books.first { $0.versionID == version } }
     }
@@ -166,7 +166,7 @@ struct ReadAlongHome<Parent: View>: View {
         HStack(spacing: 10) {
             SproutMascot(pose: evening ? .sleep : .wave, size: 62)
             VStack(alignment: .leading, spacing: 3) {
-                Text("小芽伴读").font(SproutTheme.meta).foregroundStyle(accent)
+                Text(ProductScope.current.localPreview ? "小芽伴读 · 免登录体验" : "小芽伴读").font(SproutTheme.meta).foregroundStyle(accent)
                 Text(evening ? "晚安，听个故事" : "一起听故事")
                     .font(.system(.title2, design: .rounded, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
@@ -408,14 +408,14 @@ private struct StoryCreationActions: View {
                 ReadAlongStudioView(store: store)
             }
             .buttonStyle(StoryActionStyle(story: true, wide: stacked))
-            .accessibilityLabel("给孩子编故事，AI 故事与插画").accessibilityHint("需要家长验证")
+            .accessibilityLabel(ProductScope.current.localPreview ? "给孩子编故事，体验大纲与上架" : "给孩子编故事，AI 故事与插画").accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.createBook")
             ParentAccessLink("用我的声音讲", systemImage: "mic.fill", iconOnly: true) {
                 if expanded && client.canManageVoices { VoiceEnrollmentView() }
                 else { FamilyVoiceView() }
             }
             .buttonStyle(StoryActionStyle(story: false, wide: stacked))
-            .accessibilityLabel("用我的声音讲，录音与试听").accessibilityHint("需要家长验证")
+            .accessibilityLabel(ProductScope.current.localPreview ? "用我的声音讲，试听本机示例" : "用我的声音讲，录音与试听").accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.familyVoice")
         }
     }
@@ -427,6 +427,7 @@ private struct StoryActionStyle: ButtonStyle {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var color: Color { SproutTheme.hex(story ? 0x63419E : 0x17644F) }
     private var note: String {
+        if ProductScope.current.localPreview { return story ? "体验大纲与上架" : "试听本机示例" }
         if story { return wide ? "写下一个想法，让 AI 画成绘本" : "AI 故事与插画" }
         return wide ? "录一段声音，试听家人旁白" : "录音与试听"
     }
@@ -541,10 +542,10 @@ struct ReadAlongCreationHub: View {
                 NavigationLink {
                     ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
                 } label: {
-                    StoryDestination(title: "我的作品", note: "看绘本、找回作品或继续创作", symbol: "books.vertical.fill",
+                    StoryDestination(title: "我的作品", note: ProductScope.current.localPreview ? "查看本机体验作品" : "看绘本、找回作品或继续创作", symbol: "books.vertical.fill",
                                      color: .orange, surface: SproutTheme.day.cream)
                 }.buttonStyle(.plain)
-                ParentAccessLink("声音管理", systemImage: "waveform", featureDetail: "试听和管理已授权的声音") {
+                ParentAccessLink("声音管理", systemImage: "waveform", featureDetail: ProductScope.current.localPreview ? "管理本机示例音色" : "试听和管理已授权的声音") {
                     FamilyVoiceView()
                 }
                 .buttonStyle(.plain)
@@ -558,7 +559,7 @@ struct ReadAlongCreationHub: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: client.editionChange) {
-            await editions.reload(store.playableReadAlongBooks(signedIn: client.catalogSignedIn), client: client)
+            await editions.reload(store.playableReadAlongBooks(signedIn: client.fullCatalogAccess), client: client)
         }
     }
 }
@@ -572,7 +573,7 @@ struct ReadAlongTonightEditor: View {
     var body: some View {
         List {
             Section("按今晚想听的顺序选择") {
-                ForEach(store.playableReadAlongBooks(signedIn: client.catalogSignedIn), id: \.versionID) { book in
+                ForEach(store.playableReadAlongBooks(signedIn: client.fullCatalogAccess), id: \.versionID) { book in
                     Button {
                         if selected.contains(book.versionID) { selected.removeAll { $0 == book.versionID } }
                         else { selected.append(book.versionID) }

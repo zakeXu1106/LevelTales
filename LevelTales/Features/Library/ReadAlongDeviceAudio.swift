@@ -12,7 +12,12 @@ final class ReadAlongDeviceAudio {
         }
     }
 
-    static func temporaryVoice(locale: String) -> String? {
+    static func temporaryVoice(locale: String, version: UUID? = nil) -> String? {
+        #if DEBUG
+        if ProductScope.current.localPreview, let version, let role = PreviewVoicesStore.shared.role(for: version) {
+            return PreviewVoicesStore.shared.speechID(for: role, locale: locale)
+        }
+        #endif
         let installed = installedVoices(locale: locale)
         if locale.hasPrefix("zh"), let enhanced = installed
             .filter({ $0.quality == .premium || $0.quality == .enhanced })

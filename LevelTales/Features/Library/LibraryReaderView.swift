@@ -106,7 +106,7 @@ struct LibraryReaderView: View {
         }
         guard readAlong else { return true }
         return ReadAlongCatalogAccess.permits(book.versionID, bundled: book.isOriginalReadAlong,
-                                                    signedIn: client.catalogSignedIn)
+                                                    signedIn: client.fullCatalogAccess)
     }
 
     private var canRead: Bool {
@@ -599,7 +599,7 @@ struct LibraryReaderView: View {
 
     private var queueMenu: some View {
         Menu("播放列表（\(queue.editions.count)）", systemImage: "text.line.first.and.arrowtriangle.forward") {
-            let candidates = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter {
+            let candidates = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).filter {
                 $0.versionID != book.versionID && ($0.shelvedAt != nil || ReadAlongBook.title($0.versionID) != nil)
             }
             ForEach(candidates, id: \.versionID) { item in
@@ -786,6 +786,12 @@ struct LibraryReaderView: View {
             return narration.isFixture ? "家庭服务测试音效" : "家庭旁白 · " + narration.label
         }
         if selectedEdition != nil { return "正在检查家庭旁白" }
+        #if DEBUG
+        if ProductScope.current.localPreview && (temporaryNarration || needsDeviceConsent || temporaryBuiltIn == book.versionID) {
+            let role = PreviewVoicesStore.shared.role(for: book.versionID)
+            return role.map { $0.label + "示例 · 临时设备朗读" } ?? "体验模式 · 临时设备朗读"
+        }
+        #endif
         if temporaryNarration { return ReadAlongApprovedAudio.fallbackTitle }
         return deviceOptionTitle
     }
@@ -852,7 +858,9 @@ struct LibraryReaderView: View {
                 Text("临时朗读使用本机声音，音质较差。")
                     .font(.footnote).foregroundStyle(readerTheme.secondary)
             }
-            if narrationDownload != nil {
+            if ProductScope.current.localPreview {
+                Text("体验模式使用本机音色，不下载云端旁白。").font(.footnote)
+            } else if narrationDownload != nil {
                 ProgressView("正在下载旁白音频")
             } else {
                 Button("重新下载旁白音频", systemImage: "arrow.down.circle.fill", action: redownloadNarration)
@@ -1056,7 +1064,7 @@ struct LibraryReaderView: View {
                         speechIndex = 0
                         save(finish: true)
                         if readAlong, scope == nil, let next = queue.next(),
-                           let item = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).first(where: { $0.versionID == next }) {
+                           let item = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).first(where: { $0.versionID == next }) {
                             queuedBook = item
                             edition = nil
                             selectedEdition = nil
@@ -1158,7 +1166,7 @@ struct LibraryReaderView: View {
         if approvedPageUnavailable && temporaryBuiltIn != book.versionID {
             throw VoiceFailure("这本书的预制旁白尚未下载。你可以重新下载，或主动选择临时设备朗读。")
         }
-        let temporaryVoice = readAlong && approved == nil ? ReadAlongDeviceAudio.temporaryVoice(locale: book.language) : nil
+        let temporaryVoice = readAlong && approved == nil ? ReadAlongDeviceAudio.temporaryVoice(locale: book.language, version: book.versionID) : nil
         var track = approved
         if readAlong { temporaryNarration = approved == nil }
         if track == nil, !readAlong, let entry = ReadAlongBook.title(book.versionID),

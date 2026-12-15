@@ -11,6 +11,18 @@ struct FamilyVoiceView: View {
     @State private var deletionJob: String?
 
     var body: some View {
+        #if DEBUG
+        if ProductScope.current.localPreview {
+            PreviewVoices()
+        } else {
+            serviceView
+        }
+        #else
+        serviceView
+        #endif
+    }
+
+    private var serviceView: some View {
         Form {
             if client.connected {
                 Section("家庭成员的声音") {

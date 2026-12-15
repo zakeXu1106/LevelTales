@@ -188,8 +188,8 @@ struct SproutCard: ViewModifier {
 @MainActor
 final class SproutFeedback {
     static let shared = SproutFeedback()
-    static let promptsKey = "readAlong.spokenPrompts"
-    static let effectsKey = "readAlong.soundEffects"
+    static let promptsKey = ProductScope.current.preferenceKey("readAlong.spokenPrompts")
+    static let effectsKey = ProductScope.current.preferenceKey("readAlong.soundEffects")
     private let narrator = AVSpeechSynthesizer()
     private var effect: AVAudioPlayer?
 

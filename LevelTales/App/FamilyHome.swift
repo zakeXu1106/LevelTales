@@ -3,8 +3,8 @@ import SwiftUI
 struct FamilyHome: View {
     let modelAvailable: Bool
     var productScope = ProductScope.current
-    @StateObject private var store = LibraryStore()
-    @StateObject private var learning = LearningStore()
+    @StateObject private var store = LibraryStore(storageURL: ProductScope.current.previewLibraryURL)
+    @StateObject private var learning = LearningStore(inMemory: ProductScope.current.localPreview)
     @StateObject private var purchase = LearningPurchases()
     @StateObject private var parentSession = ParentSession()
     @Environment(\.scenePhase) private var phase
@@ -23,7 +23,7 @@ struct FamilyHome: View {
     var body: some View {
         NavigationStack {
             Group {
-                if pendingDeletion || pendingLocalDeletion || !pendingRemoteDeletion.isEmpty {
+                if !productScope.localPreview && (pendingDeletion || pendingLocalDeletion || !pendingRemoteDeletion.isEmpty) {
                     VStack(spacing: 14) {
                         Text(pendingLocalDeletion ? "继续清除本机档案" : "正在确认账号删除结果")
                         if deletionRetryFailed { Text("暂时无法完成，请重试。") }
@@ -65,7 +65,7 @@ struct FamilyHome: View {
             await checkAccountDeletionThenLoadProfile()
         }
         .task(id: phase) {
-            if phase == .active { await FamilyVoiceClient.shared.validateCatalogAppleCredential() }
+            if phase == .active && !productScope.localPreview { await FamilyVoiceClient.shared.validateCatalogAppleCredential() }
         }
         .onChange(of: phase) { _, phase in
             parentSession.sceneChanged(phase)
@@ -88,11 +88,16 @@ struct FamilyHome: View {
         List {
             NavigationLink("声音管理") { FamilyVoiceView() }
             NavigationLink("管理绘本") { LibraryView(store: store) }
-            NavigationLink("AI 创作与记录") { ReadAlongStudioView(store: store) }
+            NavigationLink(productScope.localPreview ? "绘本创作体验" : "AI 创作与记录") { ReadAlongStudioView(store: store) }
             NavigationLink("收听设置") { ReadAlongListeningSettings() }
             NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
             NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
-            NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
+            if productScope.localPreview {
+                Label("免登录体验 · 独立本机书架", systemImage: "iphone")
+                Text("创作和声音使用本机示例。此处不会连接真实家庭账号。").font(.footnote)
+            } else {
+                NavigationLink("家庭账号") { FamilySignInView(onAccountDeleted: clearDeletedAccount) }
+            }
             NavigationLink("购买与恢复") { ReadAlongPurchaseView(purchase: purchase) }
             if let profile {
                 let preferences = ReadAlongLocalPreferences(profile: profile)
@@ -343,7 +348,7 @@ struct FamilyHome: View {
     }
 
     private func checkAccountDeletionThenLoadProfile() async {
-        guard !pendingDeletion, !AccountDeletionLocalCleanup.requestInFlight else { return }
+        guard !productScope.localPreview, !pendingDeletion, !AccountDeletionLocalCleanup.requestInFlight else { return }
         if AccountDeletionLocalCleanup.isPending || AccountDeletionLocalCleanup.hasUnconfirmedRequest {
             pendingDeletion = true
             deletionRetryFailed = false

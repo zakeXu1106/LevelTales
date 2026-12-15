@@ -113,6 +113,18 @@ struct ReadAlongStudioView: View {
     private static let planRoute = "/read-along/plans"
 
     var body: some View {
+        #if DEBUG
+        if ProductScope.current.localPreview {
+            PreviewStoryStudio(store: store)
+        } else {
+            serviceView
+        }
+        #else
+        serviceView
+        #endif
+    }
+
+    private var serviceView: some View {
         studioLifecycle
         .navigationTitle(plan != nil ? "审核大纲" : (libraryFirst ? "我的作品与进度" : "AI 生成一本"))
         .task(id: outlineTaskID) { await monitorOutline() }

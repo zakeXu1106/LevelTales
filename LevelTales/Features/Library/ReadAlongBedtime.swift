@@ -65,7 +65,7 @@ struct ReadAlongBedtime: View {
     }
 
     private var selectable: [LibraryBook] {
-        let playable = store.playableReadAlongBooks(signedIn: client.catalogSignedIn)
+        let playable = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess)
         let books = playable.filter { ReadAlongTopic(category: $0.category) == .bedtime }
         if books.contains(where: { $0.versionID == suggestion.versionID }) { return books }
         return playable.contains(where: { $0.versionID == suggestion.versionID }) ? [suggestion] + books : books

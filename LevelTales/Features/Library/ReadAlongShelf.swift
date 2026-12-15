@@ -270,7 +270,7 @@ struct ReadAlongShelf<Creation: View>: View {
     private var isCreatedShelf: Bool { creationsOnly || (isSourceChooser && source == .created) }
 
     private var shelfBooks: [LibraryBook] {
-        store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter { book in
+        store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).filter { book in
             if isExistingCatalog {
                 return book.isOriginalReadAlong && language.includes(.init(locale: book.language))
             }
@@ -306,7 +306,9 @@ struct ReadAlongShelf<Creation: View>: View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if isSourceChooser { sourceTabs }
-                if isCreatedShelf {
+                if isCreatedShelf && ProductScope.current.localPreview {
+                    Text("体验作品只保存在本机，退出体验模式后会切回原书架。").font(SproutTheme.meta)
+                } else if isCreatedShelf {
                     ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
                         ReadAlongStudioView(store: store, libraryFirst: true)
                     }.font(.subheadline.bold()).frame(minHeight: 44)
@@ -317,7 +319,7 @@ struct ReadAlongShelf<Creation: View>: View {
                 if expandedFilters || !isSourceChooser { filters }
                 if filtered.isEmpty { empty }
                 else { bookGrid }
-                if isExistingCatalog && !client.catalogSignedIn { catalogTrialNotice }
+                if isExistingCatalog && !client.fullCatalogAccess { catalogTrialNotice }
             }.padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .foregroundStyle(theme.ink)
@@ -573,7 +575,7 @@ struct ReadAlongBookDetails: View {
                     ReadAlongCoReading(store: store, book: book)
                 } label: { Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48) }
                 narrationControls
-                ParentAccessLink("用我的声音生成", systemImage: "waveform") { BookAudioSetup(book: book.readAlongVoiceBook) }
+                ParentAccessLink(ProductScope.current.localPreview ? "选择家人示例音色" : "用我的声音生成", systemImage: "waveform") { BookAudioSetup(book: book.readAlongVoiceBook) }
                     .frame(minHeight: 48)
                 ParentAccessLink("举报绘本", systemImage: "flag.fill") { ReadAlongReportView(book: book.id, version: book.versionID) }
                     .frame(minHeight: 48)
@@ -586,6 +588,7 @@ struct ReadAlongBookDetails: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: client.editionChange) {
+            guard !ProductScope.current.localPreview else { return }
             narrations = (try? await client.narrations(for: book.readAlongVoiceBook)) ?? []
         }
         .onChange(of: client.generation) { narrations = []; stopPreview() }
@@ -595,8 +598,16 @@ struct ReadAlongBookDetails: View {
     private var narrationControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("旁白版本").font(SproutTheme.heading)
-            narrationRow(ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
-                ? ReadAlongApprovedAudio.title : book.isOriginalReadAlong ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
+            if ProductScope.current.localPreview && !ReadAlongApprovedAudio.hasEdition(book.approvedNarration) {
+                HStack {
+                    Text("临时设备朗读")
+                    Spacer()
+                    Button("试听", systemImage: "play.circle.fill") { playPreview(nil) }.frame(minHeight: 48)
+                }
+            } else {
+                narrationRow(ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
+                    ? ReadAlongApprovedAudio.title : book.isOriginalReadAlong ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
+            }
             ForEach(narrations) { narration in narrationRow(narration.label, narration: narration) }
         }.padding(12).modifier(SproutCard())
     }
@@ -632,10 +643,10 @@ struct ReadAlongBookDetails: View {
                     url = client.cachedPage(edition: narration.editionId, page: 1)
                 } else if let approved = ReadAlongApprovedAudio.track(book.approvedNarration, page: 0) {
                     url = approved.0
-                } else if book.isOriginalReadAlong {
+                } else if book.isOriginalReadAlong && !ProductScope.current.localPreview {
                     throw VoiceFailure("请到播放页下载这本书的高质量旁白。")
                 } else if let profile = store.family?.profileID {
-                    let voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language)
+                    let voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language, version: book.versionID)
                     try await ReadAlongDeviceAudio().prepare(book: book.id, revision: book.versionID, profile: profile,
                         locale: book.language, pages: book.pages, voiceID: voice, pageOnly: 0)
                     url = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile,

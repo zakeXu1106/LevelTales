@@ -24,8 +24,25 @@ struct ProductScope {
     static let current = Self(arguments: ProcessInfo.processInfo.arguments)
 
     let learningEnabled: Bool
+    let localPreview: Bool
+
+    func preferenceKey(_ key: String) -> String {
+        localPreview ? "preview." + key : key
+    }
+
+    var previewLibraryURL: URL? {
+        guard localPreview else { return nil }
+        let files = FileManager.default
+        let base = try? files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        return (base ?? files.temporaryDirectory).appending(path: "ReadAlongPreview.store")
+    }
 
     init(arguments: [String]) {
         learningEnabled = arguments.contains("--enable-learning")
+        #if DEBUG
+        localPreview = arguments.contains("--local-preview") && !learningEnabled && !arguments.contains("--legacy-launch")
+        #else
+        localPreview = false
+        #endif
     }
 }
