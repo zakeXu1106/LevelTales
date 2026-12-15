@@ -3,6 +3,24 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongDiscoveryTests: XCTestCase {
+    func testShelfPromotesContinuingBooksOnceEvenWhenAlsoRecommended() {
+        let first = UUID(), next = UUID(), last = UUID(), hidden = UUID()
+        let shelf = ReadAlongShelfPlan(visible: [last, next, first, next],
+                                      unfinished: [hidden, first, first, next], daily: next)
+        XCTAssertEqual(shelf.order, [first, next, last])
+        XCTAssertEqual(shelf.badges, [first: .resume, next: .resume])
+    }
+
+    func testShelfRecommendationsCannotBypassGuestOrLanguageFilters() {
+        let daily = UUID(), other = UUID()
+        let visible = ReadAlongShelfPlan(visible: [other, daily], unfinished: [], daily: daily)
+        XCTAssertEqual(visible.order, [daily, other])
+        XCTAssertEqual(visible.badges[daily], .daily)
+        let filtered = ReadAlongShelfPlan(visible: [other], unfinished: [], daily: daily)
+        XCTAssertEqual(filtered.order, [other])
+        XCTAssertTrue(filtered.badges.isEmpty)
+    }
+
     func testTrialLabelRequiresLoadedAllowanceWithoutBundledNarration() {
         func allowance(_ state: String?, unlocked: Bool = false) -> ReadAlongAllowance {
             ReadAlongAllowance(familyId: UUID(), paid: unlocked, storyLimit: 1, storiesUsed: 0,

@@ -146,7 +146,7 @@ struct ReadAlongHomeTile: View {
     var editions: [FamilyVoiceClient.Narration] = []
     var edition: String? = nil
     var deviceOnly = false
-    var resume = false
+    var badge: ReadAlongShelfPlan.Badge?
     @Environment(\.sproutTheme) private var theme
 
     var body: some View {
@@ -156,23 +156,24 @@ struct ReadAlongHomeTile: View {
                 ReadAlongBookDetails(store: store, book: book, initialEdition: edition, deviceOnly: deviceOnly)
                     .environment(\.sproutTheme, theme)
             } label: {
-                cover
-            }.buttonStyle(.plain).accessibilityLabel("查看\(book.title)")
-            Text(book.title).font(SproutTheme.bookTitle).lineLimit(1)
-            Text("\(book.readAlongAge) · \(book.pages.count) 页").font(SproutTheme.meta).foregroundStyle(theme.secondary)
-            HStack(spacing: 3) {
-                Text(ReadAlongDuration.label(book, profile: store.family?.profileID)).font(SproutTheme.meta)
-                if book.source.hasPrefix("本机家庭创作") {
-                    Text("我的故事").font(.caption2.bold()).foregroundStyle(theme.ai)
-                }
-            }.foregroundStyle(theme.secondary)
-            progress
+                VStack(alignment: .leading, spacing: 6) {
+                    cover
+                    Text(book.title).font(SproutTheme.bookTitle)
+                        .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                    Text("\(book.readAlongAge) · \(book.pages.count) 页").font(SproutTheme.meta)
+                        .foregroundStyle(theme.secondary)
+                    Text(ReadAlongDuration.label(book, profile: store.family?.profileID))
+                        .font(SproutTheme.meta).foregroundStyle(theme.secondary)
+                    progress
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            .accessibilityHint("查看绘本详情")
             NavigationLink {
                 LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: edition, deviceOnly: deviceOnly)
             } label: {
-                Label(action.title, systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label(action.title, systemImage: action.play ? "play.fill" : "headphones").frame(maxWidth: .infinity)
             }
-            .buttonStyle(ReadAlongJelly(compact: true))
+            .buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,12 +182,13 @@ struct ReadAlongHomeTile: View {
 
     private var cover: some View {
         ReadAlongCover(book: book, profile: store.family?.profileID)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .topLeading) {
                 let language = ReadAlongLanguage(locale: book.language)
-                Text(language.badge).font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 4)
-                    .foregroundStyle(SproutTheme.day.ink)
-                    .background(language == .chinese ? theme.chinese : theme.english, in: Capsule())
-                    .padding(4)
+                Text(language.badge).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(theme.ink)
+                    .background(language == .chinese ? theme.cream : theme.sky, in: Capsule())
+                    .padding(6)
             }
             .overlay(alignment: .bottomTrailing) {
                 if !editions.isEmpty {
@@ -201,19 +203,14 @@ struct ReadAlongHomeTile: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                if resume, visit != nil {
-                    let fraction = localProgress
-                    ZStack {
-                        Circle().fill(theme.card)
-                        Circle().trim(from: 0, to: fraction).stroke(theme.green, lineWidth: 3).rotationEffect(.degrees(-90))
-                        Text("\(Int(fraction * 100))%").font(.system(size: 8).bold())
-                    }.frame(width: 30, height: 30).padding(5)
+                if let badge {
+                    Text(badge == .resume ? "继续听" : "每日一本")
+                        .font(.caption.bold()).foregroundStyle(theme.ink)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(badge == .resume ? theme.mint : theme.homeAction, in: Capsule())
+                        .padding(6)
                 }
             }
-    }
-
-    private var visit: ReadingVisit? {
-        store.visits.first { $0.profileID == store.family?.profileID && $0.remoteScope == nil && $0.versionID == book.versionID }
     }
 
     private var localProgress: Double {
@@ -222,16 +219,12 @@ struct ReadAlongHomeTile: View {
             book: book.id, revision: book.versionID, pageCount: book.pages.count)
     }
 
-    @ViewBuilder private var progress: some View {
-        if localProgress >= 0.95 {
-            Image(systemName: "star.fill").font(.caption).foregroundStyle(theme.star).accessibilityLabel("听完了")
-        } else if localProgress > 0 {
-            GeometryReader { geometry in
-                let fraction = localProgress
-                Capsule().fill(theme.outline)
-                    .overlay(alignment: .leading) { Capsule().fill(theme.green).frame(width: geometry.size.width * fraction) }
-            }.frame(height: 4).accessibilityHidden(true)
-        }
+    private var progress: some View {
+        let fraction = localProgress
+        return ProgressView(value: min(1, max(0, fraction)))
+            .tint(theme.accent)
+            .opacity(fraction > 0 ? 1 : 0)
+            .accessibilityLabel(fraction >= 0.95 ? "听完了" : "收听进度")
     }
 }
 
@@ -252,6 +245,8 @@ struct ReadAlongShelf<Creation: View>: View {
     @State private var selectedLanguage: ReadAlongLanguageRange?
     @State private var source: Source = .existing
     @State private var expandedFilters = false
+    @State private var chosenTopic: ReadAlongTopic?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Source: String, CaseIterable, Identifiable {
         case existing = "现有绘本"
@@ -294,6 +289,7 @@ struct ReadAlongShelf<Creation: View>: View {
         shelfBooks.filter { book in
             let ids = editions.byBook[book.versionID, default: []].flatMap { $0.voiceIds ?? [] }
             let equipped = voice != .device || ReadAlongApprovedAudio.hasEdition(book.approvedNarration)
+            if isExistingCatalog, let chosenTopic, ReadAlongTopic(category: book.category) != chosenTopic { return false }
             return age.matches(minimum: book.minAgeMonths, maximum: book.maxAgeMonths) &&
                 voice.matches(ids, hasDeviceNarration: equipped)
         }
@@ -308,39 +304,20 @@ struct ReadAlongShelf<Creation: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                if isSourceChooser {
-                    sourceTabs
-                    if isExistingCatalog && !client.catalogSignedIn { catalogTrialNotice }
-                    tabs
-                }
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if isSourceChooser { sourceTabs }
                 if isCreatedShelf {
                     ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
                         ReadAlongStudioView(store: store, libraryFirst: true)
-                    }.frame(minHeight: 48)
+                    }.font(.subheadline.bold()).frame(minHeight: 44)
                     Text("这里只展示家长已确认的作品。恢复作品和继续审核需要家长验证。")
-                        .font(.subheadline).foregroundStyle(theme.secondary)
+                        .font(SproutTheme.meta).foregroundStyle(theme.secondary)
                 }
-                if isSourceChooser {
-                    DisclosureGroup(isExpanded: $expandedFilters) {
-                        filters.padding(.top, 8)
-                    } label: {
-                        Text(age != .all || voice != .all ? "年龄与声音 · 已筛选" : "按年龄与声音筛选")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44, alignment: .leading)
-                    }
-                } else {
-                    filters
-                }
+                if isSourceChooser { filterBar }
+                if expandedFilters || !isSourceChooser { filters }
                 if filtered.isEmpty { empty }
-                else {
-                    if isExistingCatalog { sections }
-                    Text("\(isCreatedShelf ? "已上架作品" : "全部书籍") · \(filtered.count) 本")
-                        .font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
-                        ForEach(filtered, id: \.versionID) { tile($0) }
-                    }
-                }
+                else { bookGrid }
+                if isExistingCatalog && !client.catalogSignedIn { catalogTrialNotice }
             }.padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .foregroundStyle(theme.ink)
@@ -350,12 +327,35 @@ struct ReadAlongShelf<Creation: View>: View {
         .toolbar(.visible, for: .navigationBar)
     }
 
+    private var hasFilters: Bool {
+        age != .all || voice != .all || (isExistingCatalog && chosenTopic != nil)
+    }
+
+    private var filterBar: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+        return layout {
+            tabs
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expandedFilters.toggle() }
+            } label: {
+                Label(expandedFilters ? "收起" : (hasFilters ? "已筛选" : "筛选"), systemImage: "slider.horizontal.3")
+                    .font(.subheadline.bold()).foregroundStyle(theme.accent)
+                    .padding(.horizontal, 8).frame(minHeight: 44)
+                    .background(hasFilters ? theme.mint : Color.clear, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("按年龄、声音或主题筛选")
+        }
+    }
+
     private var sourceTabs: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { sourceButtons(fitLabel: true) }
             VStack(spacing: 8) { sourceButtons(fitLabel: false) }
         }
         .accessibilityElement(children: .contain)
+        .padding(4)
+        .background(theme.secondarySurface, in: RoundedRectangle(cornerRadius: 22))
         .accessibilityLabel("绘本来源")
     }
 
@@ -371,9 +371,9 @@ struct ReadAlongShelf<Creation: View>: View {
                     .fixedSize(horizontal: fitLabel, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .padding(.horizontal, 10)
-                    .background(item == source ? theme.selectionSurface : theme.card, in: Capsule())
-                    .overlay { Capsule().strokeBorder(theme.outline).allowsHitTesting(false) }
-                    .contentShape(Capsule())
+                    .foregroundStyle(item == source ? Color.white : theme.secondary)
+                    .background(item == source ? theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(item == source ? .isSelected : [])
@@ -391,7 +391,7 @@ struct ReadAlongShelf<Creation: View>: View {
 
     @ViewBuilder private func languageButtons(fitLabel: Bool) -> some View {
         ForEach(ReadAlongLanguageRange.allCases) { item in
-            let title = item == .all ? "全部语言" : item.title
+            let title = item == .all ? "全部" : item.title
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                     selectedLanguage = item
@@ -402,8 +402,8 @@ struct ReadAlongShelf<Creation: View>: View {
                     .fixedSize(horizontal: fitLabel, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .padding(.horizontal, 7)
-                    .background(item == language ? theme.selectionSurface : theme.card, in: Capsule())
-                    .overlay { Capsule().strokeBorder(theme.outline).allowsHitTesting(false) }
+                    .foregroundStyle(item == language ? theme.ink : theme.secondary)
+                    .background(item == language ? theme.homeAction : Color.clear, in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -412,18 +412,35 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var catalogTrialNotice: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(ReadAlongCatalogAccess.previewMessage).font(SproutTheme.bookTitle)
-            ParentAccessLink("家长使用 Apple 登录", systemImage: "person.crop.circle.fill", sheetTheme: theme) {
-                FamilySignInView()
+        HStack(spacing: 10) {
+            SproutMascot(pose: .point, size: 58)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ReadAlongCatalogAccess.previewMessage).font(SproutTheme.meta)
+                ParentAccessLink("家长使用 Apple 登录", systemImage: "person.crop.circle.fill", sheetTheme: theme) {
+                    FamilySignInView()
+                }.font(.subheadline.bold()).frame(minHeight: 44)
             }
-            .font(.subheadline.weight(.semibold))
-            .frame(minHeight: 44)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).modifier(SproutCard())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        .background(theme.cream, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if isExistingCatalog {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ReadAlongChip(title: "全部主题", icon: "books.vertical", selected: chosenTopic == nil) {
+                            chosenTopic = nil
+                        }
+                        ForEach(ReadAlongTopic.allCases) { value in
+                            ReadAlongChip(title: value.title, icon: value.icon, selected: chosenTopic == value) {
+                                chosenTopic = value
+                            }
+                        }
+                    }
+                }.scrollIndicators(.hidden)
+            }
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
                     ForEach(ReadAlongAgeFilter.allCases) { value in
@@ -450,44 +467,31 @@ struct ReadAlongShelf<Creation: View>: View {
         }
     }
 
-    private var sections: some View {
-        Group {
-            let continuing = filtered.filter { book in
-                store.visits.contains { visit in
-                    visit.versionID == book.versionID && visit.profileID == store.family?.profileID &&
-                        visit.remoteScope == nil && visit.finishedAt == nil && (visit.page > 0 || visit.position > 0)
+    private var bookGrid: some View {
+        let matches = filtered
+        let visits = store.visits.filter {
+            $0.profileID == store.family?.profileID && $0.remoteScope == nil && $0.finishedAt == nil &&
+                ($0.page > 0 || $0.position > 0)
+        }
+        let plan = ReadAlongShelfPlan(visible: matches.map(\.versionID), unfinished: visits.map(\.versionID),
+                                      daily: isExistingCatalog ? recommendation : nil)
+        let minimum: CGFloat = typeSize.isAccessibilitySize ? 300 : 142
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)], spacing: 16) {
+            ForEach(plan.order, id: \.self) { version in
+                if let book = matches.first(where: { $0.versionID == version }) {
+                    tile(book, badge: plan.badges[version])
                 }
             }
-            row("继续收听", icon: "play.circle.fill", continuing)
-            if let recommendation, let selected = filtered.first(where: { $0.versionID == recommendation }) {
-                row("每日一本", icon: "sun.max.fill", [selected])
-            }
-            ForEach(ReadAlongTopic.allCases) { topic in
-                row(topic.title, icon: topic.icon, filtered.filter { ReadAlongTopic(category: $0.category) == topic })
-            }
         }
     }
 
-    @ViewBuilder private func row(_ title: String, icon: String, _ books: [LibraryBook]) -> some View {
-        if !books.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(title, systemImage: icon).font(SproutTheme.heading).accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(books, id: \.versionID) { book in tile(book).frame(width: 155) }
-                    }.padding(.vertical, 4)
-                }.scrollIndicators(.hidden)
-            }
-        }
-    }
-
-    private func tile(_ book: LibraryBook) -> some View {
+    private func tile(_ book: LibraryBook, badge: ReadAlongShelfPlan.Badge?) -> some View {
         let items = editions.byBook[book.versionID, default: []]
         let selected: String?
         if case let .family(id) = voice {
             selected = items.first { $0.voiceIds?.contains(id) == true }?.editionId
         } else { selected = nil }
-        return ReadAlongHomeTile(store: store, book: book, editions: items, edition: selected, deviceOnly: voice == .device)
+        return ReadAlongHomeTile(store: store, book: book, editions: items, edition: selected, deviceOnly: voice == .device, badge: badge)
     }
 
     @ViewBuilder private var empty: some View {
@@ -500,6 +504,10 @@ struct ReadAlongShelf<Creation: View>: View {
             }
             Button("清除声音筛选", systemImage: "waveform.circle.fill") { voice = .all }
                 .frame(minHeight: 48)
+        } else if isExistingCatalog && chosenTopic != nil {
+            SproutMessage(text: "这个主题下暂时没有合适的绘本。")
+            Button("查看全部主题", systemImage: "books.vertical") { chosenTopic = nil }
+                .buttonStyle(ReadAlongJelly())
         } else if age != .all {
             SproutMessage(text: "换个年龄看看，也许有喜欢的故事。")
             Button("看看全部年龄", systemImage: "face.smiling.fill") { age = .all }
@@ -548,6 +556,7 @@ struct ReadAlongBookDetails: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ReadAlongCover(book: book, profile: store.family?.profileID)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
                 Text(book.title).font(SproutTheme.heading)
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, edition: preferred)) · \(book.pages.count) 页")
                     .font(SproutTheme.meta).foregroundStyle(theme.secondary)
@@ -558,7 +567,7 @@ struct ReadAlongBookDetails: View {
                 NavigationLink {
                     LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: preferred, deviceOnly: useDevice)
                 } label: {
-                    Label(action.title, systemImage: "play.fill").frame(maxWidth: .infinity)
+                    Label(action.title, systemImage: action.play ? "play.fill" : "headphones").frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly())
                 NavigationLink {
                     ReadAlongCoReading(store: store, book: book)

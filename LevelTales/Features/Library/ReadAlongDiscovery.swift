@@ -22,6 +22,30 @@ enum ReadAlongCatalogAccess {
     }
 }
 
+/// A book can match several shelves. Promote it once, only within the visible set.
+struct ReadAlongShelfPlan {
+    enum Badge { case resume, daily }
+    let order: [UUID]
+    let badges: [UUID: Badge]
+
+    init(visible: [UUID], unfinished: [UUID], daily: UUID?) {
+        var remaining = Set(visible)
+        var result = [UUID]()
+        var labels = [UUID: Badge]()
+        for version in unfinished where remaining.remove(version) != nil {
+            result.append(version)
+            labels[version] = .resume
+        }
+        if let daily, remaining.remove(daily) != nil {
+            result.append(daily)
+            labels[daily] = .daily
+        }
+        result.append(contentsOf: visible.filter { remaining.remove($0) != nil })
+        order = result
+        badges = labels
+    }
+}
+
 enum ReadAlongLanguageRange: String, CaseIterable, Identifiable {
     case all, chinese, english
     static let dailyKey = "readAlong.dailyLanguageRange"
