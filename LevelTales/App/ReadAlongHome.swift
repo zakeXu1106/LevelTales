@@ -109,7 +109,7 @@ struct ReadAlongHome<Parent: View>: View {
             if let preferred, preferred != "device" {
                 return client.offlineNarration(preferred, book: item.readAlongVoiceBook) != nil
             }
-            return ReadAlongApprovedAudio.hasEdition(item.approvedNarration)
+            return item.listeningAudio.available
         }
         let revision = ReadAlongHomePresentation.featured(visible: books.map(\.versionID), unfinished: resume?.versionID,
                                                          tonight: tonight, daily: familyBook?.versionID ?? suggestion, evening: evening)

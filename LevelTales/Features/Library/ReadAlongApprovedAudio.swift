@@ -194,3 +194,88 @@ enum ReadAlongApprovedAudio {
         return checksum == page.sha256
     }
 }
+
+#if DEBUG
+/// Local audition tracks have their own index and never qualify as reviewed provider assets.
+enum PreviewNarration {
+    struct Clip: Decodable {
+        let number: Int
+        let seconds: Double
+        let starts: [Double]
+        let sha256: String
+
+        var url: URL? { folder?.appending(path: "\(number).m4a") }
+
+        func matches(_ text: String) -> Bool {
+            number >= 0 && seconds.isFinite && seconds > 0 && seconds <= 62 &&
+                starts.count == ReadAlongTimeline.sentences(text).count &&
+                ReadAlongTimeline.sentence(at: 0, starts: starts) == 0 &&
+                (starts.last ?? .infinity) < seconds && FamilyAudioCachePolicy.validDigest(sha256)
+        }
+    }
+
+    private static let folder = Bundle.main.resourceURL?.appending(path: "StoryVoices")
+    private static let index: [String: Clip] = {
+        guard let url = folder?.appending(path: "index.json"),
+              let data = try? Data(contentsOf: url),
+              let clips = try? JSONDecoder().decode([String: Clip].self, from: data) else { return [:] }
+        return clips.filter { key, clip in
+            guard let divider = key.firstIndex(of: "|"), let file = clip.url else { return false }
+            let text = String(key[key.index(after: divider)...])
+            return clip.matches(text) && FileManager.default.fileExists(atPath: file.path)
+        }
+    }()
+
+    static func edition(language: String, pages: [String]) -> [Clip]? {
+        let result = pages.compactMap { index[language + "|" + $0] }
+        return !pages.isEmpty && result.count == pages.count ? result : nil
+    }
+}
+#endif
+
+/// Select an entire edition before playback. Missing pages must not silently change voices.
+struct ListeningAudio {
+    let approved: ReadAlongApprovedAudio.Story
+    #if DEBUG
+    private let preview: [PreviewNarration.Clip]?
+    #endif
+
+    init(approved: ReadAlongApprovedAudio.Story, pages: [String], usePreview: Bool) {
+        self.approved = approved
+        #if DEBUG
+        preview = usePreview ? PreviewNarration.edition(language: approved.language, pages: pages) : nil
+        #endif
+    }
+
+    var available: Bool {
+        #if DEBUG
+        if ProductScope.current.localPreview { return preview != nil }
+        #endif
+        return ReadAlongApprovedAudio.hasEdition(approved)
+    }
+
+    var title: String {
+        #if DEBUG
+        if preview != nil { return approved.language == "zh-CN" ? "故事女声 · 中文试听版" : "故事女声 · 英文试听版" }
+        #endif
+        return ReadAlongApprovedAudio.title
+    }
+
+    var timings: [Double]? {
+        #if DEBUG
+        if ProductScope.current.localPreview { return preview?.map(\.seconds) }
+        #endif
+        return ReadAlongApprovedAudio.timings(approved)
+    }
+
+    func track(page: Int) -> (URL, [Double])? {
+        #if DEBUG
+        if ProductScope.current.localPreview {
+            guard let preview, preview.indices.contains(page), let file = preview[page].url,
+                  VerifiedAudioFile.matches(file, digest: preview[page].sha256) else { return nil }
+            return (file, preview[page].starts)
+        }
+        #endif
+        return ReadAlongApprovedAudio.track(approved, page: page)
+    }
+}

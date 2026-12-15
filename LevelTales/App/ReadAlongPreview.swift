@@ -3,6 +3,12 @@ import Foundation
 
 /// Only bundled, reviewed sentences and illustrations can reach the preview shelf.
 struct PreviewStory {
+    static let classics: [ReadAlongBook] = {
+        guard let url = ReadAlongBook.media("Classics/stories.json"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([ReadAlongBook].self, from: data)) ?? []
+    }()
+
     struct Page {
         let outline: String
         let text: String
@@ -78,7 +84,7 @@ final class PreviewVoicesStore: ObservableObject {
     func speechID(for role: VoiceRelation, locale: String) -> String? {
         let voices = AVSpeechSynthesisVoice.speechVoices().filter {
             !$0.voiceTraits.contains(.isPersonalVoice) && $0.language.caseInsensitiveCompare(locale) == .orderedSame
-        }
+        }.sorted { $0.quality.rawValue > $1.quality.rawValue }
         let male = role == .father || role == .grandfather
         return voices.first { $0.gender == (male ? .male : .female) }?.identifier ?? voices.first?.identifier
     }
@@ -178,26 +184,30 @@ struct PreviewStoryStudio: View {
     @State private var message: String?
     @State private var published: UUID?
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let palette = SproutTheme.day
+
     var body: some View {
-        Form {
-            Section {
-                Label("免登录创作体验", systemImage: "paintbrush.fill")
-                Text("用内置故事演示创作流程，不调用 AI，不消耗名额。确认后仅加入本机体验书架。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            if let published, let book = store.readAlongBooks.first(where: { $0.versionID == published }) {
-                Section("已加入「我的作品」") {
-                    NavigationLink(book.title) { ReadAlongBookDetails(store: store, book: book) }
-                    Button("再编一本") { reset() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let published, let book = store.readAlongBooks.first(where: { $0.versionID == published }) {
+                    finished(book)
+                } else if let story {
+                    review(story)
+                } else {
+                    parameters
                 }
-            } else if let story {
-                review(story)
-            } else {
-                parameters
+                if let message { SproutMessage(text: message) }
             }
-            if let message { Text(message).foregroundStyle(.secondary) }
+            .padding(18)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
+        .id(stepTitle)
+        .background(palette.background.ignoresSafeArea())
+        .foregroundStyle(palette.ink)
         .navigationTitle(stepTitle)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var stepTitle: String {
@@ -207,56 +217,150 @@ struct PreviewStoryStudio: View {
     }
 
     private var parameters: some View {
-        Group {
-            Picker("语言", selection: $language) {
-                ForEach(ReadAlongLanguage.allCases) { Text($0.title).tag($0) }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                SproutMascot(pose: .holdBook, size: typeSize.isAccessibilitySize ? 50 : 76)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("今天讲哪个故事？").font(SproutTheme.heading)
+                    Text("点封面看大纲，再做成自己的绘本。").font(SproutTheme.meta)
+                }
             }
-            Picker("页数", selection: $count) {
-                ForEach([6, 8, 12], id: \.self) { Text("\($0) 页").tag($0) }
-            }.pickerStyle(.segmented)
-            Section("选择一个故事，先看大纲") {
-                ForEach(ReadAlongBook.bundled.filter { $0.language == language.rawValue }, id: \.versionID) { book in
-                    Button(book.title) {
+            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .background(palette.lavender, in: RoundedRectangle(cornerRadius: 24))
+
+            VStack(alignment: .leading, spacing: 10) {
+                optionRow("语言") {
+                    option("中文", selected: language == .chinese) { language = .chinese }
+                    option("English", selected: language == .english) { language = .english }
+                }
+                optionRow("页数") {
+                    ForEach([6, 8, 12], id: \.self) { number in
+                        option("\(number) 页", selected: count == number) { count = number }
+                    }
+                }
+            }.padding(12).modifier(SproutCard())
+
+            Label("本机体验 · 使用现有故事，不调用 AI 或扣额度", systemImage: "leaf.fill")
+                .font(SproutTheme.meta).foregroundStyle(palette.secondary)
+            shelf("经典寓言", icon: "star.fill", books: PreviewStory.classics)
+            shelf("小芽原创", icon: "books.vertical.fill", books: ReadAlongBook.bundled)
+        }
+    }
+
+    private func optionRow<Choices: View>(_ title: String, @ViewBuilder choices: () -> Choices) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                                                  : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Text(title).font(SproutTheme.meta).foregroundStyle(palette.secondary).fixedSize()
+            choices()
+        }
+    }
+
+    private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(.subheadline, design: .rounded, weight: .bold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(selected ? Color.white : palette.ink)
+                .background(selected ? palette.accent : palette.secondarySurface, in: Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func shelf(_ title: String, icon: String, books: [ReadAlongBook]) -> some View {
+        let titles = books.filter { $0.language == language.rawValue }
+        if !titles.isEmpty {
+            Label(title, systemImage: icon).font(SproutTheme.bookTitle)
+                .accessibilityAddTraits(.isHeader)
+            let columns = [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 260 : 134), spacing: 14, alignment: .top)]
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(titles, id: \.versionID) { book in
+                    Button {
                         story = PreviewStory(source: book, count: count)
                         message = story == nil ? "这个故事暂时无法分页，请换一本。" : nil
+                    } label: {
+                        VStack(alignment: .leading, spacing: 9) {
+                            if let first = book.pages.first { illustration(first.art) }
+                            HStack(spacing: 5) {
+                                Text(book.title).font(SproutTheme.bookTitle)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(palette.accent)
+                            }.padding(.horizontal, 4).padding(.bottom, 5)
+                        }.padding(8).modifier(SproutCard(radius: 20)).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(book.title)
+                    .accessibilityHint("查看 \(count) 页大纲")
                 }
             }
         }
     }
 
-    @ViewBuilder private func review(_ draft: PreviewStory) -> some View {
-        Section(draft.source.title) {
-            ForEach(draft.pages.indices, id: \.self) { index in
-                let page = draft.pages[index]
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("第 \(index + 1) 页").font(.caption.bold())
-                    if reviewing, let url = ReadAlongBook.media(page.art), let image = UIImage(contentsOfFile: url.path) {
-                        Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14))
-                    }
-                    Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
-                    if reviewing && page.text != page.outline {
-                        Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {
-                            if !shortPages.insert(index).inserted { shortPages.remove(index) }
-                        }.buttonStyle(.borderless)
-                    }
-                }
+    private func illustration(_ asset: String) -> some View {
+        Color.clear.aspectRatio(1.6, contentMode: .fit)
+            .overlay {
+                if let url = ReadAlongBook.media(asset), let image = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else { SproutMascot(pose: .holdBook, size: 52) }
             }
-        }
-        Section {
+            .clipShape(RoundedRectangle(cornerRadius: 14)).accessibilityHidden(true)
+    }
+
+    private func review(_ draft: PreviewStory) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(draft.source.title).font(SproutTheme.heading)
+                Spacer()
+                Button(reviewing ? "返回大纲" : "换个故事") {
+                    if reviewing { reviewing = false } else { reset() }
+                }.frame(minHeight: 44).foregroundStyle(palette.accent)
+            }
+            Text(reviewing ? "确认后会加入本机体验书架。" : "每页先看第一句，下一步查看插画和全文。")
+                .font(SproutTheme.meta).foregroundStyle(palette.secondary)
+            ForEach(draft.pages.indices, id: \.self) { index in
+                pageCard(draft.pages[index], index: index)
+            }
             if reviewing {
                 Picker("旁白", selection: $narrator) {
-                    Text("临时设备朗读").tag("")
+                    Text("故事女声 · 试听版").tag("")
                     ForEach(voices.cast.roles, id: \.self) { key in
-                        if let role = VoiceRelation(rawValue: key) { Text(role.label + " · 示例音色").tag(key) }
+                        if let role = VoiceRelation(rawValue: key) { Text(role.label + " · 本机示例").tag(key) }
                     }
-                }
-                Button("家长确认，加入我的作品") { publish(draft) }
-                Button("返回大纲") { reviewing = false }
-            } else {
-                Button("就按这个生成示例绘本") { reviewing = true }
+                }.pickerStyle(.menu).frame(minHeight: 44)
             }
-            Button("重新选故事") { reset() }
+            Button {
+                if reviewing { publish(draft) } else { reviewing = true }
+            } label: {
+                Text(reviewing ? "确认加入我的作品" : "查看插画和全文").frame(maxWidth: .infinity)
+            }.buttonStyle(ReadAlongJelly(tone: .honey))
+        }
+    }
+
+    private func pageCard(_ page: PreviewStory.Page, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("第 \(index + 1) 页").font(SproutTheme.meta).foregroundStyle(palette.accent)
+            if reviewing { illustration(page.art) }
+            Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
+            if reviewing && page.text != page.outline {
+                Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {
+                    if !shortPages.insert(index).inserted { shortPages.remove(index) }
+                }.frame(minHeight: 44).foregroundStyle(palette.accent)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).modifier(SproutCard())
+    }
+
+    private func finished(_ book: LibraryBook) -> some View {
+        VStack(spacing: 18) {
+            SproutMascot(pose: .cheer, size: 96)
+            Text("已加入我的作品").font(SproutTheme.heading)
+            ReadAlongCover(book: book, profile: store.family?.profileID)
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            Text(book.title).font(SproutTheme.bookTitle)
+            NavigationLink {
+                ReadAlongBookDetails(store: store, book: book)
+            } label: {
+                Label("打开绘本", systemImage: "book.fill").frame(maxWidth: .infinity)
+            }.buttonStyle(ReadAlongJelly(tone: .honey))
+            Button("再编一本") { reset() }.frame(minHeight: 44)
         }
     }
 

@@ -49,3 +49,71 @@ final class ReadAlongTests: XCTestCase {
         XCTAssertTrue(budget.allowed(seconds: 59, at: tomorrow, calendar: calendar))
     }
 }
+
+extension ReadAlongTests {
+    func testPlayerRatesUseTheSameStepsForCachedAndDirectSpeech() {
+        XCTAssertEqual(ReadAlongPlaybackRate.allCases.map(\.display), ["0.8×", "1.0×", "1.2×"])
+        for language in ["zh-CN", "en-US"] {
+            let base = ReadAlongTemporarySpeech.liveRate(language: language, speed: 1)
+            for rate in ReadAlongPlaybackRate.allCases {
+                XCTAssertEqual(ReadAlongTemporarySpeech.liveRate(language: language, speed: rate.rawValue),
+                               base * Float(rate.rawValue), accuracy: 0.001)
+            }
+            XCTAssertEqual(ReadAlongTemporarySpeech.liveRate(language: language, speed: .nan), base)
+        }
+    }
+
+    #if DEBUG
+    func testClassicsStayInStudioUntilConfirmedAndHaveBothLanguages() throws {
+        let books = PreviewStory.classics
+        XCTAssertEqual(books.count, 4)
+        XCTAssertEqual(Set(books.map(\.versionID)).count, 4)
+        XCTAssertTrue(Set(books.map(\.versionID)).isDisjoint(with: ReadAlongBook.bundled.map(\.versionID)))
+        for language in ["zh-CN", "en-US"] {
+            XCTAssertEqual(books.filter { $0.language == language }.count, 2)
+        }
+        for book in books {
+            XCTAssertEqual(book.pages.count, 12)
+            for page in book.pages { XCTAssertNotNil(ReadAlongBook.media(page.art)) }
+        }
+    }
+
+    func testNarrationCoversOriginalBooksAllStudioLengthsAndShortPages() throws {
+        var verified = Set<Int>()
+        func verify(_ pages: [String], language: String) throws {
+            let clips = try XCTUnwrap(PreviewNarration.edition(language: language, pages: pages))
+            XCTAssertEqual(clips.count, pages.count)
+            for (text, clip) in zip(pages, clips) {
+                XCTAssertTrue(clip.matches(text))
+                if verified.insert(clip.number).inserted {
+                    let file = try XCTUnwrap(clip.url)
+                    XCTAssertTrue(VerifiedAudioFile.matches(file, digest: clip.sha256))
+                }
+            }
+        }
+        for source in ReadAlongBook.bundled + PreviewStory.classics {
+            let language = source.language
+            try verify(source.pages.map { $0.text(language: language) }, language: language)
+            for length in [6, 8, 12] {
+                let draft = try XCTUnwrap(PreviewStory(source: source, count: length))
+                try verify(draft.pages.map(\.text), language: language)
+                try verify(draft.pages.map(\.outline), language: language)
+            }
+        }
+        XCTAssertFalse(verified.isEmpty)
+    }
+
+    func testMissingOrEditedPageRequiresExplicitVoiceChoice() throws {
+        let source = try XCTUnwrap(ReadAlongBook.bundled.first { $0.title == "The Button Moon" })
+        var pages = source.pages.map { $0.text(language: source.language) }
+        let clips = try XCTUnwrap(PreviewNarration.edition(language: "en-US", pages: pages))
+        XCTAssertEqual(clips[3].starts.count, 2)
+        XCTAssertNil(PreviewNarration.edition(language: "zh-CN", pages: pages))
+        pages[3] += " New words."
+        XCTAssertNil(PreviewNarration.edition(language: "en-US", pages: pages))
+        XCTAssertNil(PreviewNarration.edition(language: "en-US", pages: []))
+        let invalid = PreviewNarration.Clip(number: 1, seconds: 2, starts: [0, 3], sha256: clips[3].sha256)
+        XCTAssertFalse(invalid.matches("First. Second."))
+    }
+    #endif
+}

@@ -1,0 +1,530 @@
+[
+  {
+    "id": "c1593f4c-0308-5743-aef2-207d2eb8cbc2",
+    "versionID": "8a42dc0e-23af-57af-ad78-8a7570b3fab2",
+    "title": "龟兔赛跑",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "伊索寓言 · 小芽改写",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "清晨，小兔和小龟要去山坡上的苹果树下。"
+        ],
+        "art": "Classics/race1.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小兔说，我们来比赛吧！"
+        ],
+        "art": "Classics/race2.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小龟点点头，迈出了第一步。"
+        ],
+        "art": "Classics/race3.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小兔蹦啊蹦，一下子就跑远了。"
+        ],
+        "art": "Classics/race4.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "回头一看，小龟还在小花旁边呢。"
+        ],
+        "art": "Classics/race5.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小兔在树荫里打了个哈欠。"
+        ],
+        "art": "Classics/race6.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "一阵小风吹过，小兔睡着了。"
+        ],
+        "art": "Classics/race7.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小龟一步一步，轻轻走过小兔身边。"
+        ],
+        "art": "Classics/race8.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "一片叶子落在小兔鼻尖上。"
+        ],
+        "art": "Classics/race9.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小兔醒了，赶紧往山上跑。"
+        ],
+        "art": "Classics/race10.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小龟已经在苹果树下朝它挥手啦！"
+        ],
+        "art": "Classics/race11.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "这一次，它们肩并肩，慢慢走回家。"
+        ],
+        "art": "Classics/race12.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "ee565e44-f47c-55bb-aca3-3cd276612695",
+    "versionID": "919efede-0699-58c4-a1c8-404226aedb23",
+    "title": "The Tortoise and the Hare",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "伊索寓言 · 小芽改写",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "One morning, Hare and Tortoise spotted an apple tree on the hill."
+        ],
+        "art": "Classics/race1.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Let’s race to the tree, said Hare!"
+        ],
+        "art": "Classics/race2.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Tortoise nodded and took one small step."
+        ],
+        "art": "Classics/race3.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Hop, hop, hop!"
+        ],
+        "art": "Classics/race4.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Hare looked back and saw Tortoise by the flowers."
+        ],
+        "art": "Classics/race5.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "In a patch of shade, Hare yawned."
+        ],
+        "art": "Classics/race6.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "A soft breeze rocked Hare to sleep."
+        ],
+        "art": "Classics/race7.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Step by step, Tortoise tiptoed past Hare."
+        ],
+        "art": "Classics/race8.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "A leaf tickled the tip of a pink nose."
+        ],
+        "art": "Classics/race9.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Hare woke up and raced up the hill."
+        ],
+        "art": "Classics/race10.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "There was Tortoise, waving under the apple tree!"
+        ],
+        "art": "Classics/race11.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "This time, the two friends walked home side by side."
+        ],
+        "art": "Classics/race12.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "60327815-96de-573c-8b81-92998d66b912",
+    "versionID": "edd55ccf-969e-5a15-93f1-a35277f34fb3",
+    "title": "乌鸦喝水",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "伊索寓言 · 小芽改写",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "太阳暖烘烘，小乌鸦口渴了。"
+        ],
+        "art": "Classics/crow1.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "草丛里有一只蓝色的水壶。"
+        ],
+        "art": "Classics/crow2.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小乌鸦往里瞧，壶底有一点水。"
+        ],
+        "art": "Classics/crow3.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "它伸长了脖子。"
+        ],
+        "art": "Classics/crow4.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "哎呀，嘴巴还是够不着！"
+        ],
+        "art": "Classics/crow5.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "壶边躺着几颗圆圆的小石子。"
+        ],
+        "art": "Classics/crow6.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小乌鸦衔起一颗，放进壶里。"
+        ],
+        "art": "Classics/crow7.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "扑通，水面升高了一点。"
+        ],
+        "art": "Classics/crow8.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "再放一颗，水面又升高了一点。"
+        ],
+        "art": "Classics/crow9.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "扑通，扑通，小乌鸦看见了水里的自己。"
+        ],
+        "art": "Classics/crow10.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "这回，嘴尖刚好碰到了水。"
+        ],
+        "art": "Classics/crow11.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "咕嘟，咕嘟，小乌鸦喝了个痛快。"
+        ],
+        "art": "Classics/crow12.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1",
+    "versionID": "d59784f9-9b5c-5f42-b4e3-e65a70dca10c",
+    "title": "The Crow and the Pitcher",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "伊索寓言 · 小芽改写",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "The sun was warm, and little Crow was thirsty."
+        ],
+        "art": "Classics/crow1.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "A blue pitcher stood in the grass."
+        ],
+        "art": "Classics/crow2.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Crow peeked inside and saw a little water."
+        ],
+        "art": "Classics/crow3.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Crow stretched as far as she could."
+        ],
+        "art": "Classics/crow4.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Oh, the water was too low!"
+        ],
+        "art": "Classics/crow5.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Some round pebbles lay beside the pitcher."
+        ],
+        "art": "Classics/crow6.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Crow picked one up and dropped it in."
+        ],
+        "art": "Classics/crow7.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Plop, the water rose a little."
+        ],
+        "art": "Classics/crow8.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "One more pebble, and up it came again."
+        ],
+        "art": "Classics/crow9.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Plip, plop, now Crow could see her face in the water."
+        ],
+        "art": "Classics/crow10.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "This time, her beak touched the water."
+        ],
+        "art": "Classics/crow11.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Sip, sip, what a lovely cool drink!"
+        ],
+        "art": "Classics/crow12.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  }
+]

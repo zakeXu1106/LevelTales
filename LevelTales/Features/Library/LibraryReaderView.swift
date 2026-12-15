@@ -29,6 +29,7 @@ struct LibraryReaderView: View {
     @AppStorage(ReadAlongPlaybackRate.key) private var storedRate = ReadAlongPlaybackRate.normal.rawValue
     @State private var temporaryNarration = false
     @State private var temporaryBuiltIn: UUID?
+    @State private var directSpeechBook: UUID?
     @State private var approvedPageUnavailable = false
     @State private var narrationDownload: Task<Void, Never>?
     @State private var narrationDownloadMessage: String?
@@ -166,7 +167,7 @@ struct LibraryReaderView: View {
         .onChange(of: hasCatalogAccess) { _, allowed in
             if !allowed { stopGoodnightAudio(); stopAudio(); nowPlaying.disconnect(); bedtimeScreen = false }
         }
-        .onChange(of: playbackSpeed) { configurePlaybackSpeed() }
+        .onChange(of: playbackSpeed) { applySpeedChange() }
         .onChange(of: phase) { _, new in
             if new != .active && !sleepMode && !readAlong { stopAudio(); save(); verified = nil }
         }
@@ -409,7 +410,7 @@ struct LibraryReaderView: View {
 
     private var needsDeviceConsent: Bool {
         selectedEdition == nil && temporaryBuiltIn != book.versionID &&
-            (approvedPageUnavailable || !ReadAlongApprovedAudio.hasEdition(book.approvedNarration))
+            (approvedPageUnavailable || !book.listeningAudio.available)
     }
 
     private var mainAction: ReadAlongTransportAction {
@@ -453,15 +454,43 @@ struct LibraryReaderView: View {
                         .frame(minHeight: 44)
                 }.accessibilityHint("跳到指定页")
                 Spacer(minLength: 5)
-                VStack(alignment: .trailing, spacing: 3) {
-                    if let remainingText { Text(remainingText).monospacedDigit() }
-                    Text("语速 " + playbackSpeed.formatted(.number.precision(.fractionLength(1))) + "×")
-                        .font(SproutTheme.meta)
-                }
+                rateMenu
             }.font(.subheadline.weight(.semibold)).foregroundStyle(readerTheme.secondary)
+            if let remainingText {
+                Text(remainingText).font(SproutTheme.meta).monospacedDigit().foregroundStyle(readerTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             ProgressView(value: Double(page + 1), total: Double(max(1, book.pages.count)))
                 .tint(readerTheme.accent).accessibilityHidden(true)
         }
+    }
+
+    private var rateMenu: some View {
+        Menu {
+            ForEach(ReadAlongPlaybackRate.allCases, id: \.rawValue) { rate in
+                Button {
+                    storedRate = rate.rawValue
+                } label: {
+                    if playbackSpeed == rate.rawValue {
+                        Label(rate.display, systemImage: "checkmark")
+                    } else {
+                        Text(rate.display)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "speedometer")
+                Text(ReadAlongPlaybackRate(rawValue: playbackSpeed)?.display ?? "1.0×").monospacedDigit()
+                Image(systemName: "chevron.down").font(.caption.bold())
+            }
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .foregroundStyle(readerTheme.accent)
+            .background(readerTheme.secondarySurface, in: Capsule())
+        }
+        .accessibilityLabel("调整语速")
+        .accessibilityValue(ReadAlongPlaybackRate(rawValue: playbackSpeed)?.display ?? "1.0×")
+        .accessibilityIdentifier("readAlong.playbackRate")
     }
 
     private var transport: some View {
@@ -797,8 +826,8 @@ struct LibraryReaderView: View {
     }
 
     private var hasApprovedCurrentPage: Bool {
-        ReadAlongApprovedAudio.hasEdition(book.approvedNarration) &&
-            ReadAlongApprovedAudio.track(book.approvedNarration, page: page) != nil
+        book.listeningAudio.available &&
+            book.listeningAudio.track(page: page) != nil
     }
 
     private var familyNarrationPicker: some View {
@@ -817,8 +846,8 @@ struct LibraryReaderView: View {
     }
 
     private var deviceOptionTitle: String {
-        if !approvedPageUnavailable && ReadAlongApprovedAudio.hasEdition(book.approvedNarration) {
-            return ReadAlongApprovedAudio.title
+        if !approvedPageUnavailable && book.listeningAudio.available {
+            return book.listeningAudio.title
         }
         return temporaryBuiltIn != book.versionID
             ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle
@@ -858,8 +887,10 @@ struct LibraryReaderView: View {
                 Text("临时朗读使用本机声音，音质较差。")
                     .font(.footnote).foregroundStyle(readerTheme.secondary)
             }
-            if ProductScope.current.localPreview {
-                Text("体验模式使用本机音色，不下载云端旁白。").font(.footnote)
+            if directSpeechBook == book.versionID {
+                Text("设备无法缓存这本书，正在使用同一音色直接朗读。").font(.footnote)
+            } else if ProductScope.current.localPreview {
+                Text("当前使用本机音色。").font(.footnote)
             } else if narrationDownload != nil {
                 ProgressView("正在下载旁白音频")
             } else {
@@ -886,6 +917,17 @@ struct LibraryReaderView: View {
             } catch is CancellationError {} catch {
                 if revision == book.versionID { narrationDownloadMessage = error.localizedDescription }
             }
+        }
+    }
+
+    private func applySpeedChange() {
+        // File players can change rate in place. A submitted speech utterance cannot.
+        if playback != nil && deviceAudio.isSpeaking && !sleepPlayback.interrupted {
+            stopAudio(pause: true, keepSession: true)
+            startAudio()
+            revealBedtimeOnPlayback = false
+        } else {
+            configurePlaybackSpeed()
         }
     }
 
@@ -1161,9 +1203,10 @@ struct LibraryReaderView: View {
     }
 
     private func playDevice(playingPage: Int, playbackID id: UUID) async throws {
-        let approved = readAlong && temporaryBuiltIn != book.versionID && ReadAlongApprovedAudio.hasEdition(book.approvedNarration) ? ReadAlongApprovedAudio.track(book.approvedNarration, page: playingPage) : nil
+        let approved = readAlong && temporaryBuiltIn != book.versionID && book.listeningAudio.available ? book.listeningAudio.track(page: playingPage) : nil
         approvedPageUnavailable = readAlong && approved == nil
         if approvedPageUnavailable && temporaryBuiltIn != book.versionID {
+            if ProductScope.current.localPreview { throw VoiceFailure("本页预制旁白不可用，请点「临时朗读」继续。") }
             throw VoiceFailure("这本书的预制旁白尚未下载。你可以重新下载，或主动选择临时设备朗读。")
         }
         let temporaryVoice = readAlong && approved == nil ? ReadAlongDeviceAudio.temporaryVoice(locale: book.language, version: book.versionID) : nil
@@ -1176,13 +1219,23 @@ struct LibraryReaderView: View {
         if track == nil, let profile = store.family?.profileID, scope == nil {
             track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile, page: playingPage, voiceID: temporaryVoice)
         }
-        if track == nil, sleepMode, scope == nil, let profile = store.family?.profileID {
-            let renderer = ReadAlongDeviceAudio()
-            try await renderer.prepare(book: book.id, revision: book.versionID, profile: profile,
-                                       locale: book.language, pages: book.pages, voiceID: temporaryVoice, pageOnly: playingPage)
-            track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile,
-                                               page: playingPage, voiceID: temporaryVoice)
-            guard track != nil else { throw VoiceFailure("睡前旁白还没有准备好，请播放已缓存的绘本。") }
+        if track == nil, sleepMode, scope == nil, temporaryBuiltIn == book.versionID,
+           directSpeechBook != book.versionID, let profile = store.family?.profileID {
+            // Some iOS voices speak normally but write zero frames when asked for a file.
+            do {
+                let renderer = ReadAlongDeviceAudio()
+                try await renderer.prepare(book: book.id, revision: book.versionID, profile: profile,
+                                           locale: book.language, pages: book.pages, voiceID: temporaryVoice, pageOnly: playingPage)
+                track = ReadAlongDeviceAudio.track(book: book.id, revision: book.versionID, profile: profile,
+                                                   page: playingPage, voiceID: temporaryVoice)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+            }
+            try Task.checkCancellation()
+            guard playbackID == id, page == playingPage else { throw CancellationError() }
+            if track == nil { directSpeechBook = book.versionID }
         }
 
         if approved != nil && coverageFromSpeech && highlightedSentence != nil { resumeSentence = highlightedSentence }
@@ -1215,7 +1268,7 @@ struct LibraryReaderView: View {
         if readAlong { listeningStarted = .now }
         coverageFromSpeech = true
         coverageStart = Double(speechIndex) / Double(max(1, text.utf16.count))
-        let rate = readAlong && book.language.hasPrefix("zh") ? ReadAlongTemporarySpeech.rate(multiplier: Float(playbackSpeed)) : nil
+        let rate = readAlong ? ReadAlongTemporarySpeech.liveRate(language: book.language, speed: playbackSpeed) : nil
         showBedtimeIfReady()
         try await deviceAudio.speak(text, language: book.language, fromSpeechIndex: speechIndex,
                                     voiceID: temporaryVoice, rate: rate) { offset in

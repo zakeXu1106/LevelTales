@@ -19,7 +19,7 @@ final class ReadAlongDeviceAudio {
         }
         #endif
         let installed = installedVoices(locale: locale)
-        if locale.hasPrefix("zh"), let enhanced = installed
+        if let enhanced = installed
             .filter({ $0.quality == .premium || $0.quality == .enhanced })
             .sorted(by: { $0.quality.rawValue > $1.quality.rawValue }).first {
             return enhanced.identifier
@@ -86,7 +86,7 @@ final class ReadAlongDeviceAudio {
             let start = writer.duration
             let utterance = AVSpeechUtterance(string: sentence)
             utterance.voice = voice
-            utterance.rate = voice.language.hasPrefix("zh") ? ReadAlongTemporarySpeech.rate() : AVSpeechUtteranceDefaultSpeechRate * 0.9
+            utterance.rate = ReadAlongTemporarySpeech.liveRate(language: voice.language, speed: 1)
             let timeout = Task {
                 do { try await Task.sleep(for: .seconds(25)) }
                 catch { return }

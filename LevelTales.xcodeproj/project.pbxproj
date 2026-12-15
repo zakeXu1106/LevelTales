@@ -96,6 +96,7 @@
 		EE9AC9EE393F3643A530F480 /* ReadAlongTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78FBF68F631EEA8F71EF679A /* ReadAlongTests.swift */; };
 		F778D012360A97F9A07001B1 /* read_along.json in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A1 /* read_along.json */; };
 		F778D012360A97F9A07001B2 /* ReadAlongMedia in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A2 /* ReadAlongMedia */; };
+		DAA012AE360A97F9A07001B2 /* StoryVoices in Resources */ = {isa = PBXBuildFile; fileRef = DAA012AE360A97F9A07001A2 /* StoryVoices */; };
 		A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */; };
 		5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */; };
 		CB05F2B5C07150CE76D67774 /* ReadAlongDeviceAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */; };
@@ -214,6 +215,7 @@
 		78FBF68F631EEA8F71EF679A /* ReadAlongTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongTests.swift; sourceTree = "<group>"; };
 		F778D012360A97F9A07001A1 /* read_along.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = read_along.json; path = seed/read_along.json; sourceTree = SOURCE_ROOT; };
 		F778D012360A97F9A07001A2 /* ReadAlongMedia */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ReadAlongMedia; path = LevelTales/ReadAlongMedia; sourceTree = SOURCE_ROOT; };
+		DAA012AE360A97F9A07001A2 /* StoryVoices */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StoryVoices; path = LevelTales/StoryVoices; sourceTree = SOURCE_ROOT; };
 		023C520A7889FE0B7CCDC7AA /* ReadAlongStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongStudioView.swift; sourceTree = "<group>"; };
 		1AF401554A96975C3776059F /* ReadAlongPurchaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongPurchaseView.swift; sourceTree = "<group>"; };
 		81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongDeviceAudio.swift; sourceTree = "<group>"; };
@@ -273,6 +275,7 @@
 				8E4E6146598FB55AD9C0A1BE /* themes.json */,
 				47B0E8EC47D3631300E53D92 /* words.json */,
 				F778D012360A97F9A07001A2 /* ReadAlongMedia */,
+				DAA012AE360A97F9A07001A2 /* StoryVoices */,
 				F778D012360A97F9A07001A1 /* read_along.json */,
 				A4C4E8B98E9B0212ED179478 /* Learning.storekit */,
 				9136879577404A15AFC5A6BA /* ParentSessionPolicy.swift */,
@@ -606,7 +609,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A70000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001, B1C5885EE31DD3119294179E, EDB5F83BA9585F9E17DB64DA, 4506F6E11F7550B80FB02A2B, 7C5D61EF1C00E951790ED457, 67DD3A5FCA6C4DE0B25D7D63, 464F8DC9AAEDE5B74A8CBAC7, BC4AA3C51A2D5A297517D72D, F778D012360A97F9A07001B1, F778D012360A97F9A07001B2, 21DF565E5E735F886BC93B9A,); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001, B1C5885EE31DD3119294179E, EDB5F83BA9585F9E17DB64DA, 4506F6E11F7550B80FB02A2B, 7C5D61EF1C00E951790ED457, 67DD3A5FCA6C4DE0B25D7D63, 464F8DC9AAEDE5B74A8CBAC7, BC4AA3C51A2D5A297517D72D, F778D012360A97F9A07001B1, F778D012360A97F9A07001B2, DAA012AE360A97F9A07001B2, 21DF565E5E735F886BC93B9A,); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (E7A56E2155474990BE79F147 /* Learning.storekit in Resources */,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -677,6 +680,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = LevelTales/App/BackgroundAudio.plist;
+				EXCLUDED_SOURCE_FILE_NAMES = "$(inherited) StoryVoices";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用麦克风进行本机英语跟读。家庭绘本声音录制仅用于本人明确授权的成年家庭成员。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "在设备上识别英语跟读，比较文本后删除临时录音。";
 				GENERATE_INFOPLIST_FILE = YES;

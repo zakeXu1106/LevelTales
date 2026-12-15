@@ -157,6 +157,7 @@ final class DevicePageNarrator: NSObject, AVSpeechSynthesizerDelegate {
     private let speaker = AVSpeechSynthesizer()
     var playbackRate: Float = 1
     private var pending: Speech?
+    var isSpeaking: Bool { pending != nil }
 
     override init() {
         super.init()

@@ -4,10 +4,23 @@ enum ReadAlongPlaybackRate: Double, CaseIterable {
     static let key = ProductScope.current.preferenceKey("readAlong.playbackRate")
     case slow = 0.8, normal = 1.0, quick = 1.2
 
+    var display: String {
+        switch self {
+        case .slow: "0.8×"
+        case .normal: "1.0×"
+        case .quick: "1.2×"
+        }
+    }
+
     static func allowed(_ value: Double) -> Double { Self(rawValue: value)?.rawValue ?? normal.rawValue }
 }
 
 enum ReadAlongTemporarySpeech {
+    static func liveRate(language: String, speed: Double) -> Float {
+        let base: Float = language.hasPrefix("zh") ? rate() : 0.45
+        return base * Float(ReadAlongPlaybackRate.allowed(speed))
+    }
+
     static func rate(multiplier: Float = 1) -> Float {
         if multiplier < 1 { return 0.45 }
         if multiplier > 1 { return 0.50 }
