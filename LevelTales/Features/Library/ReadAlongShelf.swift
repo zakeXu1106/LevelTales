@@ -332,7 +332,7 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var filterBar: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+        let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
         return layout {
             tabs
             Button {
@@ -475,8 +475,8 @@ struct ReadAlongShelf<Creation: View>: View {
         }
         let plan = ReadAlongShelfPlan(visible: matches.map(\.versionID), unfinished: visits.map(\.versionID),
                                       daily: isExistingCatalog ? recommendation : nil)
-        let minimum: CGFloat = typeSize.isAccessibilitySize ? 300 : 142
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)], spacing: 16) {
+        let size: GridItem.Size = typeSize >= .xxLarge ? .flexible() : .adaptive(minimum: 142)
+        return LazyVGrid(columns: [GridItem(size, spacing: 12, alignment: .top)], spacing: 16) {
             ForEach(plan.order, id: \.self) { version in
                 if let book = matches.first(where: { $0.versionID == version }) {
                     tile(book, badge: plan.badges[version])
@@ -568,7 +568,7 @@ struct ReadAlongBookDetails: View {
                     LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: preferred, deviceOnly: useDevice)
                 } label: {
                     Label(action.title, systemImage: action.play ? "play.fill" : "headphones").frame(maxWidth: .infinity)
-                }.buttonStyle(ReadAlongJelly())
+                }.buttonStyle(ReadAlongJelly(tone: .honey))
                 NavigationLink {
                     ReadAlongCoReading(store: store, book: book)
                 } label: { Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48) }

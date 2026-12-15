@@ -2,6 +2,26 @@ import XCTest
 @testable import LevelTales
 
 final class SleepPlaybackStateTests: XCTestCase {
+    func testTransportNeverSilentlyReplacesFamilyNarration() {
+        typealias Action = ReadAlongTransportAction
+        XCTAssertEqual(Action.resolve(active: false, preparing: false, blocked: true,
+                                      retryable: true, needsDeviceConsent: true), .chooseAlternative)
+        XCTAssertEqual(Action.resolve(active: false, preparing: false, blocked: false,
+                                      retryable: true, needsDeviceConsent: true), .retry)
+        XCTAssertEqual(Action.resolve(active: false, preparing: false, blocked: false,
+                                      retryable: false, needsDeviceConsent: true), .temporary)
+        XCTAssertEqual(Action.resolve(active: false, preparing: false, blocked: false,
+                                      retryable: false, needsDeviceConsent: false), .play)
+    }
+
+    func testActiveAudioAlwaysKeepsCancelOrPauseAvailable() {
+        for preparing in [true, false] {
+            let action = ReadAlongTransportAction.resolve(active: true, preparing: preparing,
+                                                          blocked: true, retryable: true, needsDeviceConsent: true)
+            XCTAssertEqual(action, preparing ? .cancel : .pause)
+        }
+    }
+
     func testInterruptionBlocksPlayAndNeverResumesAutomatically() {
         var state = SleepPlaybackState()
         XCTAssertTrue(state.start())

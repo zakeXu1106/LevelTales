@@ -62,3 +62,16 @@ enum ReadAlongNarrationRecovery {
         return "家庭旁白暂时不可用，已保留本页。可以重试，或选择其他旁白从本页开头播放。"
     }
 }
+
+/// Missing assets and an invalid family edition both need an explicit choice.
+enum ReadAlongTransportAction {
+    case cancel, pause, chooseAlternative, retry, temporary, play
+
+    static func resolve(active: Bool, preparing: Bool, blocked: Bool, retryable: Bool,
+                        needsDeviceConsent: Bool) -> Self {
+        if active { return preparing ? .cancel : .pause }
+        if blocked { return .chooseAlternative }
+        if retryable { return .retry }
+        return needsDeviceConsent ? .temporary : .play
+    }
+}

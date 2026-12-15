@@ -134,6 +134,7 @@ struct LibraryReaderView: View {
             if readAlong { readerTheme.background.ignoresSafeArea() }
         }
         .environment(\.sproutTheme, readerTheme)
+        .tint(readAlong ? readerTheme.accent : nil)
         .toolbarColorScheme(sleepMode ? .dark : nil, for: .navigationBar)
         .environment(\.colorScheme, sleepMode ? .dark : colorScheme)
     }
@@ -233,6 +234,8 @@ struct LibraryReaderView: View {
             sleepMinutes = bedtimeMinutes
             sleepDeadline = bedtimeMinutes > 0 ? .now.advanced(by: .seconds(bedtimeMinutes * 60)) : nil
         }
+        // Autoplay must not attempt a known missing track or select speech for the family.
+        if readAlong && needsDeviceConsent { return }
         startAudio()
         if !readAlong && selectedEdition == nil && initialEdition != nil && !deviceOnly {
             audioError = "这位家人的旁白暂时不可用，已切换到设备朗读。"
@@ -308,44 +311,49 @@ struct LibraryReaderView: View {
     }
 
     private var readerPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if readAlong && canNarrate && selectedEdition == nil { defaultNarrationStatus }
-            if let offlineNote { Text(offlineNote).font(.footnote) }
-            if let remainingText { Text(remainingText).font(.footnote.monospacedDigit()) }
-            if sleepMode {
-                Label(book.title, systemImage: "moon.stars.fill")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                Text("正在使用睡前音频模式").font(.subheadline).foregroundStyle(.secondary)
+        VStack(spacing: 14) {
+            if readAlong && sleepMode {
+                sleepCover
+            } else if sleepMode {
+                Label(book.title, systemImage: "moon.stars.fill").font(SproutTheme.heading)
             } else {
                 StoryPageArtwork(profileID: scope == nil ? store.family?.profileID : nil, bookID: book.id,
                                  versionID: book.versionID, page: page, fallbackStyle: book.art)
-            }
-            Text("第 \(page + 1) 页，共 \(book.pages.count) 页")
-                .font(.subheadline).foregroundStyle(.secondary)
-            if !sleepMode {
                 if readAlong { sentenceDisplay } else {
                     Text(book.pages[page]).font(.system(.title2, design: .serif))
                 }
                 if (store.ageMonths ?? book.minAgeMonths) < 24 {
-                    Text("家长可以放下屏幕，抱着宝宝轻声讲这一页。")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Text("家长可以放下屏幕，抱着宝宝轻声讲这一页。").font(.callout).foregroundStyle(.secondary)
                 }
             }
-            if canNarrate { narrationControls }
-            if readAlong && scope == nil && !sleepMode {
-                NavigationLink {
-                    ReadAlongCoReading(store: store, book: book, startingPage: page)
-                } label: {
-                    Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48)
-                }
-                .simultaneousGesture(TapGesture().onEnded { pauseAudio() })
+            if readAlong && canNarrate {
+                playerPanel
+            } else {
+                Text("第 \(page + 1) 页，共 \(book.pages.count) 页").font(.subheadline).foregroundStyle(.secondary)
+                if canNarrate { learningNarrationControls }
+                pageControls
             }
-            pageControls
             if let message = store.message { Text(message).foregroundStyle(.red) }
         }
         .padding()
         .foregroundStyle(readAlong ? readerTheme.ink : Color.primary)
         .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var sleepCover: some View {
+        VStack(spacing: 10) {
+            ReadAlongCover(book: book, profile: scope == nil ? store.family?.profileID : nil, ratio: 1.85)
+                .frame(maxWidth: 282)
+                .clipShape(RoundedRectangle(cornerRadius: 23))
+                .overlay { RoundedRectangle(cornerRadius: 23).strokeBorder(readerTheme.outline) }
+                .overlay(alignment: .bottomTrailing) {
+                    SproutMascot(pose: .sleep, size: 62).offset(x: 12, y: 9)
+                }
+                .padding(.horizontal, 12)
+            Text(book.title).font(.system(.title2, design: .rounded, weight: .bold))
+                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+        }
     }
 
     private var pageControls: some View {
@@ -354,13 +362,9 @@ struct LibraryReaderView: View {
                 .buttonStyle(SproutButtonStyle(color: .sky, wide: true))
                 .disabled(page == 0)
             if page + 1 == book.pages.count {
-                Button("完成共读", systemImage: "star.fill") {
-                    stopAudio()
-                    save(finish: true)
-                    if visit?.finishedAt != nil { dismiss() }
-                }
-                .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
-                .disabled(visit == nil)
+                Button("完成共读", systemImage: "star.fill", action: finishReading)
+                    .buttonStyle(SproutButtonStyle(color: .sunshine, wide: true))
+                    .disabled(visit == nil)
             } else {
                 Button("下一页", systemImage: "arrow.right") { movePage(by: 1) }
                     .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
@@ -403,39 +407,230 @@ struct LibraryReaderView: View {
         }
     }
 
-    private var readAlongControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("旁白语速 " + playbackSpeed.formatted(.number.precision(.fractionLength(1))) + "×")
-                .font(SproutTheme.meta)
-            AirPlayRouteControl().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
-            Menu("跳到第几页", systemImage: "list.number") {
-                ForEach(book.pages.indices, id: \.self) { index in
-                    Button("第 \(index + 1) 页") { seek(to: index) }
-                }
+    private var needsDeviceConsent: Bool {
+        selectedEdition == nil && temporaryBuiltIn != book.versionID &&
+            (approvedPageUnavailable || !ReadAlongApprovedAudio.hasEdition(book.approvedNarration))
+    }
+
+    private var mainAction: ReadAlongTransportAction {
+        .resolve(active: playback != nil, preparing: preparingAudio, blocked: blockedEditionReason != nil,
+                 retryable: familyNarrationBlocked, needsDeviceConsent: needsDeviceConsent)
+    }
+
+    private var playerPanel: some View {
+        VStack(spacing: 12) {
+            pageMeter
+            transport
+            if preparingAudio { ProgressView("正在准备旁白") }
+            if let reason = blockedEditionReason ?? audioError {
+                Text(reason).font(.footnote).foregroundStyle(readerTheme.secondary)
             }
-            if scope == nil && bedtimeMinutes != 0 {
-                Menu("播放列表（\(queue.editions.count)）", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    let candidates = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter {
-                        $0.versionID != book.versionID && ($0.shelvedAt != nil || ReadAlongBook.title($0.versionID) != nil)
-                    }
-                    ForEach(candidates, id: \.versionID) { item in
-                        Button("接下来播放 · \(item.title)") { queue.add(item.versionID) }
-                            .disabled(queue.editions.contains(item.versionID))
-                    }
-                }
-            }
-            if sleepMode {
-                Button("重听本页", systemImage: "gobackward", action: replayPage)
+            if familyNarrationBlocked && blockedEditionReason == nil {
+                Button(hasApprovedCurrentPage ? "改用普通旁白继续" : "改用临时设备朗读继续",
+                       systemImage: "speaker.wave.2", action: confirmDeviceNarration)
                     .frame(minHeight: 44)
-                Picker("睡眠定时", selection: $sleepMinutes) {
-                    Text("关闭").tag(0)
-                    ForEach([15, 30, 45], id: \.self) { Text("\($0) 分钟").tag($0) }
-                }
-                .onChange(of: sleepMinutes) {
-                    sleepDeadline = sleepMinutes > 0 ? .now.advanced(by: .seconds(sleepMinutes * 60)) : nil
-                    familyAudio.cancelFade()
-                }
             }
+            voicePanel
+            if let offlineNote { Text(offlineNote).font(.footnote).foregroundStyle(readerTheme.secondary) }
+            playerTools
+            modeControls
+        }
+        .onChange(of: sleepMinutes) {
+            sleepDeadline = sleepMinutes > 0 ? .now.advanced(by: .seconds(sleepMinutes * 60)) : nil
+            familyAudio.cancelFade()
+        }
+    }
+
+    private var pageMeter: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Menu {
+                    ForEach(book.pages.indices, id: \.self) { index in
+                        Button("第 \(index + 1) 页") { seek(to: index) }
+                    }
+                } label: {
+                    Label("第 \(page + 1) / \(book.pages.count) 页", systemImage: "list.number")
+                        .frame(minHeight: 44)
+                }.accessibilityHint("跳到指定页")
+                Spacer(minLength: 5)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if let remainingText { Text(remainingText).monospacedDigit() }
+                    Text("语速 " + playbackSpeed.formatted(.number.precision(.fractionLength(1))) + "×")
+                        .font(SproutTheme.meta)
+                }
+            }.font(.subheadline.weight(.semibold)).foregroundStyle(readerTheme.secondary)
+            ProgressView(value: Double(page + 1), total: Double(max(1, book.pages.count)))
+                .tint(readerTheme.accent).accessibilityHidden(true)
+        }
+    }
+
+    private var transport: some View {
+        VStack(spacing: 10) {
+            if typeSize >= .xxLarge { primaryControl }
+            HStack(spacing: 12) {
+                pageButton(forward: false)
+                if typeSize < .xxLarge { primaryControl }
+                else { Spacer() }
+                pageButton(forward: true)
+            }
+        }.padding(.vertical, 4)
+    }
+
+    private func pageButton(forward: Bool) -> some View {
+        let finish = forward && page + 1 == book.pages.count
+        let symbol = finish ? "checkmark" : (forward ? "forward.end.fill" : "backward.end.fill")
+        let name = finish ? "完成共读" : (forward ? "下一页" : "上一页")
+        return Button {
+            if finish { finishReading() }
+            else { movePage(by: forward ? 1 : -1) }
+        } label: {
+            Image(systemName: symbol).font(.title3.bold()).frame(width: 52, height: 52)
+                .background(readerTheme.secondarySurface, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .disabled((!forward && page == 0) || (finish && visit == nil))
+    }
+
+    private func finishReading() {
+        stopAudio()
+        save(finish: true)
+        if visit?.finishedAt != nil { dismiss() }
+    }
+
+    private var primaryControl: some View {
+        let action = mainAction
+        let title: String
+        let symbol: String
+        switch action {
+        case .cancel: (title, symbol) = ("取消准备", "xmark")
+        case .pause: (title, symbol) = ("暂停", "pause.fill")
+        case .retry: (title, symbol) = ("重试旁白", "arrow.clockwise")
+        case .temporary: (title, symbol) = ("临时朗读", "play.fill")
+        case .chooseAlternative:
+            (title, symbol) = (hasApprovedCurrentPage ? "换普通旁白" : "临时朗读", "speaker.wave.2.fill")
+        case .play: (title, symbol) = (position > 0 ? "继续听" : "播放", "play.fill")
+        }
+        return Button {
+            switch action {
+            case .cancel, .pause: pauseAudio()
+            case .chooseAlternative: confirmDeviceNarration()
+            case .temporary:
+                temporaryBuiltIn = book.versionID
+                startAudio()
+            case .retry, .play: startAudio()
+            }
+        } label: {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(ReadAlongJelly(tone: .honey))
+        .accessibilityIdentifier("readAlong.transport")
+    }
+
+    private var voicePanel: some View {
+        VStack(spacing: 4) {
+            if narrations.isEmpty && selectedEdition == nil {
+                voiceLabel
+            } else {
+                Menu {
+                    familyNarrationPicker.pickerStyle(.inline)
+                } label: {
+                    HStack {
+                        voiceLabel
+                        Image(systemName: "chevron.down").font(.caption.bold())
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            if selectedEdition == nil { defaultNarrationStatus }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .modifier(SproutCard(radius: 20))
+    }
+
+    private var voiceLabel: some View {
+        Label(activeNarrationTitle, systemImage: "waveform")
+            .font(.subheadline.bold())
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var playerTools: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            if sleepMode || sleepDeadline != nil {
+                Menu {
+                    Picker("睡眠定时", selection: $sleepMinutes) {
+                        Text("不定时").tag(0)
+                        ForEach([15, 30, 45], id: \.self) { Text("\($0) 分钟").tag($0) }
+                    }.pickerStyle(.inline)
+                } label: {
+                    toolLabel(sleepMinutes == 0 ? "定时" : "\(sleepMinutes) 分", icon: "timer")
+                }.accessibilityValue(sleepMinutes == 0 ? "未设置" : "\(sleepMinutes) 分钟")
+            }
+            Button(action: changeMode) {
+                toolLabel(sleepMode ? "看图" : "睡前", icon: sleepMode ? "book.fill" : "moon.stars.fill")
+            }
+            Menu {
+                if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
+                Button("重听本页", systemImage: "gobackward", action: replayPage)
+                    .disabled(needsDeviceConsent || blockedEditionReason != nil)
+                if scope == nil && bedtimeMinutes != 0 { queueMenu }
+                if sleepMode && playback != nil {
+                    Button("熄屏伴读", systemImage: "moon.fill") { bedtimeScreen = true }
+                }
+            } label: {
+                toolLabel("更多", icon: "ellipsis.circle")
+            }
+            AirPlayRouteControl(tint: readerTheme.accent)
+                .frame(width: 46, height: 46).background(readerTheme.card, in: Circle())
+                .accessibilityLabel("AirPlay")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toolLabel(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.subheadline.bold())
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(readerTheme.card, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+    }
+
+    private var queueMenu: some View {
+        Menu("播放列表（\(queue.editions.count)）", systemImage: "text.line.first.and.arrowtriangle.forward") {
+            let candidates = store.playableReadAlongBooks(signedIn: client.catalogSignedIn).filter {
+                $0.versionID != book.versionID && ($0.shelvedAt != nil || ReadAlongBook.title($0.versionID) != nil)
+            }
+            ForEach(candidates, id: \.versionID) { item in
+                Button("接下来播放 · \(item.title)") { queue.add(item.versionID) }
+                    .disabled(queue.editions.contains(item.versionID))
+            }
+        }
+    }
+
+    private func changeMode() {
+        // Looking at pictures must not cancel a sleep timer or restart the audio.
+        sleepMode.toggle()
+        revealBedtimeOnPlayback = sleepMode && preparingAudio
+        bedtimeScreen = sleepMode && playback != nil && !preparingAudio
+    }
+
+    @ViewBuilder private var modeControls: some View {
+        if scope == nil && !sleepMode {
+            NavigationLink {
+                ReadAlongCoReading(store: store, book: book, startingPage: page)
+            } label: {
+                Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 44)
+            }.simultaneousGesture(TapGesture().onEnded { pauseAudio() })
+        }
+        if bedtimeMinutes != nil {
+            Button("结束睡前播放", systemImage: "xmark.circle") {
+                stopAudio()
+                nowPlaying.disconnect()
+                sleepDeadline = nil
+                ritualFinished = true
+            }.font(.subheadline).foregroundStyle(readerTheme.secondary).frame(minHeight: 44)
         }
     }
 
@@ -517,10 +712,9 @@ struct LibraryReaderView: View {
         } catch is CancellationError {} catch {}
     }
 
-    private var narrationControls: some View {
+    private var learningNarrationControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if readAlong || !narrations.isEmpty { familyNarrationPicker }
-            if readAlong { readAlongControls }
+            if !narrations.isEmpty { familyNarrationPicker }
             if !sleepMode { Toggle("播完自动翻页", isOn: $autoFlip) }
             if quietBedtime {
                 Button(sleepMode ? "看图共读" : "睡前纯音频",
@@ -553,18 +747,12 @@ struct LibraryReaderView: View {
                 }
                 .buttonStyle(SproutButtonStyle(color: .lilac, wide: true))
             }
-            if readAlong {
-                Label(activeNarrationTitle, systemImage: "waveform")
-                    .font(.subheadline)
+            Button(playback == nil ? playbackActionTitle : preparingAudio ? "取消准备" : "暂停",
+                   systemImage: playback == nil ? "play.fill" : preparingAudio ? "xmark" : "pause.fill") {
+                if playback == nil { startAudio() }
+                else { pauseAudio() }
             }
-            if playback != nil || blockedEditionReason == nil {
-                Button(playback == nil ? playbackActionTitle : preparingAudio ? "取消准备" : "暂停",
-                       systemImage: playback == nil ? "play.fill" : preparingAudio ? "xmark" : "pause.fill") {
-                    if playback == nil { startAudio() }
-                    else { pauseAudio() }
-                }
-                .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
-            }
+            .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             if !readAlong && narrations.contains(where: { $0.editionId == selectedEdition && $0.isFixture }) {
                 Text("家庭服务测试音效").font(.caption).foregroundStyle(.secondary)
             }
@@ -603,7 +791,8 @@ struct LibraryReaderView: View {
     }
 
     private var hasApprovedCurrentPage: Bool {
-        ReadAlongApprovedAudio.track(book.approvedNarration, page: page) != nil
+        ReadAlongApprovedAudio.hasEdition(book.approvedNarration) &&
+            ReadAlongApprovedAudio.track(book.approvedNarration, page: page) != nil
     }
 
     private var familyNarrationPicker: some View {
@@ -647,7 +836,7 @@ struct LibraryReaderView: View {
         audioDuration = nil
         speechIndex = 0
         savedAudio = nil
-        if playing { startAudio() }
+        if playing && !(readAlong && needsDeviceConsent) { startAudio() }
         else { updateLockScreen(force: true) }
     }
 
@@ -657,26 +846,20 @@ struct LibraryReaderView: View {
         if starts.indices.contains(sentence) { resumeSentence = nil }
     }
 
-    private var defaultNarrationStatus: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if temporaryNarration || approvedPageUnavailable || !ReadAlongApprovedAudio.hasEdition(book.approvedNarration) {
-                Label(deviceOptionTitle, systemImage: "speaker.wave.2.fill")
-                    .font(.subheadline.weight(.semibold))
-                if narrationDownload != nil {
-                    HStack { ProgressView(); Text("正在下载旁白音频") }
-                } else {
-                    Button("重新下载旁白音频", systemImage: "arrow.down.circle.fill", action: redownloadNarration)
-                        .frame(minHeight: 48)
-                }
-                if temporaryBuiltIn != book.versionID {
-                    Button("改用临时设备朗读") {
-                        temporaryBuiltIn = book.versionID
-                        startAudio()
-                    }.frame(minHeight: 44)
-                }
+    @ViewBuilder private var defaultNarrationStatus: some View {
+        if needsDeviceConsent || temporaryBuiltIn == book.versionID || temporaryNarration {
+            if needsDeviceConsent {
+                Text("临时朗读使用本机声音，音质较差。")
+                    .font(.footnote).foregroundStyle(readerTheme.secondary)
             }
-            if let narrationDownloadMessage { Text(narrationDownloadMessage).font(.footnote) }
+            if narrationDownload != nil {
+                ProgressView("正在下载旁白音频")
+            } else {
+                Button("重新下载旁白音频", systemImage: "arrow.down.circle.fill", action: redownloadNarration)
+                    .font(.subheadline.bold()).frame(minHeight: 44)
+            }
         }
+        if let narrationDownloadMessage { Text(narrationDownloadMessage).font(.footnote) }
     }
 
     private func redownloadNarration() {
@@ -861,7 +1044,7 @@ struct LibraryReaderView: View {
                         return
                     }
                     switch sleepPlayback.pageEnd(completed: playingPage, current: page, pageCount: book.pages.count,
-                                                 advances: bedtime || autoFlip || !queue.editions.isEmpty) {
+                                                 advances: sleepMode || autoFlip || !queue.editions.isEmpty) {
                     case .ignore:
                         return
                     case .stop:
@@ -1136,7 +1319,7 @@ struct LibraryReaderView: View {
     private func confirmDeviceNarration() {
         guard familyNarrationBlocked || blockedEditionReason != nil else { return }
         let sentence = ReadAlongNarrationRecovery.sentenceToResume(highlighted: highlightedSentence, pending: resumeSentence)
-        if readAlong && !hasApprovedCurrentPage { temporaryBuiltIn = book.versionID }
+        if readAlong { temporaryBuiltIn = hasApprovedCurrentPage ? nil : book.versionID }
         switchNarration(nil)
         resumeSentence = sentence
         startAudio()
@@ -1288,9 +1471,13 @@ struct LibraryReaderView: View {
 
 
 private struct AirPlayRouteControl: UIViewRepresentable {
+    let tint: Color
     func makeUIView(context: Context) -> AVRoutePickerView {
         AVRoutePickerView()
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = UIColor(tint)
+        uiView.activeTintColor = UIColor(tint)
+    }
 }
