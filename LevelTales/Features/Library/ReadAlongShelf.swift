@@ -602,7 +602,7 @@ struct ReadAlongBookDetails: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("African Storybook · Global ASP " + code).bold()
                         Text(item.source)
-                        Text("按录音校对文字和分句，插图与录音保留原作。")
+                        Text(code == "0004" ? "保留原插图和真人朗读，校对分句并缩短部分停顿。" : "按录音校对文字和分句，插图与录音保留原作。")
                         Text("CC BY 3.0 · creativecommons.org/licenses/by/3.0/")
                         Text("github.com/global-asp")
                     }.font(SproutTheme.meta).foregroundStyle(theme.secondary)

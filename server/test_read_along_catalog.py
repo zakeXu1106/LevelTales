@@ -83,3 +83,53 @@ class CatalogTests(TestCase):
                 original = next(b for b in core.read_along_books() if b["versionID"] == version)
                 self.assertEqual(holder, original["source"])
                 self.assertIn("CC BY 3.0", source)
+
+    def test_goat_story_pauses_and_cues_match_the_edited_recordings(self):
+        from array import array
+        import shutil
+        import subprocess
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg is required to decode the narration")
+        root = Path(__file__).resolve().parents[1]
+        media = root / "LevelTales/ReadAlongMedia"
+        entries = json.loads((media / "Storybooks/stories.json").read_text())
+        rate = 16000
+        frame = rate // 100
+
+        def decode(path):
+            data = subprocess.check_output([
+                "ffmpeg", "-v", "error", "-xerror", "-i", str(path),
+                "-ar", str(rate), "-ac", "1", "-f", "s16le", "-",
+            ])
+            return array("h", data)
+
+        def quiet_frames(pcm):
+            # Count 10 ms windows below -42 dBFS, starting at a page boundary.
+            threshold = frame * (32768 * 10 ** (-42 / 20)) ** 2
+            for i in range(len(pcm) // frame):
+                if sum(x * x for x in pcm[i * frame:(i + 1) * frame]) >= threshold:
+                    return i
+            return len(pcm) // frame
+
+        for book in entries:
+            if book["storyCode"] != "0004":
+                continue
+            lang = book["language"][:2]
+            tail = None
+            total = 0
+            for page in book["pages"]:
+                samples = decode(media / page["audio"])
+                total += len(samples)
+                self.assertAlmostEqual(len(samples) / rate, page["duration"], delta=0.015)
+                if tail is not None:
+                    pause = tail + quiet_frames(samples)
+                    self.assertGreaterEqual(pause, 12, page["audio"])
+                    self.assertLessEqual(pause, 70, page["audio"])
+                tail = quiet_frames(samples[::-1])
+                for cue in page["starts"][1:]:
+                    at = round(cue * rate)
+                    self.assertGreaterEqual(quiet_frames(samples[:at][::-1]), 3, page["audio"])
+                    self.assertLess(quiet_frames(samples[at:]), 20, page["audio"])
+            preview = decode(root / f"docs/audio/goat-dog-cow-{lang}.mp3")
+            self.assertAlmostEqual(len(preview) / rate, total / rate, delta=0.015)

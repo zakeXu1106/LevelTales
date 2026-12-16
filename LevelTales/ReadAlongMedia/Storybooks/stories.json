@@ -19,11 +19,11 @@
         "art": "Storybooks/art/0004/02.jpg",
         "starts": [
           0,
-          4.16
+          3.775
         ],
-        "duration": 7.418776,
+        "duration": 6.775,
         "audio": "Storybooks/zh/0004/02.mp3",
-        "sha256": "68a9128741935a053288324c28f805f0ffb97976960717573a03295aab8831a2"
+        "sha256": "3a5f73d2bb9cb3220bb67748933be916ad08599041ab8037dc3c3b804062ed80"
       },
       {
         "sentences": [
@@ -33,11 +33,11 @@
         "art": "Storybooks/art/0004/03.jpg",
         "starts": [
           0,
-          5.24
+          4.82
         ],
-        "duration": 8.202449,
+        "duration": 7.57,
         "audio": "Storybooks/zh/0004/03.mp3",
-        "sha256": "3fd38971ea0a604686459c13ea3d041a562a79281033132304a6ed24ba063d1c"
+        "sha256": "4fcd473f7e4f1af244495191732c44a4d16b435eb2d285f2e3c141566f2c4728"
       },
       {
         "sentences": [
@@ -47,9 +47,9 @@
         "starts": [
           0
         ],
-        "duration": 4.493061,
+        "duration": 4.06,
         "audio": "Storybooks/zh/0004/04.mp3",
-        "sha256": "cea1711625ea2e94fc9c2f6aa8b879206988d5b13e624e781a1f21301fb5dd66"
+        "sha256": "97c228927b87ccf398be40e4d6e5a0391254e098d4ac34426ae74d3a392282aa"
       },
       {
         "sentences": [
@@ -59,9 +59,9 @@
         "starts": [
           0
         ],
-        "duration": 6.478367,
+        "duration": 6.06,
         "audio": "Storybooks/zh/0004/05.mp3",
-        "sha256": "e238a6b4fc9f68a12328291365c67f2d124e60ea6ff673b5ffc6341a79f19fa8"
+        "sha256": "3d8ee1e94ce5a8d6baea135ed6e02bb6e234d49803acd64ffa750be431f971fb"
       },
       {
         "sentences": [
@@ -71,9 +71,9 @@
         "starts": [
           0
         ],
-        "duration": 5.407347,
+        "duration": 5.0,
         "audio": "Storybooks/zh/0004/06.mp3",
-        "sha256": "ead8f4957bcf3eca88bb047e3b31976def9722817ef7d34a44d878914cf752a8"
+        "sha256": "7782cacbe1a85ded945a6567a8af7e05132bf77bef30b0c79ca042a72d82315d"
       },
       {
         "sentences": [
@@ -83,9 +83,9 @@
         "starts": [
           0
         ],
-        "duration": 8.542041,
+        "duration": 8.18,
         "audio": "Storybooks/zh/0004/07.mp3",
-        "sha256": "59884319e599be771cd6a0e7e7f12de96a32c05e755628a37cddd7c1efe0caea"
+        "sha256": "d171bc8477ad82db6cb34b4cd609f63d497485c46a6322701d6979fbb08d5257"
       },
       {
         "sentences": [
@@ -95,9 +95,9 @@
         "starts": [
           0
         ],
-        "duration": 8.097959,
+        "duration": 7.7,
         "audio": "Storybooks/zh/0004/08.mp3",
-        "sha256": "9a4abbb7264682330e8da3774d285f038fb186877546d2f66a264a6d16139336"
+        "sha256": "a8623766971dbe065a45ac6aa212053d8e16818b14dcc0ad27eb7a171c3be2ef"
       },
       {
         "sentences": [
@@ -107,11 +107,11 @@
         "art": "Storybooks/art/0004/09.jpg",
         "starts": [
           0,
-          3.08
+          3.01
         ],
-        "duration": 9.952653,
+        "duration": 9.68,
         "audio": "Storybooks/zh/0004/09.mp3",
-        "sha256": "3c29f0164bf8ace98755a4cdbe2d9fdb18e50116cec2a83d35f9475d97634f27"
+        "sha256": "933af923099a653c9748b585c8e4033ba8565299c5654109f259ba3cbcdb8071"
       }
     ]
   },
@@ -135,11 +135,11 @@
         "art": "Storybooks/art/0004/02.jpg",
         "starts": [
           0,
-          3.86
+          3.7
         ],
-        "duration": 8.088,
+        "duration": 6.74,
         "audio": "Storybooks/en/0004/02.mp3",
-        "sha256": "64ff568fa8e14504bd10956dc367f1dff090f19155f73c43c80515eb67671f20"
+        "sha256": "96635665c709d5977c316d0c941ae14cd542ee0d810bf5e37ab38c04cd1ee57f"
       },
       {
         "sentences": [
@@ -149,11 +149,11 @@
         "art": "Storybooks/art/0004/03.jpg",
         "starts": [
           0,
-          4.95
+          4.5
         ],
-        "duration": 7.944,
+        "duration": 6.31,
         "audio": "Storybooks/en/0004/03.mp3",
-        "sha256": "09387acb4088b4234da01596c21d20b30beab2b851fdbc0530a952d1f2d1ce82"
+        "sha256": "402725c59c903e6c8a44b5a36d4694fcec04dbc4ae6445ecacd114eb7c6cf6dd"
       },
       {
         "sentences": [
@@ -163,9 +163,9 @@
         "starts": [
           0
         ],
-        "duration": 5.64,
+        "duration": 4.455,
         "audio": "Storybooks/en/0004/04.mp3",
-        "sha256": "9c71d5ad4659ac651f4e60a7b7afbc5c544c8a77fd03e3bbde5b0a84e64c607f"
+        "sha256": "0cd2bba7c34d1c83d7d89525367adcb59328d6216e4b1783485a498f230f1b49"
       },
       {
         "sentences": [
@@ -175,9 +175,9 @@
         "starts": [
           0
         ],
-        "duration": 7.464,
+        "duration": 5.83,
         "audio": "Storybooks/en/0004/05.mp3",
-        "sha256": "05b11430b56852ac2f17c53c5a6d6c83b400b2cbaf4e0ef7381f3e414ed57323"
+        "sha256": "3c6c4cc2356d886e5bec376aa754253b70e145ff6346f47ae3331f3da4901a54"
       },
       {
         "sentences": [
@@ -187,11 +187,11 @@
         "art": "Storybooks/art/0004/06.jpg",
         "starts": [
           0,
-          2.35
+          2.18
         ],
-        "duration": 6.768,
+        "duration": 5.31,
         "audio": "Storybooks/en/0004/06.mp3",
-        "sha256": "de302868dc8ab960dcd72f47b3169d1754345142fc57ca2533f4e044148c8743"
+        "sha256": "bc5e78f631598e6c9858251da61210d1cf758cca864b5a3a79ee8f1751dfb6ed"
       },
       {
         "sentences": [
@@ -201,9 +201,9 @@
         "starts": [
           0
         ],
-        "duration": 9.672,
+        "duration": 7.815,
         "audio": "Storybooks/en/0004/07.mp3",
-        "sha256": "bb4bf0c96be9d1b60cbfc275564b9ef66a8c261f37148d182bbf9e407cf9a2cb"
+        "sha256": "a745cd170207d3f0fb61b244c13749e51bf3e9d46f1174e064caf528bbeb622c"
       },
       {
         "sentences": [
@@ -213,11 +213,11 @@
         "art": "Storybooks/art/0004/08.jpg",
         "starts": [
           0,
-          3.25
+          3.04
         ],
-        "duration": 8.16,
+        "duration": 6.66,
         "audio": "Storybooks/en/0004/08.mp3",
-        "sha256": "34896098f3ea72c82c2efb531d3ace19421fe5812f4d177d536937e9c3357899"
+        "sha256": "7ad7cd35c54846a1bab6dcfd9f7871c2ef99eee25134fdcf86790a5507c3799c"
       },
       {
         "sentences": [
@@ -227,11 +227,11 @@
         "art": "Storybooks/art/0004/09.jpg",
         "starts": [
           0,
-          3.29
+          3.22
         ],
-        "duration": 11.376,
+        "duration": 8.43,
         "audio": "Storybooks/en/0004/09.mp3",
-        "sha256": "f148783a8138d14b141fc80585243c70524b6d608d25b67152057dce244a94a5"
+        "sha256": "7cb9afde687902a482f27ac371f3063e6e2eb7f84aa2983bc4a1f121c0049055"
       }
     ]
   },
