@@ -64,20 +64,25 @@ enum ReadAlongApprovedAudio {
             return Self(name: name, tracks: result)
         }
 
-        private static let bundled: [UUID: Self] = {
-            var result: [UUID: Self] = [:]
+        private static let bundled: [UUID: [Self]] = {
+            var result: [UUID: [Self]] = [:]
             for entry in ReadAlongBook.classics {
-                let path = "Approved/" + entry.versionID.uuidString.lowercased() + "/book-default"
-                if let folder = ReadAlongBook.media(path) {
-                    result[entry.versionID] = load(Story(version: entry.versionID), folder: folder)
+                let base = "Approved/" + entry.versionID.uuidString.lowercased() + "/"
+                result[entry.versionID] = ["book-default", "book-alternate"].compactMap { directory in
+                    guard let folder = ReadAlongBook.media(base + directory) else { return nil }
+                    return load(Story(version: entry.versionID), folder: folder)
                 }
             }
             return result
         }()
 
         static func edition(version: UUID, months: Int?) -> Self? {
-            if let months, months < 24 { return nil }
-            return bundled[version]
+            editions(version: version, months: months).first
+        }
+
+        static func editions(version: UUID, months: Int?) -> [Self] {
+            if let months, months < 24 { return [] }
+            return bundled[version] ?? []
         }
     }
 

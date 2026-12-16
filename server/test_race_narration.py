@@ -40,6 +40,27 @@ class RaceNarrationTests(unittest.TestCase):
                 race.build(*self.args, race.live_fetch("fixture"))
         self.assertFalse(list(self.args[0].glob("*.pending")))
 
+    def test_jielidou_wire_voice(self):
+        socket = MockWS()
+        with patch.dict("sys.modules", {"websocket": SimpleNamespace(create_connection=lambda *a, **k: socket)}):
+            race.live_fetch("fixture", race.JIELIDOU)(race.pages()[0])
+        self.assertEqual(socket.frames[0]["payload"]["parameters"]["voice"], "longjielidou_v3")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") or shutil.which("afconvert"), "needs AAC encoder")
+    def test_two_voices_have_independent_audio_and_reusable_cache(self):
+        cache, folder, full = self.args
+        self.assertEqual(race.build(cache, folder, full, fake), 12)
+        original = (folder / "manifest.json").read_bytes()
+        alt = folder.with_name("book-alternate")
+        target = full.with_name("tortoise-jielidou.m4a")
+        self.assertEqual(race.build(cache, alt, target, fake, voice=race.JIELIDOU), 12)
+        self.assertEqual(race.build(cache, alt, target, self.fail, voice=race.JIELIDOU), 0)
+        self.assertEqual(len(list(cache.glob("*.pcm"))), 24)
+        self.assertEqual((folder / "manifest.json").read_bytes(), original)
+        self.assertTrue(race.installed(alt, race.JIELIDOU))
+        self.assertFalse(race.installed(alt))
+        self.assertTrue(target.is_file() and full.is_file())
+
     def test_silence_never_publishes(self):
         with self.assertRaises(ValueError):
             race.build(*self.args, lambda text: bytes(48000))

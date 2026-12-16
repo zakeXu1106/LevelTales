@@ -1,6 +1,7 @@
 """Produce the Chinese race book once, outside the iOS app. No live calls on import."""
 from __future__ import annotations
 
+import argparse
 from array import array
 import fcntl
 import getpass
@@ -20,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REVISION = "8a42dc0e-23af-57af-ad78-8a7570b3fab2"
 TEXT_HASH = "189823c6ad12ef04428b48eb32c5150496287686738320eafedf1bb10dc83f67"
 VOICE = "longhuhu_v3"
+JIELIDOU = "longjielidou_v3"
+NAMES = {VOICE: "龙呼呼", JIELIDOU: "龙杰力豆"}
 MODEL = "cosyvoice-v3-flash"
 RATE = 1.0
 HZ = 24000
@@ -40,8 +43,8 @@ def pages():
     return text
 
 
-def cache_id(number, text):
-    return sha(json.dumps(["bailian", MODEL, VOICE, RATE, "zh", "pcm", HZ, REVISION, number, text]).encode())
+def cache_id(number, text, voice=VOICE):
+    return sha(json.dumps(["bailian", MODEL, voice, RATE, "zh", "pcm", HZ, REVISION, number, text]).encode())
 
 
 def save(path, data):
@@ -92,10 +95,10 @@ def encode(data, output):
         return sha(payload)
 
 
-def installed(folder):
+def installed(folder, voice=VOICE):
     try:
         doc = json.loads((folder/"manifest.json").read_text())
-        return (doc["versionId"] == REVISION and doc["voice"] == VOICE and doc["model"] == MODEL
+        return (doc["versionId"] == REVISION and doc["voice"] == voice and doc["model"] == MODEL
                 and doc["textSHA256"] == TEXT_HASH and doc["speed"] == RATE
                 and len(doc["pages"]) == 12 and all(
                     row["number"] == index and sha((folder/f"{index}.m4a").read_bytes()) == row["sha256"]
@@ -108,21 +111,23 @@ class ConnectionRejected(Exception):
     """No task or page text was sent."""
 
 
-def build(cache, destination, full, fetch, *, retry_uncertain=False):
+def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE):
+    if voice not in NAMES:
+        raise ValueError("未知音色")
     text = pages()
-    if installed(destination):
+    if installed(destination, voice):
         return 0
     if destination.exists():
         raise ValueError("已有音轨未通过校验，请先备份并检查，未发起新请求。")
     cache.mkdir(parents=True, exist_ok=True)
     with (cache/"render.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if installed(destination):
+        if installed(destination, voice):
             return 0
         clips = []
         calls = 0
         for i, sentence in enumerate(text, 1):
-            key = cache_id(i, sentence)
+            key = cache_id(i, sentence, voice)
             clip, pending = cache/(key+".pcm"), cache/(key+".pending")
             if not clip.exists():
                 if pending.exists() and not retry_uncertain:
@@ -151,18 +156,18 @@ def build(cache, destination, full, fetch, *, retry_uncertain=False):
                 entries.append({"number": i, "sha256": digest, "format": "aac", "starts": [0],
                                 "seconds": len(data)/(HZ*2)})
             manifest = {"versionId": REVISION, "locale": "zh-CN", "provider": "cosyvoice",
-                        "variant": "book-default", "displayName": "龙呼呼 · 童声", "textSHA256": TEXT_HASH,
-                        "model": MODEL, "voice": VOICE, "speed": RATE, "pages": entries}
+                        "variant": "book-default", "displayName": NAMES[voice] + " · 童声", "textSHA256": TEXT_HASH,
+                        "model": MODEL, "voice": voice, "speed": RATE, "pages": entries}
             manifest["releaseId"] = sha(json.dumps(manifest, sort_keys=True).encode())
             save(ready/"manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode())
-            if not installed(ready):
+            if not installed(ready, voice):
                 raise ValueError("成品校验未通过。")
             encode(b"".join(clips), full)
             ready.rename(destination)
         return calls
 
 
-def live_fetch(key):
+def live_fetch(key, voice=VOICE):
     from websocket import create_connection
 
     def connect(url, **options):
@@ -174,17 +179,24 @@ def live_fetch(key):
             raise ConnectionRejected from None
 
     service = _DashScopeTransport(key, connect_ws=connect)
-    return lambda text: service.synthesis(MODEL, VOICE, text, "zh", RATE, raw_pcm=True)
+    return lambda text: service.synthesis(MODEL, voice, text, "zh", RATE, raw_pcm=True)
 
 
 def main():
-    if installed(DEST):
-        print("12 页龙呼呼旁白已保存，未请求百炼。")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--voice", choices=NAMES, default=VOICE)
+    parser.add_argument("--confirm-paid-synthesis", action="store_true")
+    args = parser.parse_args()
+    voice = args.voice
+    destination = DEST if voice == VOICE else DEST.with_name("book-alternate")
+    full = FULL if voice == VOICE else FULL.with_name("tortoise-jielidou.m4a")
+    if installed(destination, voice):
+        print(f"12 页{NAMES[voice]}旁白已保存，未请求百炼。")
         return
     cache = (Path.home()/"Library/Application Support/LevelTales/RaceAudio" if sys.platform == "darwin"
              else ROOT/".leveltales-local/race-audio")
-    missing = [cache_id(i, text) for i, text in enumerate(pages(), 1)
-               if not (cache/(cache_id(i, text)+".pcm")).exists()]
+    missing = [cache_id(i, text, voice) for i, text in enumerate(pages(), 1)
+               if not (cache/(cache_id(i, text, voice)+".pcm")).exists()]
     retry = False
     fetch = None
     if missing:
@@ -193,8 +205,8 @@ def main():
             retry = sys.stdin.isatty() and input("已核对百炼账单并同意重试？输入 RETRY 继续：") == "RETRY"
             if not retry:
                 raise ValueError("已停止，保留所有成功页面。")
-        print(f"仅生成中文《龟兔赛跑》龙呼呼版，需请求 {len(missing)} 页，百炼按实际用量计费。")
-        if sys.argv[1:] != ["--confirm-paid-synthesis"]:
+        print(f"仅生成中文《龟兔赛跑》{NAMES[voice]}版，需请求 {len(missing)} 页，百炼按实际用量计费。")
+        if not args.confirm_paid_synthesis:
             if not sys.stdin.isatty() or input("同意生成请输入 y：").lower() != "y":
                 raise ValueError("已取消。")
         key = os.environ.get("DASHSCOPE_API_KEY", "").strip()
@@ -202,9 +214,9 @@ def main():
             key = getpass.getpass("粘贴百炼 API Key（输入不显示），按回车：").strip()
         if not key or not key.isascii() or any(c.isspace() for c in key):
             raise ValueError("未读取到有效的密钥。")
-        fetch = live_fetch(key)
-    count = build(cache, DEST, FULL, fetch, retry_uncertain=retry)
-    print(f"已保存 12 页，新增请求 {count} 页。整本试听文件在 {FULL}。")
+        fetch = live_fetch(key, voice)
+    count = build(cache, destination, full, fetch, retry_uncertain=retry, voice=voice)
+    print(f"已保存 12 页，新增请求 {count} 页。整本试听文件在 {full}。")
 
 
 if __name__ == "__main__":

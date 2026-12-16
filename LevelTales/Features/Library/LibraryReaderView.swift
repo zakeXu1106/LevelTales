@@ -595,12 +595,17 @@ struct LibraryReaderView: View {
         voiceChosenHere = true
     }
 
-    private func chooseSystem(_ role: NarratorRole?) {
+    private func chooseSystem(_ role: NarratorRole?, edition: ReadAlongApprovedAudio.BookDefault? = nil) {
         remember(role)
         #if DEBUG
         if ProductScope.current.localPreview { PreviewVoicesStore.shared.select(nil, for: book.versionID) }
         #endif
-        let choice = book.routedVoice(months: store.ageMonths, manual: role)
+        var choice = book.routedVoice(months: store.ageMonths, manual: role)
+        if let edition {
+            let audio = ListeningAudio(approved: book.approvedNarration, pages: book.pages,
+                                       usePreview: false, bookDefault: edition)
+            choice = NarrationResolution(target: choice.target, original: audio)
+        }
         if let notice = choice.notice, playback != nil || position > 0 {
             narrationDownloadMessage = notice
         }
@@ -632,9 +637,9 @@ struct LibraryReaderView: View {
             if book.isOriginalReadAlong || !narrations.isEmpty || selectedEdition != nil {
                 Menu {
                     if book.isOriginalReadAlong {
-                        if let edition = ReadAlongApprovedAudio.BookDefault.edition(version: book.versionID,
-                                                                                  months: store.ageMonths) {
-                            Button(edition.name) { chooseSystem(nil) }
+                        ForEach(ReadAlongApprovedAudio.BookDefault.editions(version: book.versionID,
+                                                                          months: store.ageMonths), id: \.name) { edition in
+                            Button(edition.name) { chooseSystem(nil, edition: edition) }
                         }
                         ForEach(settings.options(book.narrationContext, months: store.ageMonths,
                                                  hasFamily: false), id: \.self) { role in
