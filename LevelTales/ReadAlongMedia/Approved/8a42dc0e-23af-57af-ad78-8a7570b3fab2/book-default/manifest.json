@@ -1,0 +1,123 @@
+{
+  "versionId": "8a42dc0e-23af-57af-ad78-8a7570b3fab2",
+  "locale": "zh-CN",
+  "provider": "cosyvoice",
+  "variant": "book-default",
+  "displayName": "龙呼呼 · 童声",
+  "textSHA256": "189823c6ad12ef04428b48eb32c5150496287686738320eafedf1bb10dc83f67",
+  "model": "cosyvoice-v3-flash",
+  "voice": "longhuhu_v3",
+  "speed": 1.0,
+  "pages": [
+    {
+      "number": 1,
+      "sha256": "bb58b0ab63e6ee9b723ac6a4d2b8499b34d311555a2f6a8f52c1eae19888d9c1",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.736
+    },
+    {
+      "number": 2,
+      "sha256": "556623d674312b912e53c05950d39b62229a42e5337c36d4f907bbe6286c0cf7",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.816
+    },
+    {
+      "number": 3,
+      "sha256": "73f4b2252780cf200f1c27aaf85f65d59e74b0a54b391a16f1c88af8c334b0e9",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.1573333333333333
+    },
+    {
+      "number": 4,
+      "sha256": "e425e9bdf770871a8e8537938cd74479363a6969e3ab460aa34996d4c83d714a",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.584
+    },
+    {
+      "number": 5,
+      "sha256": "b1437f8c5373dcb4e45c56f37b4cbd088b369d84d271ebbba3ded4e729bc3572",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.7546666666666666
+    },
+    {
+      "number": 6,
+      "sha256": "b7a690a2caf423633934666000befd94a0eee853518cc134882124d0a8da5304",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.9013333333333335
+    },
+    {
+      "number": 7,
+      "sha256": "d8493c61415fc62967fb489c865131c8f1c36a333ac99b749ca38ba0d6047aaf",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.4133333333333336
+    },
+    {
+      "number": 8,
+      "sha256": "bb90f76bb14419eb5eb501a61399fbdc8b011b59fc7a0f38dd2da64c3b149603",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.7973333333333334
+    },
+    {
+      "number": 9,
+      "sha256": "72d8eb667c7842376f051d1b95789035de85b93b9ca80431a93fb4492f11b996",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.1146666666666665
+    },
+    {
+      "number": 10,
+      "sha256": "842e2546351e8607e715e23323e7b12374ec9e9f71d2010cce00be0d52f975a9",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.4133333333333336
+    },
+    {
+      "number": 11,
+      "sha256": "0f43b3f941e6608542fdf9b4c97bbd3f5cfc2ba58d579891acb5ff74de4ccda2",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.2426666666666666
+    },
+    {
+      "number": 12,
+      "sha256": "05edd8b9abf3953b15ee00e6e5451691001f1f1191e396186e0cd8f88398f55e",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.266666666666667
+    }
+  ],
+  "sourceSHA256": "7d4eb746fc44f0c4eceb8f5679375c65d9c8408686c13961bd580284e5cc6fdc",
+  "releaseId": "7e1f0be24cd2d5848062c81b24b34069ff719dbc9d1f2273ea03109457c2c0db"
+}
