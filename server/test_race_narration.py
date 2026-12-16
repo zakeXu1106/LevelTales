@@ -1,0 +1,73 @@
+from array import array
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+from .test_provider_cosy import MockWS
+
+from . import race_narration as race
+
+
+def fake(sentence):
+    return array("h", [1200, -1200] * 6000).tobytes()
+
+
+class RaceNarrationTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.args = (root/"cache", root/"book", root/"complete.m4a")
+
+    def test_scope(self):
+        self.assertEqual(len(race.pages()), 12)
+        self.assertEqual(race.VOICE, "longhuhu_v3")
+        self.assertEqual(race.MODEL, "cosyvoice-v3-flash")
+
+    def test_official_wire_settings_and_pre_task_network_failure(self):
+        socket = MockWS()
+        with patch.dict("sys.modules", {"websocket": SimpleNamespace(create_connection=lambda *a, **k: socket)}):
+            race.live_fetch("fixture")(race.pages()[0])
+        params = socket.frames[0]["payload"]["parameters"]
+        self.assertEqual((params["voice"], params["format"], params["sample_rate"]), ("longhuhu_v3", "pcm", 24000))
+        self.assertEqual(socket.frames[1]["payload"]["input"]["text"], race.pages()[0])
+
+        def blocked(*args, **kwargs):
+            raise OSError
+
+        with patch.dict("sys.modules", {"websocket": SimpleNamespace(create_connection=blocked)}):
+            with self.assertRaises(race.ConnectionRejected):
+                race.build(*self.args, race.live_fetch("fixture"))
+        self.assertFalse(list(self.args[0].glob("*.pending")))
+
+    def test_silence_never_publishes(self):
+        with self.assertRaises(ValueError):
+            race.build(*self.args, lambda text: bytes(48000))
+        self.assertFalse(self.args[1].exists())
+        with self.assertRaises(ValueError):
+            race.build(*self.args, lambda text: self.fail("retried unexpectedly"))
+
+    @unittest.skipUnless(shutil.which("ffmpeg") or shutil.which("afconvert"), "needs AAC encoder")
+    def test_no_automatic_rebill_or_partial_edition(self):
+        calls = []
+
+        def interrupt(text):
+            calls.append(text)
+            if len(calls) == 4:
+                raise TimeoutError
+            return fake(text)
+
+        with self.assertRaises(TimeoutError):
+            race.build(*self.args, interrupt)
+        self.assertFalse(self.args[1].exists())
+        with self.assertRaisesRegex(ValueError, "第 4 页"):
+            race.build(*self.args, interrupt)
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(race.build(*self.args, interrupt, retry_uncertain=True), 9)
+        self.assertEqual(calls[4:], race.pages()[3:])
+        self.assertEqual(race.build(*self.args, self.fail), 0)
+        self.assertTrue(race.installed(self.args[1]))
+        self.assertTrue(self.args[2].stat().st_size > 512)
+        (self.args[1]/"1.m4a").write_bytes(b"invalid")
+        with self.assertRaises(ValueError):
+            race.build(*self.args, self.fail)

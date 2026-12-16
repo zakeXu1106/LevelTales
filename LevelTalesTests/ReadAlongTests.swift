@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import LevelTales
@@ -265,5 +266,44 @@ extension ReadAlongTests {
         XCTAssertTrue(story.accepts(manifest))
         manifest.variant = "dad"
         XCTAssertFalse(story.accepts(manifest))
+    }
+}
+
+extension ReadAlongTests {
+    func testBookOnlyNarrationNeedsExactTextAndAllVerifiedPages() throws {
+        let race = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "龟兔赛跑" })
+        let other = try XCTUnwrap(ReadAlongBook.classics.first { $0.language == "en-US" })
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bytes = Data("stubftyp-test".utf8)
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let entries = try race.pages.indices.map { index in
+            try bytes.write(to: folder.appending(path: "\(index + 1).m4a"))
+            return ReadAlongApprovedAudio.Manifest.Page(number: index + 1, starts: [0], seconds: 1.0,
+                                                        sha256: digest, format: "aac")
+        }
+        var manifest = ReadAlongApprovedAudio.Manifest(versionId: race.versionID, provider: "cosyvoice",
+            model: "test", voice: "test", locale: race.language, releaseId: digest, pages: entries,
+            variant: "book-default", textSHA256: "189823c6ad12ef04428b48eb32c5150496287686738320eafedf1bb10dc83f67",
+            displayName: "专属测试音")
+        let metadata = folder.appending(path: "manifest.json")
+        try JSONEncoder().encode(manifest).write(to: metadata)
+        let story = ReadAlongApprovedAudio.Story(version: race.versionID)
+        let special = try XCTUnwrap(ReadAlongApprovedAudio.BookDefault.load(story, folder: folder))
+        let audio = ListeningAudio(approved: story, pages: [], usePreview: true, bookDefault: special)
+        let selection = NarrationResolution(target: .init(role: .bedtime, accent: .us), original: audio)
+        XCTAssertEqual(selection.audio.title, "专属测试音")
+        XCTAssertEqual(selection.audio.timings?.count, 12)
+        XCTAssertEqual(selection.audio.track(page: 11)?.1, [0])
+        XCTAssertNil(selection.notice)
+        XCTAssertNil(ReadAlongApprovedAudio.BookDefault.load(.init(version: other.versionID), folder: folder))
+        manifest.textSHA256 = digest
+        try JSONEncoder().encode(manifest).write(to: metadata)
+        XCTAssertNil(ReadAlongApprovedAudio.BookDefault.load(story, folder: folder))
+        manifest.textSHA256 = "189823c6ad12ef04428b48eb32c5150496287686738320eafedf1bb10dc83f67"
+        try JSONEncoder().encode(manifest).write(to: metadata)
+        try Data("corrupt".utf8).write(to: folder.appending(path: "12.m4a"))
+        XCTAssertNil(ReadAlongApprovedAudio.BookDefault.load(story, folder: folder))
     }
 }

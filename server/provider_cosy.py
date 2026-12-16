@@ -107,7 +107,8 @@ class _DashScopeTransport:
             raise ProviderError("cosyvoice_invalid_response", retryable=True)
         return output
 
-    def synthesis(self, model: str, profile: str, text: str, language: str, speed: float) -> bytes:
+    def synthesis(self, model: str, profile: str, text: str, language: str, speed: float, *,
+                  raw_pcm: bool = False) -> bytes:
         # Load only for configured server-side synthesis. Fixture mode has no dependency.
         transport_errors: tuple[type[Exception], ...] = (OSError, TimeoutError)
         connect = self._connect_ws
@@ -142,7 +143,7 @@ class _DashScopeTransport:
                 redirect_limit=0, http_no_proxy=[HOST],
             )
             send("run-task", {**common, "input": {}, "parameters": {
-                "voice": profile, "format": "wav", "sample_rate": 24_000,
+                "voice": profile, "format": "pcm" if raw_pcm else "wav", "sample_rate": 24_000,
                 "text_type": "PlainText", "rate": speed, "language_hints": [language],
                 "volume": 50, "pitch": 1.0,
             }})

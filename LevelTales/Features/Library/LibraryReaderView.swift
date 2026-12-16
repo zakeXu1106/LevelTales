@@ -632,6 +632,10 @@ struct LibraryReaderView: View {
             if book.isOriginalReadAlong || !narrations.isEmpty || selectedEdition != nil {
                 Menu {
                     if book.isOriginalReadAlong {
+                        if let edition = ReadAlongApprovedAudio.BookDefault.edition(version: book.versionID,
+                                                                                  months: store.ageMonths) {
+                            Button(edition.name) { chooseSystem(nil) }
+                        }
                         ForEach(settings.options(book.narrationContext, months: store.ageMonths,
                                                  hasFamily: false), id: \.self) { role in
                             Button(role.title) { chooseSystem(role) }

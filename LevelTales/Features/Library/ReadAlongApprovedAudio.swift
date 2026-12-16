@@ -21,6 +21,8 @@ enum ReadAlongApprovedAudio {
         let pages: [Page]
         var variant: String? = nil
         var pageOnly: Bool? = nil
+        var textSHA256: String? = nil
+        var displayName: String? = nil
 
         func valid(revision: UUID, language: String, sentenceCounts: [Int]) -> Bool {
             versionId == revision && provider == "cosyvoice" && locale == language &&
@@ -34,6 +36,48 @@ enum ReadAlongApprovedAudio {
                         ReadAlongTimeline.sentence(at: 0, starts: page.starts) == 0 &&
                         (page.starts.last ?? .infinity) < page.seconds))
                 }
+        }
+    }
+
+    // A publisher-selected recording belongs to one exact text revision. Never expose
+    // it as a reusable family voice or as a global child narrator.
+    struct BookDefault {
+        let name: String
+        let tracks: [(URL, Manifest.Page)]
+
+        static func load(_ story: Story, folder: URL) -> Self? {
+            guard let book = ReadAlongBook.title(story.version),
+                  let data = try? Data(contentsOf: folder.appending(path: "manifest.json")),
+                  data.count < 65536, let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+                  manifest.variant == "book-default", let name = manifest.displayName, !name.isEmpty,
+                  manifest.valid(revision: story.version, language: story.language, sentenceCounts: story.sentenceCounts),
+                  let hash = manifest.textSHA256 else { return nil }
+            let text = book.pages.map { $0.text(language: book.language) }.joined(separator: "\n")
+            guard VerifiedAudioFile.matches(Data(text.utf8), digest: hash) else { return nil }
+            var result: [(URL, Manifest.Page)] = []
+            for page in manifest.pages {
+                let file = ReadAlongApprovedAudio.file(page, in: folder)
+                guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe),
+                      ReadAlongApprovedAudio.valid(bytes, for: page) else { return nil }
+                result.append((file, page))
+            }
+            return Self(name: name, tracks: result)
+        }
+
+        private static let bundled: [UUID: Self] = {
+            var result: [UUID: Self] = [:]
+            for entry in ReadAlongBook.classics {
+                let path = "Approved/" + entry.versionID.uuidString.lowercased() + "/book-default"
+                if let folder = ReadAlongBook.media(path) {
+                    result[entry.versionID] = load(Story(version: entry.versionID), folder: folder)
+                }
+            }
+            return result
+        }()
+
+        static func edition(version: UUID, months: Int?) -> Self? {
+            if let months, months < 24 { return nil }
+            return bundled[version]
         }
     }
 
@@ -312,12 +356,15 @@ struct AuditionTrack: Decodable {
 struct ListeningAudio {
     let approved: ReadAlongApprovedAudio.Story
     private let recording: RecordedStory?
+    let bookDefault: ReadAlongApprovedAudio.BookDefault?
     #if DEBUG
     private let preview: [PreviewNarration.Clip]?
     private let audition: [(URL, Double)]?
     #endif
 
-    init(approved: ReadAlongApprovedAudio.Story, pages: [String], usePreview: Bool) {
+    init(approved: ReadAlongApprovedAudio.Story, pages: [String], usePreview: Bool,
+         bookDefault: ReadAlongApprovedAudio.BookDefault? = nil) {
+        self.bookDefault = bookDefault
         self.approved = approved
         recording = approved.variant == nil && (!ProductScope.current.localPreview || usePreview)
             ? RecordedStory(version: approved.version, language: approved.language, text: pages) : nil
@@ -328,6 +375,7 @@ struct ListeningAudio {
     }
 
     var available: Bool {
+        if bookDefault != nil { return true }
         if let recording { return recording.available }
         #if DEBUG
         if ProductScope.current.localPreview { return audition != nil || preview != nil }
@@ -336,6 +384,7 @@ struct ListeningAudio {
     }
 
     var title: String {
+        if let bookDefault { return bookDefault.name }
         if let variant = approved.variant {
             return variant.title + (ProductScope.current.localPreview ? " · 试听版" : "")
         }
@@ -347,6 +396,7 @@ struct ListeningAudio {
     }
 
     var timings: [Double]? {
+        if let bookDefault { return bookDefault.tracks.map { $0.1.seconds } }
         if let recording { return recording.available ? recording.pages.compactMap(\.duration) : nil }
         #if DEBUG
         if ProductScope.current.localPreview { return audition?.map { $0.1 } ?? preview?.map(\.seconds) }
@@ -355,6 +405,11 @@ struct ListeningAudio {
     }
 
     func track(page: Int) -> (URL, [Double])? {
+        if let bookDefault {
+            guard bookDefault.tracks.indices.contains(page) else { return nil }
+            let (file, entry) = bookDefault.tracks[page]
+            return (file, entry.starts)
+        }
         if let recording { return recording.track(page) }
         #if DEBUG
         if ProductScope.current.localPreview {
@@ -376,7 +431,7 @@ struct NarrationResolution {
     init(target: NarrationVariant, original: ListeningAudio, demoFamily: Bool = false) {
         self.target = target
         self.demoFamily = demoFamily
-        if original.approved.isBundled && !demoFamily {
+        if original.approved.isBundled && !demoFamily && original.bookDefault == nil {
             for choice in target.candidates {
                 var asset = original.approved
                 asset.variant = choice
@@ -391,7 +446,7 @@ struct NarrationResolution {
     }
 
     var notice: String? {
-        guard !demoFamily, audio.approved.isBundled, audio.approved.variant?.key != target.key else { return nil }
+        guard !demoFamily, audio.bookDefault == nil, audio.approved.isBundled, audio.approved.variant?.key != target.key else { return nil }
         if !audio.available { return target.title + "尚未下载" }
         if audio.approved.variant?.role == target.role { return "主音色暂不可用，使用同角色备用音色" }
         return target.title + "暂不可用，改用" + audio.title

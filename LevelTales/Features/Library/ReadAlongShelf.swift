@@ -58,6 +58,11 @@ extension LibraryBook {
         demoFamily = ProductScope.current.localPreview && manual == nil &&
             settings.choices[narrationContext.key] == nil && PreviewVoicesStore.shared.role(for: versionID) != nil
         #endif
+        if manual == nil, !demoFamily, settings.choices[narrationContext.key] == nil,
+           let special = ReadAlongApprovedAudio.BookDefault.edition(version: versionID, months: months) {
+            let audio = ListeningAudio(approved: approvedNarration, pages: pages, usePreview: false, bookDefault: special)
+            return NarrationResolution(target: choice, original: audio)
+        }
         return NarrationResolution(target: choice, original: listeningAudio, demoFamily: demoFamily)
     }
 
