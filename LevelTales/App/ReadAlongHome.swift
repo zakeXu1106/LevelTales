@@ -93,7 +93,7 @@ struct ReadAlongHome<Parent: View>: View {
 
     private func recommendation(on date: Date) -> UUID? {
         let candidates = books.compactMap { book -> ReadAlongEditorial.Candidate? in
-            guard book.isOriginalReadAlong else { return nil }
+            guard ReadAlongBook.shelfVersions.contains(book.versionID) else { return nil }
             let age: ReadAlongAgeFilter = book.maxAgeMonths < 36 ? .younger : book.minAgeMonths >= 36 ? .older : .all
             return .init(id: book.id, revision: book.versionID, language: .init(locale: book.language), age: age)
         }
@@ -124,7 +124,7 @@ struct ReadAlongHome<Parent: View>: View {
                 }
                 StoryCreationActions(store: store)
                 NavigationLink { shelf(suggestion) } label: {
-                    StoryDestination(title: "选一本绘本", note: "中文和英文故事", symbol: "books.vertical.fill",
+                    StoryDestination(title: "选一本绘本", note: client.fullCatalogAccess ? "经典寓言 · 真人原声" : "中文和英文故事", symbol: "books.vertical.fill",
                                      color: .orange, surface: SproutTheme.day.cream)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
                 HStack(spacing: 12) {
@@ -476,8 +476,10 @@ extension LibraryStore {
     var readAlongBooks: [LibraryBook] {
         books.filter { book in
             guard ReadAlongHomePresentation.canAccess(owner: book.cloudOwner, current: FamilyVoiceClient.shared.narrationCacheScope) else { return false }
-            return ReadAlongBook.title(book.versionID) != nil ||
-                (book.shelvedAt != nil && !LibraryTemplate.adventures.contains { $0.versionID == book.versionID })
+            if book.isOriginalReadAlong {
+                return ReadAlongBook.shelfVersions.contains(book.versionID) || book.shelvedAt != nil
+            }
+            return book.shelvedAt != nil && !LibraryTemplate.adventures.contains { $0.versionID == book.versionID }
         }
     }
 
@@ -498,7 +500,11 @@ struct ReadAlongCover: View {
         Color.clear.aspectRatio(ratio, contentMode: .fit)
             .overlay {
                 if let image = coverImage {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    if ReadAlongBook.title(book.versionID)?.reader != nil {
+                        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
+                    } else {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    }
                 } else {
                     StoryPageArtwork(profileID: profile, bookID: book.id, versionID: book.versionID, page: 0,
                                      fallbackStyle: book.art)

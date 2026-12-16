@@ -11,11 +11,10 @@ import re
 import subprocess
 import wave
 
-from .core import APIError
+from .core import APIError, read_along_books
 from .provider import ProviderError, _pcm, quality_check
 from .provider_cosy import MODELS, _DashScopeTransport, _language
 
-SOURCE = Path(__file__).resolve().parents[1] / "seed" / "read_along.json"
 DEFAULT_MODEL = "cosyvoice-v2"
 DEFAULT_VOICE = "longxiaochun_v2"
 MAX_PAGE_BYTES = 3 * 1024 * 1024
@@ -24,7 +23,8 @@ ROWS = {"pace", "phrasing", "expression"}
 
 
 def books():
-    return {book["versionID"]: book for book in json.loads(SOURCE.read_text(encoding="utf-8"))}
+    # Do not send the recorded collections through the paid system-voice renderer.
+    return {book["versionID"]: book for book in read_along_books() if "reader" not in book}
 
 
 def _read_json(path, limit):

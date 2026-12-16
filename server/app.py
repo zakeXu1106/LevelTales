@@ -285,7 +285,7 @@ def main(argv=None):
     record.add_argument("--revision", required=True)
     commands.add_parser("check-cosyvoice", help="check older active CosyVoice models without synthesizing audio")
     commands.add_parser("seed", help="install original, licensed demo books")
-    commands.add_parser("seed-read-along", help="install the ten iOS read-along books")
+    commands.add_parser("seed-read-along", help="install read-along books, including earlier editions")
     provision = commands.add_parser("provision", help="issue a private, temporary test credential")
     provision.add_argument("--role", choices=sorted(core.ROLES), required=True)
     provision.add_argument("--verified-adult", action="store_true",

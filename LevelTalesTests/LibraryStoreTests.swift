@@ -161,3 +161,20 @@ extension LibraryStoreTests {
     }
 }
 #endif
+
+extension LibraryStoreTests {
+    @MainActor
+    func testEarlierFavoriteSurvivesWithoutExpandingCuratedShelf() throws {
+        let store = LibraryStore(inMemory: true)
+        let old = try XCTUnwrap(store.books.first {
+            $0.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains($0.versionID)
+        })
+        XCTAssertEqual(store.playableReadAlongBooks(signedIn: true).filter(\.isOriginalReadAlong).count, 12)
+        XCTAssertEqual(store.playableReadAlongBooks(signedIn: false).filter(\.isOriginalReadAlong).count, 3)
+        store.toggleShelf(old)
+        let visible = store.playableReadAlongBooks(signedIn: true)
+        XCTAssertTrue(visible.contains { $0.versionID == old.versionID && $0.shelvedAt != nil })
+        XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains($0.versionID) }.count, 12)
+        XCTAssertFalse(store.playableReadAlongBooks(signedIn: false).contains { $0.versionID == old.versionID })
+    }
+}

@@ -21,6 +21,7 @@ struct ReadAlongCoReading: View {
     @State private var savedCount: Int?
     @State private var narrator = DevicePageNarrator()
     @State private var sample: Task<Void, Never>?
+    @State private var excerpt: AVPlayer?
     @State private var problem: String?
 
     private let pages: [[String]]
@@ -149,6 +150,23 @@ struct ReadAlongCoReading: View {
 
     private func playExample() {
         stopExample()
+        problem = nil
+        let audio = book.listeningAudio
+        if audio.available {
+            guard let (url, starts) = audio.track(page: cursor.page),
+                  let durations = audio.timings, durations.indices.contains(cursor.page),
+                  let range = ReadAlongTimeline.sentenceRange(cursor.sentence, starts: starts, duration: durations[cursor.page])
+            else { problem = "这句旁白暂时无法示范。"; return }
+            let item = AVPlayerItem(url: url)
+            item.forwardPlaybackEndTime = CMTime(seconds: range.upperBound, preferredTimescale: 600)
+            let player = AVPlayer(playerItem: item)
+            player.volume = 0.18
+            player.seek(to: CMTime(seconds: range.lowerBound, preferredTimescale: 600),
+                        toleranceBefore: .zero, toleranceAfter: .zero)
+            excerpt = player
+            player.play()
+            return
+        }
         let text = pages[cursor.page][cursor.sentence]
         sample = Task {
             do { try await narrator.speak(text, language: book.language, volume: 0.18) }
@@ -157,6 +175,8 @@ struct ReadAlongCoReading: View {
     }
 
     private func stopExample() {
+        excerpt?.pause()
+        excerpt = nil
         sample?.cancel()
         sample = nil
         narrator.stop()

@@ -117,3 +117,60 @@ extension ReadAlongTests {
     }
     #endif
 }
+
+extension ReadAlongTests {
+    func testCuratedShelfHasBothClassicsAndTwoRecordedBooksPerLanguage() {
+        XCTAssertEqual(ReadAlongBook.shelfVersions.count, 12)
+        XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 19)
+        XCTAssertTrue(ReadAlongCatalogAccess.previewRevisions.isSubset(of: ReadAlongBook.shelfVersions))
+        for locale in ["en-US", "zh-CN"] {
+            let books = ReadAlongBook.shelf.filter { $0.language == locale }
+            XCTAssertEqual(books.count, 6)
+            XCTAssertEqual(books.compactMap(\.storyCode).sorted(), ["0004", "0008"])
+            for classic in ReadAlongBook.classics where classic.language == locale {
+                XCTAssertTrue(books.contains { $0.versionID == classic.versionID })
+                XCTAssertEqual(ReadAlongBook.title(classic.versionID)?.title, classic.title)
+            }
+        }
+        for book in ReadAlongBook.bundled {
+            XCTAssertEqual(ReadAlongBook.title(book.versionID)?.id, book.id)
+        }
+    }
+
+    func testOriginalRecordingsMatchEveryPageInBothBuilds() throws {
+        XCTAssertEqual(ReadAlongBook.recordings.count, 4)
+        for entry in ReadAlongBook.recordings {
+            let pages = entry.pages.map { $0.text(language: entry.language) }
+            let story = ReadAlongApprovedAudio.Story(version: entry.versionID)
+            let audio = ListeningAudio(approved: story, pages: pages, usePreview: true)
+            XCTAssertTrue(audio.available)
+            XCTAssertTrue(audio.title.contains(try XCTUnwrap(entry.reader)))
+            XCTAssertEqual(audio.timings?.count, 8)
+            for (index, page) in entry.pages.enumerated() {
+                XCTAssertNotNil(ReadAlongBook.media(page.art))
+                let (url, starts) = try XCTUnwrap(audio.track(page: index))
+                XCTAssertEqual(url.pathExtension, "mp3")
+                XCTAssertEqual(starts.count, ReadAlongTimeline.sentences(pages[index]).count)
+                XCTAssertTrue(VerifiedAudioFile.matches(url, digest: try XCTUnwrap(page.sha256)))
+            }
+            XCTAssertNil(audio.track(page: pages.count))
+            XCTAssertNil(audio.track(page: -1))
+            let partial = ListeningAudio(approved: story, pages: Array(pages.dropLast()), usePreview: true)
+            XCTAssertFalse(partial.available)
+            XCTAssertNil(partial.track(page: 0))
+            let another = ListeningAudio(approved: .init(version: UUID()), pages: pages, usePreview: true)
+            XCTAssertFalse(another.available)
+        }
+    }
+}
+
+extension ReadAlongTests {
+    func testCoReadingExcerptStopsAtNextSentenceOrPageEnd() {
+        let starts = [0.0, 4.16]
+        XCTAssertEqual(ReadAlongTimeline.sentenceRange(0, starts: starts, duration: 7.39), 0..<4.16)
+        XCTAssertEqual(ReadAlongTimeline.sentenceRange(1, starts: starts, duration: 7.39), 4.16..<7.39)
+        XCTAssertNil(ReadAlongTimeline.sentenceRange(2, starts: starts, duration: 7.39))
+        XCTAssertNil(ReadAlongTimeline.sentenceRange(0, starts: [0, 2, 1], duration: 3))
+        XCTAssertNil(ReadAlongTimeline.sentenceRange(0, starts: starts, duration: 4))
+    }
+}

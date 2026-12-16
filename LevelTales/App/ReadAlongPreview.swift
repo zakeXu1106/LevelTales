@@ -3,11 +3,7 @@ import Foundation
 
 /// Only bundled, reviewed sentences and illustrations can reach the preview shelf.
 struct PreviewStory {
-    static let classics: [ReadAlongBook] = {
-        guard let url = ReadAlongBook.media("Classics/stories.json"),
-              let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([ReadAlongBook].self, from: data)) ?? []
-    }()
+    static let classics = ReadAlongBook.classics
 
     struct Page {
         let outline: String
@@ -243,7 +239,7 @@ struct PreviewStoryStudio: View {
             Label("本机体验 · 使用现有故事，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             shelf("经典寓言", icon: "star.fill", books: PreviewStory.classics)
-            shelf("小芽原创", icon: "books.vertical.fill", books: ReadAlongBook.bundled)
+            shelf("小芽原创", icon: "books.vertical.fill", books: ReadAlongBook.selectedOriginals)
         }
     }
 

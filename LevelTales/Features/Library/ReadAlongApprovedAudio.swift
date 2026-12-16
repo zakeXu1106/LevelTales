@@ -233,21 +233,55 @@ enum PreviewNarration {
 }
 #endif
 
+/// Never resolve human recordings by a matching phrase or a family voice identifier.
+private struct RecordedStory {
+    let reader: String
+    let pages: [ReadAlongBook.Page]
+
+    init?(version: UUID, language: String, text: [String]) {
+        guard let item = ReadAlongBook.recordings.first(where: { $0.versionID == version }),
+              let name = item.reader, !name.isEmpty, item.language == language,
+              !item.pages.isEmpty, item.pages.map({ $0.text(language: language) }) == text else { return nil }
+        reader = name
+        pages = item.pages
+    }
+
+    var available: Bool {
+        pages.allSatisfy { page in
+            guard let duration = page.duration, duration.isFinite, duration > 0,
+                  let last = page.starts.last, last < duration, page.starts.count == page.sentences.count,
+                  ReadAlongTimeline.sentence(at: 0, starts: page.starts) == 0,
+                  let digest = page.sha256, let url = ReadAlongBook.media(page.audio) else { return false }
+            return VerifiedAudioFile.matches(url, digest: digest)
+        }
+    }
+
+    func track(_ index: Int) -> (URL, [Double])? {
+        guard pages.indices.contains(index), let url = ReadAlongBook.media(pages[index].audio),
+              let digest = pages[index].sha256, VerifiedAudioFile.matches(url, digest: digest) else { return nil }
+        return (url, pages[index].starts)
+    }
+}
+
 /// Select an entire edition before playback. Missing pages must not silently change voices.
 struct ListeningAudio {
     let approved: ReadAlongApprovedAudio.Story
+    private let recording: RecordedStory?
     #if DEBUG
     private let preview: [PreviewNarration.Clip]?
     #endif
 
     init(approved: ReadAlongApprovedAudio.Story, pages: [String], usePreview: Bool) {
         self.approved = approved
+        recording = !ProductScope.current.localPreview || usePreview
+            ? RecordedStory(version: approved.version, language: approved.language, text: pages) : nil
         #if DEBUG
-        preview = usePreview ? PreviewNarration.edition(language: approved.language, pages: pages) : nil
+        preview = usePreview && recording == nil ? PreviewNarration.edition(language: approved.language, pages: pages) : nil
         #endif
     }
 
     var available: Bool {
+        if let recording { return recording.available }
         #if DEBUG
         if ProductScope.current.localPreview { return preview != nil }
         #endif
@@ -255,6 +289,7 @@ struct ListeningAudio {
     }
 
     var title: String {
+        if let recording { return "真人朗读 · " + recording.reader }
         #if DEBUG
         if preview != nil { return approved.language == "zh-CN" ? "故事女声 · 中文试听版" : "故事女声 · 英文试听版" }
         #endif
@@ -262,6 +297,7 @@ struct ListeningAudio {
     }
 
     var timings: [Double]? {
+        if let recording { return recording.available ? recording.pages.compactMap(\.duration) : nil }
         #if DEBUG
         if ProductScope.current.localPreview { return preview?.map(\.seconds) }
         #endif
@@ -269,6 +305,7 @@ struct ListeningAudio {
     }
 
     func track(page: Int) -> (URL, [Double])? {
+        if let recording { return recording.track(page) }
         #if DEBUG
         if ProductScope.current.localPreview {
             guard let preview, preview.indices.contains(page), let file = preview[page].url,

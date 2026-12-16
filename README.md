@@ -1,6 +1,6 @@
 # 小芽伴读 · LevelTales
 
-在 iPhone 上一起听绘本、创作故事和亲子共读。内置中文 6 本和英文 5 本，常规模式下游客可读其中 3 本。阅读记录只存本机。家长可以选择连接私有家庭服务，管理书架、声音授权和有声版。默认服务使用本地合成测试音。V1.7 提供百炼 CosyVoice 服务端适配器，实际克隆联调仍待配置和验收。
+在 iPhone 上一起听绘本、创作故事和亲子共读。现有绘本架展示中文 6 本和英文 6 本，常规模式下游客可读其中 3 本。阅读记录只存本机。家长可以选择连接私有家庭服务，管理书架、声音授权和有声版。默认服务使用本地合成测试音。V1.7 提供百炼 CosyVoice 服务端适配器，实际克隆联调仍待配置和验收。
 
 ## 在 iPhone 模拟器查看
 
@@ -10,13 +10,13 @@
 
 1. 在 Mac 安装带 iOS 26 SDK 的 Xcode，并在 Settings → Components 安装 iOS 26 模拟器。
 2. 在包含本次修改的工作区打开 `LevelTales.xcodeproj`，选择 LevelTales scheme 与 iPhone 模拟器，按 ⌘R。
-3. 免登录体验中，打开《小兔借月光》或 The Button Moon，点「开始听」，默认使用随包的中英文故事女声。点页码右侧的倍速可选 0.8×、1.0×、1.2×，与家长收听设置同步。正式模式仍需审核音轨，缺少时可手动选择临时设备朗读。
+3. 免登录体验中，从「书架 → 现有绘本」或首页「选一本绘本」进入。选择中文或英文，每种语言都有《龟兔赛跑》《乌鸦喝水》、2 本[真人原声](LevelTales/ReadAlongMedia/Storybooks/CREDITS.md)和 2 本小芽原创。先听《山羊、野狗和水牛》及 Goat, Dog, and Cow，再听低龄动作问答《你在做什么？》及 What are you doing?。原声随包，离线可用。其余绘本体验版使用合成故事女声，正式模式需审核音轨或手动选择临时设备朗读。点页码右侧可切换 0.8×、1.0×、1.2×。
 4. 点「给孩子编故事」，过家长门，选中英文、6/8/12 页。点「经典寓言」中的《龟兔赛跑》或《乌鸦喝水》，也可选「小芽原创」。查看大纲、插图和全文，精简各页并确认加入「我的作品」。详见[选材与音源说明](docs/11-经典绘本与试听音源.md)。在「用我的声音讲」启用角色后，可在绘本详情选家人示例音色，使用临时设备朗读。点「恢复默认朗读」可换回故事女声。体验不执行在线生成、录音、上传、克隆或实际交易。
 5. 按 ⌘U 运行原生 XCTest。需要回归旧启动页时，在 Scheme → Run → Arguments 添加 `--legacy-launch`。Debug 可配合 `--model-available` 或 `--model-unavailable` 复核旧的 P01、P15。
 
 ## V1.8 测试版验收
 
-2026-12-15 在 Linux 通过 91 项 Python 测试。可移植 Swift 测试在 Debug 下通过 109 项，在 Release 下通过 104 项，两组有重叠。Swift 6.2.3 全源语法解析通过，550 个试听音频文件通过解码、时长、静音和摘要检查。iOS SDK 构建、真机测试、StoreKit 沙盒和正式模型联调待验。见[测试矩阵](docs/07-测试与验收.md)。
+2026-12-16 在 Linux 通过 93 项 Python 测试。可移植 Swift 测试在 Debug 下通过 112 项，在 Release 下通过 107 项，两组有重叠。Swift 6.2.3 全源语法解析通过，32 段真人录音通过解码及时间轴检查，录音与 16 张插图均核对了上游文件摘要。iOS SDK 构建、真机测试、StoreKit 沙盒和正式模型联调待验。见[测试矩阵](docs/07-测试与验收.md)。
 
 联调真实账号、云端功能和 StoreKit 前，先关闭免登录体验。请同步升级客户端和家庭服务。先备份数据库及私有素材，再按下文初始化数据库升级表结构。旧客户端缺少新版审核凭据，无法提交审核。《月亮的小被子》已配齐 [12 张原创插图](LevelTales/ReadAlongMedia/11)。正式旁白与 5–10 分钟时长待验。
 
@@ -193,7 +193,7 @@ python3 -m server.app --db .leveltales-local/family.sqlite3 seed-read-along
 python3 -m server.app --db .leveltales-local/family.sqlite3 serve
 ```
 
-另开终端运行 `python3 -m server.app --db .leveltales-local/family.sqlite3 worker`。已审核的整书旁白包可脱离家庭服务播放。缺包时需主动选择临时设备朗读。服务默认使用模拟绘本和音色供应商。编辑过的文字会重新通过内容及适龄检查，改动页的插图需要重新生成和审核。服务端的 `seed-read-along` 会开启声音名额检查。独立开发库也可通过 `LEVELTALES_READ_ALONG=1` 启用这项检查。
+另开终端运行 `python3 -m server.app --db .leveltales-local/family.sqlite3 worker`。已审核的整书旁白包可脱离家庭服务播放。缺包时需主动选择临时设备朗读。服务默认使用模拟绘本和音色供应商。编辑过的文字会重新通过内容及适龄检查，改动页的插图需要重新生成和审核。服务端升级后重新执行 `seed-read-along`，保留 `seed/read_along.json` 和 `LevelTales/ReadAlongMedia/{Classics,Storybooks}/stories.json`。它会开启声音名额检查，登记 12 本当期书目和 7 本旧版书目。独立开发库也可通过 `LEVELTALES_READ_ALONG=1` 启用这项检查。
 
 每个家庭第一本 AI 绘本完整免费，并可克隆 1 位家人。大纲免费，确认成品生成时暂占名额，上架后实扣，失败或放弃会释放。成品确认前可整本重走最多三次，不另收费。买断可启用内置家庭旁白，并通过服务端 `LEVELTALES_PAID_STORIES`、`LEVELTALES_PAID_VOICES` 配置总额度。家庭旁白离线缓存受 V1.7 的授权期限限制。设备预生成旁白按绘本内容和设备旁白版本保存在本机。新生成的设备旁白依赖 iPhone 提供对应语言的本机朗读声音。
 

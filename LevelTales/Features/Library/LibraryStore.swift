@@ -64,7 +64,7 @@ final class LibraryStore: ObservableObject {
             for item in LibraryTemplate.originals + LibraryTemplate.adventures where !versions.contains(item.versionID) {
                 context.insert(item.makeBook())
             }
-            for item in ReadAlongBook.bundled where !versions.contains(item.versionID) {
+            for item in ReadAlongBook.inventory where !versions.contains(item.versionID) {
                 let book = LibraryBook(id: item.id, versionID: item.versionID, title: item.title,
                     language: item.language, minAgeMonths: item.ageBand == "0–3" ? 0 : 36,
                     maxAgeMonths: item.ageBand == "0–3" ? 35 : 71,

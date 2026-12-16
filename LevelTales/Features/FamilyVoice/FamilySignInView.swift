@@ -176,7 +176,7 @@ struct FamilySignInView: View {
 
     private var signInSection: some View {
         Section("Apple 账号") {
-            Text(family.catalogSignedIn ? "已登录，全部内置绘本已解锁。" : "登录后可收听全部 11 本内置绘本。")
+            Text(family.catalogSignedIn ? "已登录，全部内置绘本已解锁。" : "登录后可收听全部 \(ReadAlongBook.shelf.count) 本内置绘本。")
             if loadingChallenge {
                 ProgressView("正在准备 Apple 登录")
             } else {

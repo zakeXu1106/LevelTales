@@ -170,8 +170,12 @@ struct ReadAlongHomeTile: View {
                         .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                     Text("\(book.readAlongAge) · \(book.pages.count) 页").font(SproutTheme.meta)
                         .foregroundStyle(theme.secondary)
-                    Text(ReadAlongDuration.label(book, profile: store.family?.profileID))
-                        .font(SproutTheme.meta).foregroundStyle(theme.secondary)
+                    HStack(spacing: 5) {
+                        if ReadAlongBook.title(book.versionID)?.reader != nil {
+                            Text("真人原声").bold().foregroundStyle(theme.accent)
+                        }
+                        Text(ReadAlongDuration.label(book, profile: store.family?.profileID))
+                    }.font(SproutTheme.meta).foregroundStyle(theme.secondary)
                     progress
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -280,7 +284,7 @@ struct ReadAlongShelf<Creation: View>: View {
     private var shelfBooks: [LibraryBook] {
         store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).filter { book in
             if isExistingCatalog {
-                return book.isOriginalReadAlong && language.includes(.init(locale: book.language))
+                return ReadAlongBook.shelfVersions.contains(book.versionID) && language.includes(.init(locale: book.language))
             }
             if isCreatedShelf {
                 // Keep precisely the publication boundary of the existing My Works route.
@@ -289,6 +293,7 @@ struct ReadAlongShelf<Creation: View>: View {
                     (!isSourceChooser || language.includes(.init(locale: book.language)))
             }
             if favoritesOnly { return book.shelvedAt != nil }
+            if book.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains(book.versionID) { return false }
             return topic.map { ReadAlongTopic(category: book.category) == $0 } ?? true
         }
     }
@@ -478,7 +483,10 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var bookGrid: some View {
-        let matches = filtered
+        let candidates = filtered
+        let matches = isExistingCatalog
+            ? ReadAlongBook.shelf.compactMap { entry in candidates.first { $0.versionID == entry.versionID } }
+            : candidates
         let visits = store.visits.filter {
             $0.profileID == store.family?.profileID && $0.remoteScope == nil && $0.finishedAt == nil &&
                 ($0.page > 0 || $0.position > 0)
@@ -590,6 +598,16 @@ struct ReadAlongBookDetails: View {
                     .frame(minHeight: 48)
                 ParentAccessLink("举报绘本", systemImage: "flag.fill") { ReadAlongReportView(book: book.id, version: book.versionID) }
                     .frame(minHeight: 48)
+                if let item = ReadAlongBook.title(book.versionID), let code = item.storyCode {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("African Storybook · Global ASP " + code).bold()
+                        Text(item.source)
+                        Text("按录音校对文字和分句，插图与录音保留原作。")
+                        Text("CC BY 3.0 · creativecommons.org/licenses/by/3.0/")
+                        Text("github.com/global-asp")
+                    }.font(SproutTheme.meta).foregroundStyle(theme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let problem { SproutMessage(text: problem) }
             }.padding(16).frame(maxWidth: 580).frame(maxWidth: .infinity)
         }

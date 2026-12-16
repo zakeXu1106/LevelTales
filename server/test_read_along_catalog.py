@@ -47,3 +47,39 @@ class CatalogTests(TestCase):
                 self.assertTrue(art.startswith(b"\xff\xd8") and art.endswith(b"\xff\xd9"))
                 self.assertGreater(len(audio), 1000)
                 self.assertEqual(audio[4:8], b"ftyp")
+
+    def test_open_recordings_have_attribution_and_do_not_use_system_rendering(self):
+        from server import core, read_along_narration
+
+        media = Path(__file__).resolve().parents[1] / "LevelTales/ReadAlongMedia"
+        credits = (media / "Storybooks/CREDITS.md").read_text()
+        self.assertIn("https://creativecommons.org/licenses/by/3.0/", credits)
+        recorded = [b for b in core.read_along_books() if "reader" in b]
+        self.assertEqual(Counter((b["language"], b["storyCode"]) for b in recorded),
+                         Counter((lang, code) for lang in ("zh-CN", "en-US") for code in ("0004", "0008")))
+        for book in recorded:
+            self.assertNotIn(book["versionID"], read_along_narration.books())
+            self.assertIn(book["reader"], book["source"])
+            self.assertIn(book["source"], credits)
+            self.assertEqual(len(book["pages"]), 8)
+            for page in book["pages"]:
+                self.assertEqual(hashlib.sha256((media / page["audio"]).read_bytes()).hexdigest(), page["sha256"])
+                self.assertTrue((media / page["art"]).read_bytes().startswith(b"\xff\xd8"))
+                self.assertEqual(len(page["starts"]), len(page["sentences"]))
+                self.assertLess(page["starts"][-1], page["duration"])
+
+    def test_seed_keeps_open_recording_licenses_separate_from_originals(self):
+        from contextlib import closing
+        from server import app, core
+
+        with closing(core.connect(":memory:")) as db:
+            app.install(db)
+            core.seed_read_along(db)
+            core.seed_read_along(db)
+            records = db.execute("SELECT b.current_version_id, l.holder, l.source FROM book b "
+                                 "JOIN license l ON b.license_id = l.id WHERE l.source LIKE 'African Storybook%'").fetchall()
+            self.assertEqual(len(records), 4)
+            for version, holder, source in records:
+                original = next(b for b in core.read_along_books() if b["versionID"] == version)
+                self.assertEqual(holder, original["source"])
+                self.assertIn("CC BY 3.0", source)

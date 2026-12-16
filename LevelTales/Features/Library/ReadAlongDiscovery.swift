@@ -10,7 +10,7 @@ enum ReadAlongLanguage: String, CaseIterable, Identifiable, Codable {
 }
 
 enum ReadAlongCatalogAccess {
-    static let previewMessage = "试听 3 本 · 登录后解锁全部 11 本"
+    static let previewMessage = "试听 3 本 · 登录后解锁全部 \(ReadAlongBook.shelf.count) 本"
     static let previewRevisions: Set<UUID> = Set([
         "63b8939c-185b-44d5-8c1e-8b8479630001",
         "63b8939c-185b-44d5-8c1e-8b8479630005",

@@ -1,0 +1,458 @@
+[
+  {
+    "id": "76494eb4-e28f-5c66-a2e5-f64c3c724ae2",
+    "versionID": "5e0dd8bd-2367-55ef-8ff6-227c98f30241",
+    "title": "山羊、野狗和水牛",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "文 Fabian Wakholi · 图 Marleen Visser, Ingrid Schechter · 中译 dohliam · 朗读 Xingxing (Winny) Wang",
+    "reader": "Xingxing (Winny) Wang",
+    "storyCode": "0004",
+    "voiceId": "asp-zh",
+    "pages": [
+      {
+        "sentences": [
+          "山羊、野狗和水牛是很要好的朋友。",
+          "有一天，他们一起坐出租车。"
+        ],
+        "art": "Storybooks/art/0004/02.jpg",
+        "starts": [
+          0,
+          4.16
+        ],
+        "duration": 7.418776,
+        "audio": "Storybooks/zh/0004/02.mp3",
+        "sha256": "68a9128741935a053288324c28f805f0ffb97976960717573a03295aab8831a2"
+      },
+      {
+        "sentences": [
+          "当他们到了目的地的时候，司机叫他们交车费。",
+          "水牛把她自己的那份交了。"
+        ],
+        "art": "Storybooks/art/0004/03.jpg",
+        "starts": [
+          0,
+          5.24
+        ],
+        "duration": 8.202449,
+        "audio": "Storybooks/zh/0004/03.mp3",
+        "sha256": "3fd38971ea0a604686459c13ea3d041a562a79281033132304a6ed24ba063d1c"
+      },
+      {
+        "sentences": [
+          "野狗没有带零钱，所以他就多给了一点儿。"
+        ],
+        "art": "Storybooks/art/0004/04.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 4.493061,
+        "audio": "Storybooks/zh/0004/04.mp3",
+        "sha256": "cea1711625ea2e94fc9c2f6aa8b879206988d5b13e624e781a1f21301fb5dd66"
+      },
+      {
+        "sentences": [
+          "司机正要找钱给野狗，没想到山羊没有给钱就跑掉了。"
+        ],
+        "art": "Storybooks/art/0004/05.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 6.478367,
+        "audio": "Storybooks/zh/0004/05.mp3",
+        "sha256": "e238a6b4fc9f68a12328291365c67f2d124e60ea6ff673b5ffc6341a79f19fa8"
+      },
+      {
+        "sentences": [
+          "司机很生气，结果他没有给野狗找钱就开走了。"
+        ],
+        "art": "Storybooks/art/0004/06.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 5.407347,
+        "audio": "Storybooks/zh/0004/06.mp3",
+        "sha256": "ead8f4957bcf3eca88bb047e3b31976def9722817ef7d34a44d878914cf752a8"
+      },
+      {
+        "sentences": [
+          "所以，现在你可以看到野狗看到车子就拼命追上去，因为他想叫司机给他找钱。"
+        ],
+        "art": "Storybooks/art/0004/07.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 8.542041,
+        "audio": "Storybooks/zh/0004/07.mp3",
+        "sha256": "59884319e599be771cd6a0e7e7f12de96a32c05e755628a37cddd7c1efe0caea"
+      },
+      {
+        "sentences": [
+          "山羊呢，一听到有车来就吓得赶快逃走，因为她怕没交车费被人抓起来。"
+        ],
+        "art": "Storybooks/art/0004/08.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 8.097959,
+        "audio": "Storybooks/zh/0004/08.mp3",
+        "sha256": "9a4abbb7264682330e8da3774d285f038fb186877546d2f66a264a6d16139336"
+      },
+      {
+        "sentences": [
+          "可是水牛听到车来一点儿都不急。",
+          "她不慌不忙地过马路，因为她知道她已经把她那份车钱交完了。"
+        ],
+        "art": "Storybooks/art/0004/09.jpg",
+        "starts": [
+          0,
+          3.08
+        ],
+        "duration": 9.952653,
+        "audio": "Storybooks/zh/0004/09.mp3",
+        "sha256": "3c29f0164bf8ace98755a4cdbe2d9fdb18e50116cec2a83d35f9475d97634f27"
+      }
+    ]
+  },
+  {
+    "id": "79c7d0bd-f8e6-5a6b-92cf-6058b1adf618",
+    "versionID": "a49299ac-22f7-58bc-b64d-35fe96125aa2",
+    "title": "Goat, Dog, and Cow",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "文 Fabian Wakholi · 图 Marleen Visser, Ingrid Schechter · 朗读 Darshan Soni",
+    "reader": "Darshan Soni",
+    "storyCode": "0004",
+    "voiceId": "asp-en",
+    "pages": [
+      {
+        "sentences": [
+          "Goat, Dog, and Cow were great friends.",
+          "One day they went on a journey in a taxi."
+        ],
+        "art": "Storybooks/art/0004/02.jpg",
+        "starts": [
+          0,
+          3.86
+        ],
+        "duration": 8.088,
+        "audio": "Storybooks/en/0004/02.mp3",
+        "sha256": "64ff568fa8e14504bd10956dc367f1dff090f19155f73c43c80515eb67671f20"
+      },
+      {
+        "sentences": [
+          "When they reached the end of their journey, the driver asked them to pay their fares.",
+          "Cow paid her fare."
+        ],
+        "art": "Storybooks/art/0004/03.jpg",
+        "starts": [
+          0,
+          4.95
+        ],
+        "duration": 7.944,
+        "audio": "Storybooks/en/0004/03.mp3",
+        "sha256": "09387acb4088b4234da01596c21d20b30beab2b851fdbc0530a952d1f2d1ce82"
+      },
+      {
+        "sentences": [
+          "Dog paid a bit extra, because he did not have the correct money."
+        ],
+        "art": "Storybooks/art/0004/04.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 5.64,
+        "audio": "Storybooks/en/0004/04.mp3",
+        "sha256": "9c71d5ad4659ac651f4e60a7b7afbc5c544c8a77fd03e3bbde5b0a84e64c607f"
+      },
+      {
+        "sentences": [
+          "The driver was about to give Dog his change when Goat ran away without paying anything."
+        ],
+        "art": "Storybooks/art/0004/05.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 7.464,
+        "audio": "Storybooks/en/0004/05.mp3",
+        "sha256": "05b11430b56852ac2f17c53c5a6d6c83b400b2cbaf4e0ef7381f3e414ed57323"
+      },
+      {
+        "sentences": [
+          "The driver was very annoyed.",
+          "He drove away without giving Dog his change."
+        ],
+        "art": "Storybooks/art/0004/06.jpg",
+        "starts": [
+          0,
+          2.35
+        ],
+        "duration": 6.768,
+        "audio": "Storybooks/en/0004/06.mp3",
+        "sha256": "de302868dc8ab960dcd72f47b3169d1754345142fc57ca2533f4e044148c8743"
+      },
+      {
+        "sentences": [
+          "That is why, even today, Dog runs towards a car to peep inside and find the driver who owes him his change."
+        ],
+        "art": "Storybooks/art/0004/07.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 9.672,
+        "audio": "Storybooks/en/0004/07.mp3",
+        "sha256": "bb4bf0c96be9d1b60cbfc275564b9ef66a8c261f37148d182bbf9e407cf9a2cb"
+      },
+      {
+        "sentences": [
+          "Goat runs away from the sound of a car.",
+          "She is afraid she will be arrested for not paying her fare."
+        ],
+        "art": "Storybooks/art/0004/08.jpg",
+        "starts": [
+          0,
+          3.25
+        ],
+        "duration": 8.16,
+        "audio": "Storybooks/en/0004/08.mp3",
+        "sha256": "34896098f3ea72c82c2efb531d3ace19421fe5812f4d177d536937e9c3357899"
+      },
+      {
+        "sentences": [
+          "And Cow is not bothered when a car is coming.",
+          "Cow takes her time crossing the road because she knows she paid her fare in full."
+        ],
+        "art": "Storybooks/art/0004/09.jpg",
+        "starts": [
+          0,
+          3.29
+        ],
+        "duration": 11.376,
+        "audio": "Storybooks/en/0004/09.mp3",
+        "sha256": "f148783a8138d14b141fc80585243c70524b6d608d25b67152057dce244a94a5"
+      }
+    ]
+  },
+  {
+    "id": "442edc62-f54a-5adc-b214-ccb1547049c2",
+    "versionID": "2f981335-037b-5bf9-9d65-fb921e02060a",
+    "title": "你在做什么？",
+    "language": "zh-CN",
+    "category": "习惯",
+    "ageBand": "0–3",
+    "source": "文 Nina Orange · 图 Wiehan de Jager · 中译 dohliam · 朗读 Xingxing (Winny) Wang",
+    "reader": "Xingxing (Winny) Wang",
+    "storyCode": "0008",
+    "voiceId": "asp-zh",
+    "pages": [
+      {
+        "sentences": [
+          "我在唱歌。"
+        ],
+        "art": "Storybooks/art/0008/02.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.802449,
+        "audio": "Storybooks/zh/0008/02.mp3",
+        "sha256": "b7e69b7355d4d7fa17886db39a0cfa992f770a1d918bfaf2eb1747c767b80f8c"
+      },
+      {
+        "sentences": [
+          "她在挥手。"
+        ],
+        "art": "Storybooks/art/0008/03.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.48898,
+        "audio": "Storybooks/zh/0008/03.mp3",
+        "sha256": "419ef35b0c180342dd82234d37b03ae9fc18c6ce830ddb22cebd49be4fb34cc2"
+      },
+      {
+        "sentences": [
+          "我在拍手。"
+        ],
+        "art": "Storybooks/art/0008/04.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.541224,
+        "audio": "Storybooks/zh/0008/04.mp3",
+        "sha256": "b49d4a00b892227c2132258ed35285901b921f49f70d4af44badad79e379c038"
+      },
+      {
+        "sentences": [
+          "她在伸手。"
+        ],
+        "art": "Storybooks/art/0008/05.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.567347,
+        "audio": "Storybooks/zh/0008/05.mp3",
+        "sha256": "2f486dcb0f1eb64ecdfe3c224bcee5a53e8070472964370463254129ba027b60"
+      },
+      {
+        "sentences": [
+          "他在喊叫。"
+        ],
+        "art": "Storybooks/art/0008/06.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.619592,
+        "audio": "Storybooks/zh/0008/06.mp3",
+        "sha256": "4b8fa32dc098574ec0a4256ccb3264bbcd0dc1613c117b531bdebddba617d39f"
+      },
+      {
+        "sentences": [
+          "我在回答。"
+        ],
+        "art": "Storybooks/art/0008/07.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.645714,
+        "audio": "Storybooks/zh/0008/07.mp3",
+        "sha256": "3c85e24a2868a9fdea87161e725a6473c461f5445efff799c30982ac0e14680e"
+      },
+      {
+        "sentences": [
+          "她在聆听。"
+        ],
+        "art": "Storybooks/art/0008/08.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.671837,
+        "audio": "Storybooks/zh/0008/08.mp3",
+        "sha256": "c8d53c19a4d7803de180af97c1eaf9a8bc03432443c37b704b8d4d49ba42e706"
+      },
+      {
+        "sentences": [
+          "你在做什么？"
+        ],
+        "art": "Storybooks/art/0008/09.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 1.724082,
+        "audio": "Storybooks/zh/0008/09.mp3",
+        "sha256": "fca2851c1cd0194a9d3e22612af3554eec4c6a75d33c6f1dc9b7b21bd495514b"
+      }
+    ]
+  },
+  {
+    "id": "5836f518-2881-58eb-bcdd-60b26605d94a",
+    "versionID": "02515e01-2fba-57a2-8657-cbe5bc35884a",
+    "title": "What are you doing?",
+    "language": "en-US",
+    "category": "习惯",
+    "ageBand": "0–3",
+    "source": "文 Nina Orange · 图 Wiehan de Jager · 朗读 Darshan Soni",
+    "reader": "Darshan Soni",
+    "storyCode": "0008",
+    "voiceId": "asp-en",
+    "pages": [
+      {
+        "sentences": [
+          "I am singing."
+        ],
+        "art": "Storybooks/art/0008/02.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.952,
+        "audio": "Storybooks/en/0008/02.mp3",
+        "sha256": "2915cc783a30a68367af32e419f99a771a89a1970dfd15b4d683831970f243b5"
+      },
+      {
+        "sentences": [
+          "She is waving."
+        ],
+        "art": "Storybooks/art/0008/03.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.736,
+        "audio": "Storybooks/en/0008/03.mp3",
+        "sha256": "0d17a9795c3c321926d159edd9ba9de15d10fcfee1cad80798b6c5c93f0b858d"
+      },
+      {
+        "sentences": [
+          "I am clapping."
+        ],
+        "art": "Storybooks/art/0008/04.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.856,
+        "audio": "Storybooks/en/0008/04.mp3",
+        "sha256": "513c7d96f01ff15a1da618cd7ef73911c6f9428c22fb181e8fb1912e21ffc26c"
+      },
+      {
+        "sentences": [
+          "She is stretching."
+        ],
+        "art": "Storybooks/art/0008/05.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.76,
+        "audio": "Storybooks/en/0008/05.mp3",
+        "sha256": "fda9790c724fd7df439cb23342bf8aeccc394ebab323fcf509941b34366e34df"
+      },
+      {
+        "sentences": [
+          "He is calling."
+        ],
+        "art": "Storybooks/art/0008/06.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.664,
+        "audio": "Storybooks/en/0008/06.mp3",
+        "sha256": "02b0a70a3c479a5d89bb2a167ae8a2abe93413c9b6b813699ec8005b7b81597e"
+      },
+      {
+        "sentences": [
+          "I am answering."
+        ],
+        "art": "Storybooks/art/0008/07.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.568,
+        "audio": "Storybooks/en/0008/07.mp3",
+        "sha256": "521d0e8381c77cf7b69bf99f23974481c37a4f0669c710ee5b7f3d2a8b8a3310"
+      },
+      {
+        "sentences": [
+          "She is listening."
+        ],
+        "art": "Storybooks/art/0008/08.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 2.952,
+        "audio": "Storybooks/en/0008/08.mp3",
+        "sha256": "f96a063777b122cad15584de6518b2b9d5f86dc7898f55922b5461c4306c62f0"
+      },
+      {
+        "sentences": [
+          "What are you doing?"
+        ],
+        "art": "Storybooks/art/0008/09.jpg",
+        "starts": [
+          0
+        ],
+        "duration": 4.344,
+        "audio": "Storybooks/en/0008/09.mp3",
+        "sha256": "d9de8ee39dee34960ba899543a30fd59c5fe46a6fe525f8c4d1ac63aa25ae18c"
+      }
+    ]
+  }
+]

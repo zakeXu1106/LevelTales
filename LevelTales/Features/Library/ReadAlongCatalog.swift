@@ -6,6 +6,7 @@ struct ReadAlongBook: Decodable {
         let starts: [Double]
         let duration: Double?
         let audio: String
+        let sha256: String?
         let art: String
         func text(language: String) -> String { sentences.joined(separator: language == "zh-CN" ? "" : " ") }
     }
@@ -17,6 +18,8 @@ struct ReadAlongBook: Decodable {
     let ageBand: String
     let category: String
     let source: String
+    let reader: String?
+    let storyCode: String?
     let seriesId: UUID?
     let episodeNo: Int?
     let voiceId: String
@@ -36,7 +39,25 @@ struct ReadAlongBook: Decodable {
         return FileManager.default.fileExists(atPath: path.path) ? path : nil
     }
 
-    static func title(_ version: UUID) -> Self? { bundled.first { $0.versionID == version } }
+    private static func collection(_ name: String) -> [Self] {
+        guard let url = media(name + "/stories.json"), let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+    }
+
+    static let classics = collection("Classics")
+    static let recordings = collection("Storybooks")
+    // Keep all old revisions addressable for favorites, prior listens and existing family audio.
+    static let inventory = bundled + classics + recordings
+    private static let selectedVersions = Set([
+        "63b8939c-185b-44d5-8c1e-8b8479630001", // 小兔借月光
+        "63b8939c-185b-44d5-8c1e-8b8479630005", // 小猫的红围巾
+        "63b8939c-185b-44d5-8c1e-8b8479630006", // The Button Moon
+        "63b8939c-185b-44d5-8c1e-8b8479630009", // Moss Hears the Rain
+    ].compactMap(UUID.init(uuidString:)))
+    static let selectedOriginals = bundled.filter { selectedVersions.contains($0.versionID) }
+    static let shelf = classics + recordings + selectedOriginals
+    static let shelfVersions = Set(shelf.map(\.versionID))
+    static func title(_ version: UUID) -> Self? { inventory.first { $0.versionID == version } }
 }
 
 enum ReadAlongTimeline {
@@ -52,6 +73,13 @@ enum ReadAlongTimeline {
         guard position.isFinite, position >= 0, starts.first == 0,
               zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 && $1.isFinite }) else { return nil }
         return starts.lastIndex(where: { $0 <= position })
+    }
+
+    static func sentenceRange(_ index: Int, starts: [Double], duration: Double) -> Range<Double>? {
+        guard starts.indices.contains(index), duration.isFinite, let last = starts.last, last < duration,
+              sentence(at: 0, starts: starts) == 0 else { return nil }
+        let end = index + 1 < starts.count ? starts[index + 1] : duration
+        return starts[index]..<end
     }
 
     static func restart(at sentence: Int, starts: [Double]) -> Double {

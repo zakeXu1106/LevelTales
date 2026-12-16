@@ -345,7 +345,7 @@ struct StoryPageArtwork: View {
                 Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
             } else if let entry = ReadAlongBook.title(versionID), entry.pages.indices.contains(page),
                let url = ReadAlongBook.media(entry.pages[page].art), let art = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: art).resizable().aspectRatio(1.6, contentMode: .fit)
+                Image(uiImage: art).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
             } else if let artwork, artwork.key == key {
                 StorySceneArt(character: artwork.character, scene: artwork.scene, background: artwork.background)
