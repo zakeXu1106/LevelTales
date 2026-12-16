@@ -1,0 +1,12 @@
+{
+  "version": "audition-1",
+  "reviewed": false,
+  "voice_roles": {
+    "bedtime": {"provider":"bailian","model":"cosyvoice-v3-flash","voice_id":"longyuan_v3","fallback_voice_id":"longwanjun_v3","rate":0.88,"bilingual":"fallback"},
+    "story_day": {"provider":"bailian","model":"cosyvoice-v3-flash","voice_id":"longmiao_v3","fallback_voice_id":"longxiaochun_v3","rate":1.0,"bilingual":"fallback"},
+    "dad": {"provider":"bailian","model":"cosyvoice-v3-flash","voice_id":"longanyun_v3","fallback_voice_id":"longze_v3","rate":0.97},
+    "english_native": {"provider":"bailian","model":"cosyvoice-v3-flash","voice_id":"loongannie_v3","fallback_voice_id":"loongemily_v3","rate":0.93,"gb":null},
+    "child_character": {"provider":"bailian","model":"cosyvoice-v3-flash","voice_id":"longhuhu_v3","fallback_voice_id":"longshanshan_v3","rate":1.0},
+    "family_clone": {"provider":"bailian","model":"cosyvoice-v3.5-plus","fallback_model":"cosyvoice-v3.5-flash","rate":0.95}
+  }
+}

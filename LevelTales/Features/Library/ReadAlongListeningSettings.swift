@@ -61,6 +61,33 @@ import SwiftUI
 import UIKit
 
 struct ReadAlongListeningSettings: View {
+    @ObservedObject private var client = FamilyVoiceClient.shared
+    @State private var voices = NarratorSettings()
+
+    private func clock(_ minute: Binding<Int>) -> Binding<Date> {
+        Binding(get: {
+            Calendar.current.date(bySettingHour: minute.wrappedValue / 60,
+                                  minute: minute.wrappedValue % 60, second: 0, of: .now) ?? .now
+        }, set: { minute.wrappedValue = NarratorSettings.localMinute($0) })
+    }
+
+    private var voiceOptions: some View {
+        Section("自动选声") {
+            Toggle("优先家人声", isOn: $voices.preferFamily)
+            Toggle("英文书也用家人声", isOn: $voices.englishFamily)
+            Toggle("男声参与", isOn: $voices.includeDad)
+            Picker("英文口音", selection: $voices.accent) {
+                Text("美式").tag(NarratorSettings.Accent.us)
+                Text("英式").tag(NarratorSettings.Accent.gb)
+            }
+            DatePicker("睡前声开始", selection: clock($voices.start), displayedComponents: .hourAndMinute)
+            DatePicker("睡前声结束", selection: clock($voices.end), displayedComponents: .hourAndMinute)
+            Text("切换旁白会记住相同语言、相同场景的选择。只有已做好的家人旁白才会自动播放。")
+                .font(.footnote)
+            Button("恢复自动选声") { voices.choices.removeAll() }.disabled(voices.choices.isEmpty)
+        }
+    }
+
     @AppStorage(ReadAlongPlaybackRate.key) private var rate = ReadAlongPlaybackRate.normal.rawValue
     @AppStorage(ReadAlongListeningBudget.limitKey) private var limit = 0
     @AppStorage(ReadAlongLocalPreferences.bedtimeKey) private var bedtime = ReadAlongLocalPreferences.defaultBedtime
@@ -69,6 +96,7 @@ struct ReadAlongListeningSettings: View {
 
     var body: some View {
         Form {
+            voiceOptions
             Picker("旁白语速", selection: $rate) {
                 ForEach(ReadAlongPlaybackRate.allCases, id: \.rawValue) { option in
                     Text(option.rawValue.formatted(.number.precision(.fractionLength(1))) + "×").tag(option.rawValue)
@@ -102,6 +130,8 @@ struct ReadAlongListeningSettings: View {
             Text("上限按本机当天的旁白播放时长计算。").font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle("收听设置")
+        .onAppear { voices = NarratorSettings.load(owner: client.narrationCacheScope) }
+        .onChange(of: voices) { voices.save(owner: client.narrationCacheScope) }
     }
 }
 

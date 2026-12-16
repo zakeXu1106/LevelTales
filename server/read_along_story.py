@@ -6,7 +6,7 @@ import os
 import re
 from collections import Counter
 
-from . import core, read_along_entitlements, read_along_system_story, voice, voice_store
+from . import core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
 from .provider import ProviderError, quality_check
 from .story_provider import MAX_IMAGE, configured_provider
 
@@ -138,7 +138,10 @@ def _status(db, row):
                               "voiceRevisionId": clip["revision"]})
     art = [item["page"] for item in db.execute("SELECT page FROM read_along_art WHERE story=? ORDER BY page", (row["id"],))]
     pending = db.execute("SELECT page FROM read_along_redraw WHERE story=? AND image IS NOT NULL", (row["id"],)).fetchone()
-    return {"reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
+    brief = json.loads(row["brief"])
+    scene, emotion = voice_roles.theme_metadata(brief["theme"])
+    return {"scene": brief.get("scene", scene), "emotion": emotion,
+            "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
             "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": json.loads(row["brief"]),
             "pages": json.loads(row["pages"]) if row["pages"] else [], "art": art, "error": error,
             "bookId": row["book"], "versionId": row["version"], "contentHash": row["hash"],
@@ -196,9 +199,14 @@ def _publish(db, actor, row, body):
     edition = None
     if revision is not None:
         _, edition = voice.enqueue_edition(db, actor, book["versionId"], {"voiceRevisionId": revision}, story_id=row["id"])
+    if "scene" in body:
+        if body["scene"] not in voice_roles.SCENES:
+            raise core.APIError(422, "invalid_story_format")
+        brief["scene"] = body["scene"]
+        db.execute("UPDATE read_along_story SET brief=? WHERE id=?", (json.dumps(brief), row["id"]))
     system = edition is None and read_along_system_story.enabled()
     if system:
-        read_along_system_story.enqueue(db, row)
+        read_along_system_story.enqueue(db, row, body.get("voiceVariant"))
     db.execute("""UPDATE read_along_story SET state=?,book=?,version=?,hash=?,edition=?,audio_job=? WHERE id=?""",
                ("audio" if edition else "system_audio" if system else "ready", book["bookId"], book["versionId"], book["contentHash"],
                 edition["editionId"] if edition else None, edition["jobId"] if edition else None, row["id"]))

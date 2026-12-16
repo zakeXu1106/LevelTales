@@ -337,7 +337,7 @@ struct FamilyHome: View {
         LearningReadingDefinition.clear()
         adventures.remove(profile: profile)
         for key in UserDefaults.standard.dictionaryRepresentation().keys
-            where key.hasPrefix("xiaoya.family.edition|") || key.hasPrefix("xiaoya.family.book|") {
+            where key.hasPrefix(NarratorSettings.key(owner: "")) || key.hasPrefix("xiaoya.family.edition|") || key.hasPrefix("xiaoya.family.book|") {
             UserDefaults.standard.removeObject(forKey: key)
         }
         try store.resetFamilyData()

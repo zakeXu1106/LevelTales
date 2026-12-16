@@ -590,7 +590,7 @@ struct ReadAlongTonightEditor: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(book.title).font(SproutTheme.bookTitle).foregroundStyle(theme.ink)
-                                Text("\(book.languageLabel) · " + ReadAlongDuration.label(book, profile: store.family?.profileID))
+                                Text("\(book.languageLabel) · " + ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths))
                                     .font(SproutTheme.meta).foregroundStyle(theme.secondary)
                             }
                             Spacer()

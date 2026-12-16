@@ -11,6 +11,7 @@ import re
 import subprocess
 import wave
 
+from . import voice_roles
 from .core import APIError, read_along_books
 from .provider import ProviderError, _pcm, quality_check
 from .provider_cosy import MODELS, _DashScopeTransport, _language
@@ -35,10 +36,10 @@ def _read_json(path, limit):
     return json.loads(raw)
 
 
-def render_page(transport, model, tone, locale, sentences):
+def render_page(transport, model, tone, locale, sentences, *, rate_factor=1.0):
     starts, samples = [], array("h")
     for text in sentences:
-        clip = transport.synthesis(model, tone, text, _language(locale), 1.0)
+        clip = transport.synthesis(model, tone, text, _language(locale), rate_factor)
         quality_check(clip, min_seconds=0.1, max_seconds=30)
         data, rate = _pcm(clip, 30)
         if rate != 24_000:
@@ -62,6 +63,45 @@ def render_page(transport, model, tone, locale, sentences):
     if not starts or len(audio) > MAX_PAGE_BYTES:
         raise ValueError("invalid page audio")
     return audio, starts, len(samples) / 24_000
+
+
+def render_whole_page(transport, selection, locale, sentences):
+    text = ("" if locale == "zh-CN" else " ").join(sentences)
+    audio, _, duration = render_page(transport, selection["model"], selection["voice_id"], locale,
+                                     [text], rate_factor=selection["rate"])
+    # No sentence offsets in this transport. Never invent word/sentence timestamps.
+    return audio, [], duration
+
+
+def build_role(destination, transport, revision, variant):
+    book = books()[revision]
+    meta = voice_roles.metadata(book)
+    selected = voice_roles.variant(voice_roles.registry(), variant, meta["language"])
+    root = destination / revision / variant
+    root.mkdir(parents=True, exist_ok=True)
+    cache = destination / ".whole-pages"
+    cache.mkdir(exist_ok=True)
+    pages = []
+    for index, page in enumerate(book["pages"], 1):
+        key = voice_roles.cache_key(book["id"], f"p{index}", page["sentences"], selected,
+                                    meta["emotion"], book["language"])
+        cached = cache / (key + ".wav")
+        if not cached.exists():
+            audio, _, _ = render_whole_page(transport, selected, book["language"], page["sentences"])
+            temp = cached.with_suffix(".tmp")
+            temp.write_bytes(audio)
+            temp.replace(cached)
+        audio = cached.read_bytes()
+        samples, rate = _pcm(audio, 62)
+        if rate != 24_000:
+            raise ValueError("invalid cached sample rate")
+        (root / f"{index}.wav").write_bytes(audio)
+        pages.append({"number": index, "starts": [], "seconds": len(samples)/rate,
+                      "sha256": hashlib.sha256(audio).hexdigest(), "cacheKey": key})
+    manifest = {"versionId": revision, "provider": "cosyvoice", "model": selected["model"],
+                "voice": selected["voice_id"], "locale": book["language"], "recipe": voice_roles.RECIPE,
+                "variant": variant, "selection": selected, "pageOnly": True, "pages": pages}
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
 def build(destination, *, transport, model, voices):
@@ -88,7 +128,7 @@ def build(destination, *, transport, model, voices):
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def ready_manifest(root, book):
+def ready_manifest(root, book, variant=None):
     raw = _read_json(root / "manifest.json", 64 * 1024)
     review = _read_json(root / "review.json", 16 * 1024)
     locale = book["language"]
@@ -97,9 +137,18 @@ def ready_manifest(root, book):
             or raw.get("model") not in MODELS or not isinstance(raw.get("voice"), str)
             or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{2,48}", raw["voice"])):
         raise ValueError("invalid manifest")
+    if raw.get("variant") != variant:
+        raise ValueError("wrong voice variant")
+    if variant:
+        config = voice_roles.registry()
+        selected = voice_roles.variant(config, variant, voice_roles.metadata(book)["language"])
+        if (config.get("reviewed") is not True or raw.get("selection") != selected or
+                raw["voice"] != selected["voice_id"] or raw["model"] != selected["model"] or
+                raw.get("recipe") != voice_roles.RECIPE or raw.get("pageOnly") is not True):
+            raise ValueError("unreviewed or stale role")
     check = hashlib.sha256(json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if (not isinstance(review, dict) or review.get("manifestSha256") != check
-            or review.get("femaleVoice") is not True
+            or review.get("roleApproved" if variant else "femaleVoice") is not True
             or sum(review.get(item) is True for item in ROWS) < 2):
         raise ValueError("review required")
     if not isinstance(raw.get("pages"), list) or len(raw["pages"]) != len(book["pages"]):
@@ -111,11 +160,15 @@ def ready_manifest(root, book):
         length = item.get("seconds")
         if (item.get("number") != index or not isinstance(item.get("sha256"), str)
                 or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
-                or not isinstance(starts, list) or len(starts) != len(content["sentences"])
-                or not starts or starts[0] != 0 or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in starts)
-                or any(a >= b for a, b in zip(starts, starts[1:]))
-                or not isinstance(length, (int, float)) or not starts[-1] < length <= 62):
+                or not isinstance(starts, list) or not isinstance(length, (int, float)) or not 0 < length <= 62):
             raise ValueError("invalid page metadata")
+        if variant:
+            if starts:
+                raise ValueError("whole-page edition cannot claim sentence offsets")
+        elif (len(starts) != len(content["sentences"]) or not starts or starts[0] != 0
+              or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in starts)
+              or any(a >= b for a, b in zip(starts, starts[1:])) or not starts[-1] < length):
+            raise ValueError("invalid sentence timing")
     if book.get("longBedtime"):
         validate_bedtime_duration(raw["pages"])
     return {**raw, "releaseId": check}
@@ -153,6 +206,24 @@ def encode_aac(data, seconds):
     return result
 
 
+def package_role(repository, destination, revision, variant):
+    """Pack the chosen default only. Other editions stay on the download service."""
+    book = books()[revision]
+    voice_roles.variant(voice_roles.registry(), variant, voice_roles.metadata(book)["language"])
+    root = repository / revision / variant
+    manifest = ready_manifest(root, book, variant)
+    tracks = []
+    for page in manifest["pages"]:
+        encoded = encode_aac(page_audio(root, page), page["seconds"])
+        tracks.append(encoded)
+        page.update(format="aac", sha256=hashlib.sha256(encoded).hexdigest())
+    folder = destination / revision / variant
+    folder.mkdir(parents=True, exist_ok=False)
+    for number, data in enumerate(tracks, 1):
+        (folder / f"{number}.m4a").write_bytes(data)
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
 def package(repository, destination, *, audio_format="aac"):
     if destination.exists():
         raise ValueError("use a new packaging directory for each release")
@@ -180,22 +251,22 @@ def package(repository, destination, *, audio_format="aac"):
 def handle(actor, method, path, query):
     if method != "GET":
         return None
-    match = re.fullmatch(r"/read-along/device-narration/([0-9a-f-]{36})/(manifest|[1-9][0-9]?)", path)
+    match = re.fullmatch(r"/read-along/device-narration/([0-9a-f-]{36})/(?:([a-z_-]{3,40})/)?(manifest|[1-9][0-9]?)", path)
     if not match:
         return None
-    revision, tail = match.groups()
+    revision, variant, tail = match.groups()
     base = os.environ.get("LEVELTALES_DEVICE_NARRATION_DIR")
     book = books().get(revision)
     if not actor["family"] or not book or not base:
         raise APIError(404, "device_narration_unavailable")
-    root = Path(base) / revision
+    root = Path(base) / revision / (variant or "")
     try:
-        manifest = ready_manifest(root, book)
+        manifest = ready_manifest(root, book, variant)
         if tail == "manifest" and not query:
             return 200, manifest
         if tail.isdecimal() and query == {"release": manifest["releaseId"]} and int(tail) <= len(manifest["pages"]):
             return 200, page_audio(root, manifest["pages"][int(tail) - 1])
-    except (OSError, ValueError, TypeError, ProviderError):
+    except (OSError, ValueError, TypeError, KeyError, ProviderError):
         pass
     raise APIError(404, "device_narration_unavailable")
 
@@ -206,6 +277,16 @@ def main():
     generate = commands.add_parser("generate")
     generate.add_argument("destination", type=Path)
     generate.add_argument("--confirm-paid-synthesis", required=True, action="store_true")
+    role = commands.add_parser("generate-role")
+    role.add_argument("destination", type=Path)
+    role.add_argument("revision", choices=books())
+    role.add_argument("variant")
+    role.add_argument("--confirm-paid-synthesis", required=True, action="store_true")
+    default = commands.add_parser("package-role")
+    default.add_argument("repository", type=Path)
+    default.add_argument("destination", type=Path)
+    default.add_argument("revision", choices=books())
+    default.add_argument("variant")
     audit = commands.add_parser("review-digest")
     audit.add_argument("manifest", type=Path)
     pack = commands.add_parser("package")
@@ -217,12 +298,18 @@ def main():
         raw = _read_json(args.manifest, 64 * 1024)
         print(hashlib.sha256(json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
         return
+    if args.operation == "package-role":
+        package_role(args.repository, args.destination, args.revision, args.variant)
+        return
     if args.operation == "package":
         package(args.repository, args.destination, audio_format=args.format)
         return
     key = os.environ.get("DASHSCOPE_API_KEY")
     if not key:
         parser.error("configure DASHSCOPE_API_KEY on the server")
+    if args.operation == "generate-role":
+        build_role(args.destination, _DashScopeTransport(key), args.revision, args.variant)
+        return
     voices = {"zh-CN": os.environ.get("LEVELTALES_DEVICE_NARRATION_ZH_VOICE", DEFAULT_VOICE),
               "en-US": os.environ.get("LEVELTALES_DEVICE_NARRATION_EN_VOICE", DEFAULT_VOICE)}
     build(args.destination, transport=_DashScopeTransport(key),

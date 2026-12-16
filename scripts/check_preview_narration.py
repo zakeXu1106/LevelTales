@@ -36,3 +36,13 @@ if __name__ == "__main__":
     if not files or len(files) != len(index) or files != set(ROOT.glob("*.m4a")):
         raise ValueError("Expected one file per distinct page in the index")
     print(f"{len(files)} AAC files passed checksum, decode, timing and silence checks.")
+
+    roles = ROOT / "Roles"
+    releases = json.loads((roles / "index.json").read_text())
+    pages = [{**row, "number": f"Roles/{variant}/{page}", "starts": [0]}
+             for variant, rows in releases.items() for page, row in enumerate(rows, 1)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        audio = set(pool.map(check, pages))
+    if not pages or audio != set(roles.rglob("*.m4a")) or len(audio) != len(pages):
+        raise ValueError("Missing or orphaned voice track")
+    print(f"{len(releases)} editions, {len(audio)} whole-page auditions passed.")

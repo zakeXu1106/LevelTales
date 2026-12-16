@@ -1,0 +1,109 @@
+{
+  "63b8939c-185b-44d5-8c1e-8b8479630001": {
+    "scene": "bedtime",
+    "emotion": "soothing",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630002": {
+    "scene": "daytime",
+    "emotion": "habit",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630003": {
+    "scene": "daytime",
+    "emotion": "knowledge",
+    "tags": [
+      "探索"
+    ]
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630004": {
+    "scene": "bedtime",
+    "emotion": "family",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630005": {
+    "scene": "anytime",
+    "emotion": "lively",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630006": {
+    "scene": "bedtime",
+    "emotion": "soothing",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630007": {
+    "scene": "daytime",
+    "emotion": "habit",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630008": {
+    "scene": "daytime",
+    "emotion": "knowledge",
+    "tags": [
+      "探索"
+    ]
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630009": {
+    "scene": "bedtime",
+    "emotion": "soothing",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b847963000a": {
+    "scene": "anytime",
+    "emotion": "lively",
+    "tags": []
+  },
+  "63b8939c-185b-44d5-8c1e-8b8479630011": {
+    "scene": "bedtime",
+    "emotion": "family",
+    "tags": []
+  },
+  "8a42dc0e-23af-57af-ad78-8a7570b3fab2": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "勇气"
+    ]
+  },
+  "919efede-0699-58c4-a1c8-404226aedb23": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "勇气"
+    ]
+  },
+  "edd55ccf-969e-5a15-93f1-a35277f34fb3": {
+    "scene": "daytime",
+    "emotion": "knowledge",
+    "tags": [
+      "探索"
+    ]
+  },
+  "d59784f9-9b5c-5f42-b4e3-e65a70dca10c": {
+    "scene": "daytime",
+    "emotion": "knowledge",
+    "tags": [
+      "探索"
+    ]
+  },
+  "5e0dd8bd-2367-55ef-8ff6-227c98f30241": {
+    "scene": "anytime",
+    "emotion": "funny",
+    "tags": []
+  },
+  "a49299ac-22f7-58bc-b64d-35fe96125aa2": {
+    "scene": "anytime",
+    "emotion": "funny",
+    "tags": []
+  },
+  "2f981335-037b-5bf9-9d65-fb921e02060a": {
+    "scene": "daytime",
+    "emotion": "lively",
+    "tags": []
+  },
+  "02515e01-2fba-57a2-8657-cbe5bc35884a": {
+    "scene": "daytime",
+    "emotion": "lively",
+    "tags": []
+  }
+}

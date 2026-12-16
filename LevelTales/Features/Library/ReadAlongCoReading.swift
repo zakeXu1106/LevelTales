@@ -69,7 +69,7 @@ struct ReadAlongCoReading: View {
             Toggle("点到最后一句后继续翻页", isOn: $continueAtEnd).frame(minHeight: 48)
             Toggle("轻声示范", isOn: $example).frame(minHeight: 48)
             if example {
-                Button("示范当前句", systemImage: "speaker.wave.1.fill", action: playExample)
+                Button(book.listeningAudio.available ? "示范当前句" : "临时设备朗读本句", systemImage: "speaker.wave.1.fill", action: playExample)
                     .buttonStyle(ReadAlongJelly(compact: true))
             }
             if let problem { Text(problem).font(.subheadline) }

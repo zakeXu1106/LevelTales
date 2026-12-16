@@ -68,6 +68,27 @@ class StoryTests(TestCase):
             with self.assertRaisesRegex(core.APIError, "story_segment_limit"):
                 read_along_entitlements.charge_audio_redo(self.db, family, story, "edition:second")
 
+    def test_confirmed_role_is_bound_to_final_pages(self):
+        from server.test_voice_roles import StubSpeech
+        transport = StubSpeech()
+        with patch.dict("os.environ", {"LEVELTALES_SYSTEM_STORY_NARRATION": "cosyvoice"}):
+            path = "/" + self.create("en")["id"]
+            self.drain()
+            self.request("POST", path + "/illustrate")
+            self.drain()
+            confirmation = {**self.review(path), "confirm": True, "scene": "bedtime"}
+            with self.assertRaises(core.APIError):
+                self.request("POST", path + "/publish", {**confirmation, "voiceVariant": "child_character"})
+            job = self.request("POST", path + "/publish", {**confirmation, "voiceVariant": "english_native-us"})
+            self.assertEqual(job["scene"], "bedtime")
+            for _ in range(8):
+                self.assertTrue(read_along_system_story.worker(self.db, transport=transport))
+            self.assertEqual([call[2] for call in transport.calls], job["pages"])
+            manifest = app.dispatch(self.db, "GET", "/v1/read-along/story-narration/" + job["versionId"] + "/manifest",
+                                    {}, bearer=self.child["token"])[1]
+            self.assertEqual(manifest["variant"], "english_native-us")
+            self.assertTrue(manifest["pageOnly"])
+
     def test_system_narration_only_after_final_confirmation_and_reuses_audio(self):
         class Transport:
             def __init__(self):

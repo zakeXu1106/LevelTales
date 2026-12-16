@@ -19,6 +19,8 @@ enum ReadAlongApprovedAudio {
         let locale: String
         let releaseId: String
         let pages: [Page]
+        var variant: String? = nil
+        var pageOnly: Bool? = nil
 
         func valid(revision: UUID, language: String, sentenceCounts: [Int]) -> Bool {
             versionId == revision && provider == "cosyvoice" && locale == language &&
@@ -28,9 +30,9 @@ enum ReadAlongApprovedAudio {
                     return page.number == index + 1 && FamilyAudioCachePolicy.validDigest(page.sha256) &&
                         (page.format == nil || page.format == "aac" || page.format == "wav") &&
                         page.seconds.isFinite && page.seconds > 0 && page.seconds <= 62 &&
-                        page.starts.count == sentenceCounts[index] &&
+                        ((pageOnly == true && page.starts.isEmpty) || (page.starts.count == sentenceCounts[index] &&
                         ReadAlongTimeline.sentence(at: 0, starts: page.starts) == 0 &&
-                        (page.starts.last ?? .infinity) < page.seconds
+                        (page.starts.last ?? .infinity) < page.seconds))
                 }
         }
     }
@@ -47,6 +49,7 @@ enum ReadAlongApprovedAudio {
         let language: String
         let sentenceCounts: [Int]
         var cacheScope: String? = nil
+        var variant: NarrationVariant?
 
         init(version: UUID, language: String = "", pages: [String] = [], cacheScope: String? = nil) {
             self.version = version
@@ -63,7 +66,7 @@ enum ReadAlongApprovedAudio {
         var isBundled: Bool { ReadAlongBook.title(version) != nil }
 
         func accepts(_ manifest: Manifest) -> Bool {
-            manifest.valid(revision: version, language: language, sentenceCounts: sentenceCounts)
+            (!isBundled || manifest.variant == variant?.key) && manifest.valid(revision: version, language: language, sentenceCounts: sentenceCounts)
         }
     }
 
@@ -89,6 +92,15 @@ enum ReadAlongApprovedAudio {
         }?.0.pages.map(\.seconds)
     }
 
+    static func roleTitle(_ story: Story) -> String? {
+        guard !story.isBundled, let key = sources(story).first?.0.variant else { return nil }
+        for role in [NarratorRole.bedtime, .storyDay, .dad, .english] {
+            let variant = NarrationVariant(role: role, accent: key.hasPrefix("english_native-gb") ? .gb : .us)
+            if variant.key == key || variant.key + "-fallback" == key { return variant.title }
+        }
+        return nil
+    }
+
     static func duration(_ story: Story) -> Double? {
         timings(story)?.reduce(0, +)
     }
@@ -111,10 +123,11 @@ enum ReadAlongApprovedAudio {
         let generation = client.generation
         let endpoint = story.isBundled ? "device-narration" : "story-narration"
         let path = "/read-along/" + endpoint + "/" + story.version.uuidString.lowercased()
-        let manifest = try await client.decode(Manifest.self, path + "/manifest")
+        let route = path + (story.variant.map { "/" + $0.key } ?? "")
+        let manifest = try await client.decode(Manifest.self, route + "/manifest")
         guard story.accepts(manifest) else { throw VoiceFailure("旁白版本和绘本内容不匹配。") }
         try await install(manifest, in: folder) { page in
-            let bytes = try await client.approvedDevicePage(path + "/\(page.number)", release: manifest.releaseId)
+            let bytes = try await client.approvedDevicePage(route + "/\(page.number)", release: manifest.releaseId)
             guard generation == client.generation else { throw CancellationError() }
             return bytes
         }
@@ -157,7 +170,10 @@ enum ReadAlongApprovedAudio {
 
     private static func cacheFolder(_ story: Story) -> URL? {
         let id = story.version.uuidString.lowercased()
-        if story.isBundled { return cacheRoot.appending(path: id) }
+        if story.isBundled {
+            let base = cacheRoot.appending(path: id)
+            return story.variant.map { base.appending(path: $0.key) } ?? base
+        }
         guard let scope = story.cacheScope, FamilyAudioCachePolicy.validDigest(scope) else { return nil }
         return cacheRoot.appending(path: scope).appending(path: id)
     }
@@ -168,7 +184,8 @@ enum ReadAlongApprovedAudio {
         if let raw = try? String(contentsOf: folder.appending(path: "current"), encoding: .utf8),
            let active = UUID(uuidString: raw) { candidates.append(folder.appending(path: active.uuidString)) }
         if story.isBundled, let bundled = Bundle.main.resourceURL {
-            candidates.append(bundled.appending(path: "ReadAlongMedia/Approved/" + story.version.uuidString.lowercased()))
+            let path = story.version.uuidString.lowercased() + (story.variant.map { "/" + $0.key } ?? "")
+            candidates.append(bundled.appending(path: "ReadAlongMedia/Approved/" + path))
         }
         return candidates.compactMap { location in
             guard let bytes = try? Data(contentsOf: location.appending(path: "manifest.json")), bytes.count <= 64 * 1024,
@@ -263,43 +280,76 @@ private struct RecordedStory {
     }
 }
 
+#if DEBUG
+/// Whole-page local auditions use no provider credentials or family recordings.
+struct AuditionTrack: Decodable {
+    let sha256: String
+    let seconds: Double
+
+    private static let root = Bundle.main.resourceURL?.appending(path: "StoryVoices/Roles")
+    private static let index: [String: [AuditionTrack]] = {
+        guard let file = root?.appending(path: "index.json"), let data = try? Data(contentsOf: file),
+              let decoded = try? JSONDecoder().decode([String: [AuditionTrack]].self, from: data) else { return [:] }
+        return decoded
+    }()
+
+    static func edition(_ story: ReadAlongApprovedAudio.Story) -> [(URL, Double)]? {
+        guard let root, let variant = story.variant else { return nil }
+        let path = story.version.uuidString.lowercased() + "/" + variant.key
+        guard let rows = index[path], rows.count == story.sentenceCounts.count else { return nil }
+        var result: [(URL, Double)] = []
+        for (index, row) in rows.enumerated() {
+            let file = root.appending(path: path + "/\(index + 1).m4a")
+            guard row.seconds > 0, row.seconds <= 62, VerifiedAudioFile.matches(file, digest: row.sha256) else { return nil }
+            result.append((file, row.seconds))
+        }
+        return result
+    }
+}
+#endif
+
 /// Select an entire edition before playback. Missing pages must not silently change voices.
 struct ListeningAudio {
     let approved: ReadAlongApprovedAudio.Story
     private let recording: RecordedStory?
     #if DEBUG
     private let preview: [PreviewNarration.Clip]?
+    private let audition: [(URL, Double)]?
     #endif
 
     init(approved: ReadAlongApprovedAudio.Story, pages: [String], usePreview: Bool) {
         self.approved = approved
-        recording = !ProductScope.current.localPreview || usePreview
+        recording = approved.variant == nil && (!ProductScope.current.localPreview || usePreview)
             ? RecordedStory(version: approved.version, language: approved.language, text: pages) : nil
         #if DEBUG
-        preview = usePreview && recording == nil ? PreviewNarration.edition(language: approved.language, pages: pages) : nil
+        audition = ProductScope.current.localPreview ? AuditionTrack.edition(approved) : nil
+        preview = approved.variant == nil && usePreview && recording == nil ? PreviewNarration.edition(language: approved.language, pages: pages) : nil
         #endif
     }
 
     var available: Bool {
         if let recording { return recording.available }
         #if DEBUG
-        if ProductScope.current.localPreview { return preview != nil }
+        if ProductScope.current.localPreview { return audition != nil || preview != nil }
         #endif
         return ReadAlongApprovedAudio.hasEdition(approved)
     }
 
     var title: String {
+        if let variant = approved.variant {
+            return variant.title + (ProductScope.current.localPreview ? " · 试听版" : "")
+        }
         if let recording { return "真人朗读 · " + recording.reader }
         #if DEBUG
         if preview != nil { return approved.language == "zh-CN" ? "故事女声 · 中文试听版" : "故事女声 · 英文试听版" }
         #endif
-        return ReadAlongApprovedAudio.title
+        return ReadAlongApprovedAudio.roleTitle(approved) ?? ReadAlongApprovedAudio.title
     }
 
     var timings: [Double]? {
         if let recording { return recording.available ? recording.pages.compactMap(\.duration) : nil }
         #if DEBUG
-        if ProductScope.current.localPreview { return preview?.map(\.seconds) }
+        if ProductScope.current.localPreview { return audition?.map { $0.1 } ?? preview?.map(\.seconds) }
         #endif
         return ReadAlongApprovedAudio.timings(approved)
     }
@@ -308,11 +358,42 @@ struct ListeningAudio {
         if let recording { return recording.track(page) }
         #if DEBUG
         if ProductScope.current.localPreview {
+            if let audition, audition.indices.contains(page) { return (audition[page].0, []) }
             guard let preview, preview.indices.contains(page), let file = preview[page].url,
                   VerifiedAudioFile.matches(file, digest: preview[page].sha256) else { return nil }
             return (file, preview[page].starts)
         }
         #endif
         return ReadAlongApprovedAudio.track(approved, page: page)
+    }
+}
+
+struct NarrationResolution {
+    let target: NarrationVariant
+    let audio: ListeningAudio
+    let demoFamily: Bool
+
+    init(target: NarrationVariant, original: ListeningAudio, demoFamily: Bool = false) {
+        self.target = target
+        self.demoFamily = demoFamily
+        if original.approved.isBundled && !demoFamily {
+            for choice in target.candidates {
+                var asset = original.approved
+                asset.variant = choice
+                let candidate = ListeningAudio(approved: asset, pages: [], usePreview: false)
+                if candidate.available {
+                    audio = candidate
+                    return
+                }
+            }
+        }
+        audio = original
+    }
+
+    var notice: String? {
+        guard !demoFamily, audio.approved.isBundled, audio.approved.variant?.key != target.key else { return nil }
+        if !audio.available { return target.title + "尚未下载" }
+        if audio.approved.variant?.role == target.role { return "主音色暂不可用，使用同角色备用音色" }
+        return target.title + "暂不可用，改用" + audio.title
     }
 }

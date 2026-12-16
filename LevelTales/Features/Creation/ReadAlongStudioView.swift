@@ -38,6 +38,8 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let state: String
     let title: String?
     let brief: Brief
+    let scene: StoryScene?
+    let emotion: String?
     let pages: [String]
     let art: [Int]
     let reviewKey: String?
@@ -99,6 +101,7 @@ struct ReadAlongStudioView: View {
     @State private var editingPage: Int?
     @State private var edited = [String]()
     @State private var narrator = ""
+    @State private var narrationScene = StoryScene.anytime
     @State private var segmentJob: ReadAlongSegmentJob?
     @State private var segmentTarget: String?
     @State private var segmentPlayer: AVAudioPlayer?
@@ -140,7 +143,8 @@ struct ReadAlongStudioView: View {
                 catch { problem = error.localizedDescription }
             }
             try? await client.refresh()
-            if narrator.isEmpty, client.activeVoices.count == 1 {
+            let prefs = NarratorSettings.load(owner: client.narrationCacheScope)
+            if narrator.isEmpty, prefs.preferFamily, (language != "en" || prefs.englishFamily), client.activeVoices.count == 1 {
                 narrator = client.activeVoices.first?.voiceRevisionId ?? ""
             }
             await loadJobs()
@@ -463,6 +467,10 @@ struct ReadAlongStudioView: View {
                     Text("中文").tag("zh-Hans")
                     Text("英文").tag("en")
                 }
+                .onChange(of: language) {
+                    let prefs = NarratorSettings.load(owner: client.narrationCacheScope)
+                    if language == "en" && !prefs.englishFamily { narrator = "" }
+                }
                 Picker("页数", selection: $pageCount) {
                     ForEach([6, 8, 12], id: \.self) { count in Text("\(count) 页").tag(count) }
                 }
@@ -595,6 +603,15 @@ struct ReadAlongStudioView: View {
         operation == nil && !["queued", "running"].contains(segmentJob?.state ?? "")
     }
 
+    private func voiceVariant(_ story: ReadAlongStoryJob) -> NarrationVariant {
+        let prefs = NarratorSettings.load(owner: client.narrationCacheScope)
+        let context = NarrationContext(language: story.brief.language == "en" ? .en : .zh,
+                                       scene: narrationScene, emotion: story.emotion ?? "habit")
+        let role = prefs.select(context, months: store.ageMonths, hasFamily: false,
+                                minute: NarratorSettings.localMinute())
+        return NarrationVariant(role: role, accent: prefs.accent)
+    }
+
     @ViewBuilder private func storyArtReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_art" && edited == story.pages {
             Section("逐页审核插图") {
@@ -607,15 +624,20 @@ struct ReadAlongStudioView: View {
             }
             Section("选择旁白") {
                 segmentStatus
+                Picker("故事场景", selection: $narrationScene) {
+                    ForEach(StoryScene.allCases, id: \.self) { scene in Text(scene.title).tag(scene) }
+                }
                 Picker("声音", selection: $narrator) {
-                    Text("系统旁白").tag("")
+                    Text("系统旁白 · " + voiceVariant(story).title).tag("")
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
                 Button("确认上架 · 使用已预留的名额") {
                     stopSegmentPreview()
                     run {
                         var body: [String: Any] = ["confirm": true]
+                        body["scene"] = narrationScene.rawValue
                         if !narrator.isEmpty { body["voiceRevisionId"] = narrator }
+                        else { body["voiceVariant"] = voiceVariant(story).key }
                         let next = try await update(story, "publish", body)
                         select(next)
                         if next.state == "ready" { try await save(next) }
@@ -814,6 +836,7 @@ struct ReadAlongStudioView: View {
         edited = selection.pages
         if isNewStory {
             reviewedArt = []
+            narrationScene = selection.scene ?? .anytime
             let preferred = selection.brief.voiceRevisionId
             narrator = client.activeVoices.first { $0.voiceRevisionId == preferred }?.voiceRevisionId ?? ""
         }
@@ -865,19 +888,6 @@ struct ReadAlongStudioView: View {
         try Task.checkCancellation()
         guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         let locale = story.brief.language == "en" ? "en-US" : "zh-CN"
-        if story.editionId == nil && story.laterEditionId == nil && story.systemNarration != true {
-            do {
-                let voice = ReadAlongDeviceAudio.temporaryVoice(locale: locale)
-                try await ReadAlongDeviceAudio().prepare(book: book, revision: version, profile: profile,
-                                                        locale: locale, pages: story.pages, voiceID: voice)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                problem = "暂时无法缓存设备旁白。已安装本书语言的朗读声音时，仍可在共读页使用设备朗读。"
-            }
-        }
-        try Task.checkCancellation()
-        guard client.generation == generation, store.family?.profileID == profile else { throw CancellationError() }
         guard client.generation == generation, let owner = client.narrationCacheScope else { throw CancellationError() }
         let fresh = try await client.decode(ReadAlongStoryJob.self, path(story))
         guard fresh.state == "ready", fresh.versionId == version, fresh.contentHash == hash,
@@ -924,7 +934,7 @@ struct ReadAlongStudioView: View {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                problem = "绘本已保存。家庭旁白暂未缓存，可以用设备朗读。"
+                problem = "绘本已保存。家庭旁白暂未缓存，可以主动选择临时朗读。"
             }
         }
     }

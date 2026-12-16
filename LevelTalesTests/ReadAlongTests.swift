@@ -174,3 +174,96 @@ extension ReadAlongTests {
         XCTAssertNil(ReadAlongTimeline.sentenceRange(0, starts: starts, duration: 4))
     }
 }
+
+extension ReadAlongTests {
+    func testNarratorPriorityAndAgeLimits() {
+        var settings = NarratorSettings()
+        let adventure = NarrationContext(language: .zh, scene: .daytime, emotion: "adventure", tags: ["勇气"])
+        let english = NarrationContext(language: .en, scene: .bedtime, emotion: "family")
+        XCTAssertEqual(settings.select(english, months: 11, hasFamily: false, minute: 0, manual: .dad), .bedtime)
+        XCTAssertEqual(settings.select(english, months: 11, hasFamily: true, minute: 0), .family)
+        XCTAssertEqual(settings.select(english, months: 23, hasFamily: true, minute: 0, segment: .dialogue), .family)
+        XCTAssertEqual(settings.select(english, months: 24, hasFamily: true, minute: 0, segment: .question), .child)
+        XCTAssertEqual(settings.select(adventure, months: 24, hasFamily: false, minute: 420), .storyDay)
+        settings.includeDad = true
+        settings.englishFamily = false
+        XCTAssertEqual(settings.select(english, months: 24, hasFamily: true, minute: 0), .english)
+        XCTAssertEqual(settings.select(adventure, months: 24, hasFamily: false, minute: 1139), .dad)
+        XCTAssertEqual(settings.select(adventure, months: 24, hasFamily: false, minute: 1140), .bedtime)
+        XCTAssertEqual(settings.select(adventure, months: 24, hasFamily: true, minute: 1140, manual: .storyDay), .storyDay)
+        XCTAssertFalse(settings.options(.init(language: .mixed), months: 48, hasFamily: false).contains(.english))
+        XCTAssertFalse(settings.options(english, months: 48, hasFamily: false).contains(.child))
+        XCTAssertFalse(settings.options(english, months: 48, hasFamily: false).contains(.family))
+        settings.start = 500
+        settings.end = 700
+        XCTAssertTrue(settings.isNight(500))
+        XCTAssertFalse(settings.isNight(700))
+    }
+
+    func testNarratorPreferencesAreScopedAndResettable() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var settings = NarratorSettings()
+        let book = NarrationContext(language: .en, scene: .bedtime)
+        settings.choices[book.key] = .english
+        settings.accent = .gb
+        settings.save(owner: "one", defaults: defaults)
+        XCTAssertEqual(NarratorSettings.load(owner: "one", defaults: defaults), settings)
+        XCTAssertEqual(NarratorSettings.load(owner: "two", defaults: defaults), NarratorSettings())
+        XCTAssertNil(settings.choices[NarrationContext(language: .zh, scene: .bedtime).key])
+        XCTAssertNil(settings.choices[NarrationContext(language: .en, scene: .daytime).key])
+        XCTAssertEqual(settings.select(book, months: 24, hasFamily: true, minute: 0), .english)
+        settings.choices.removeAll()
+        XCTAssertEqual(settings.select(book, months: 24, hasFamily: true, minute: 0), .family)
+        XCTAssertEqual(NarrationVariant(role: .english, accent: .gb).candidates.map(\.key),
+                       ["english_native-gb", "english_native-gb-fallback", "bedtime", "bedtime-fallback"])
+        XCTAssertEqual(NarrationContext.catalog.count, ReadAlongBook.inventory.count)
+        for item in ReadAlongBook.inventory {
+            XCTAssertNotNil(NarrationContext.catalog[item.versionID.uuidString.lowercased()])
+        }
+    }
+}
+
+extension ReadAlongTests {
+    #if DEBUG
+    func testWholePageAuditionsCoverTheShelfAndSeparateAccents() throws {
+        var paths = Set<URL>()
+        for book in ReadAlongBook.shelf {
+            var story = ReadAlongApprovedAudio.Story(version: book.versionID)
+            let context = NarrationContext(version: book.versionID, locale: book.language)
+            let roles = NarratorSettings().options(context, months: 36, hasFamily: false)
+            for role in roles {
+                for accent in (role == .english ? [NarratorSettings.Accent.us, .gb] : [.us]) {
+                    story.variant = NarrationVariant(role: role, accent: accent)
+                    let tracks = try XCTUnwrap(AuditionTrack.edition(story))
+                    XCTAssertEqual(tracks.count, book.pages.count)
+                    for (url, duration) in tracks {
+                        XCTAssertTrue(paths.insert(url).inserted)
+                        XCTAssertGreaterThan(duration, 0)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(paths.count, 480)
+    }
+    #endif
+
+    func testMissingTimelineRequiresExplicitPageModeAndMatchingRole() throws {
+        let book = try XCTUnwrap(ReadAlongBook.shelf.first)
+        var story = ReadAlongApprovedAudio.Story(version: book.versionID)
+        story.variant = NarrationVariant(role: .bedtime, accent: .us)
+        let digest = String(repeating: "a", count: 64)
+        let pages = book.pages.indices.map {
+            ReadAlongApprovedAudio.Manifest.Page(number: $0 + 1, starts: [], seconds: 1, sha256: digest, format: "aac")
+        }
+        var manifest = ReadAlongApprovedAudio.Manifest(versionId: book.versionID, provider: "cosyvoice",
+            model: "test", voice: "test", locale: book.language, releaseId: digest, pages: pages)
+        manifest.variant = "bedtime"
+        XCTAssertFalse(story.accepts(manifest))
+        manifest.pageOnly = true
+        XCTAssertTrue(story.accepts(manifest))
+        manifest.variant = "dad"
+        XCTAssertFalse(story.accepts(manifest))
+    }
+}

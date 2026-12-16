@@ -93,6 +93,7 @@
 		DE36223C0223F1E91321032E /* LearningEntitlements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7BC9470779BADD2FF8B0D53 /* LearningEntitlements.swift */; };
 		2F0CCD94F3E1BF4BFE9AC9CC /* LearningEntitlementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 148ACE969F67A97AA971B125 /* LearningEntitlementTests.swift */; };
 		3AAB499DE0311B52B2B925C2 /* ReadAlongCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC73D51254D1DB2E26457AC0 /* ReadAlongCatalog.swift */; };
+		A7AD89D2D6AAB31BE6B4E187 /* NarrationRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99EFB52500A14CBF911990DE /* NarrationRouting.swift */; };
 		EE9AC9EE393F3643A530F480 /* ReadAlongTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78FBF68F631EEA8F71EF679A /* ReadAlongTests.swift */; };
 		F778D012360A97F9A07001B1 /* read_along.json in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A1 /* read_along.json */; };
 		F778D012360A97F9A07001B2 /* ReadAlongMedia in Resources */ = {isa = PBXBuildFile; fileRef = F778D012360A97F9A07001A2 /* ReadAlongMedia */; };
@@ -212,6 +213,7 @@
 		F7BC9470779BADD2FF8B0D53 /* LearningEntitlements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningEntitlements.swift; sourceTree = "<group>"; };
 		148ACE969F67A97AA971B125 /* LearningEntitlementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningEntitlementTests.swift; sourceTree = "<group>"; };
 		BC73D51254D1DB2E26457AC0 /* ReadAlongCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongCatalog.swift; sourceTree = "<group>"; };
+		99EFB52500A14CBF911990DE /* NarrationRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrationRouting.swift; sourceTree = "<group>"; };
 		78FBF68F631EEA8F71EF679A /* ReadAlongTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAlongTests.swift; sourceTree = "<group>"; };
 		F778D012360A97F9A07001A1 /* read_along.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = read_along.json; path = seed/read_along.json; sourceTree = SOURCE_ROOT; };
 		F778D012360A97F9A07001A2 /* ReadAlongMedia */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ReadAlongMedia; path = LevelTales/ReadAlongMedia; sourceTree = SOURCE_ROOT; };
@@ -387,6 +389,7 @@
 				5B0D4D25A4475AC3DA0416FA /* ReadAlongListeningSettings.swift */,
 				81DA368AD5A0EFAF08FF35DA /* ReadAlongDeviceAudio.swift */,
 				BC73D51254D1DB2E26457AC0 /* ReadAlongCatalog.swift */,
+				99EFB52500A14CBF911990DE /* NarrationRouting.swift */,
 				1086F7AE2FF99158B054F799 /* SleepPlaybackState.swift */,
 				1D8292E39F1DDC298145AD70 /* BedtimeNowPlaying.swift */,
 				6A686FFF9214237F6416A86B /* OnlineLibraryView.swift */,
@@ -513,6 +516,7 @@
 				5C578B17C3ED4FDE98EE4C0D /* ReadAlongPurchaseView.swift in Sources */,
 				A8B67D92A0B11541EA616554 /* ReadAlongStudioView.swift in Sources */,
 				3AAB499DE0311B52B2B925C2 /* ReadAlongCatalog.swift in Sources */,
+				A7AD89D2D6AAB31BE6B4E187 /* NarrationRouting.swift in Sources */,
 				DE36223C0223F1E91321032E /* LearningEntitlements.swift in Sources */,
 				8EA57EBD897CA84579FDB8D7 /* FamilyAudioSessionKeychain.swift in Sources */,
 				A0893B59EE43D9B66ABEDEEC /* FamilyAudioCache.swift in Sources */,
