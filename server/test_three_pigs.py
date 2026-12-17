@@ -40,3 +40,17 @@ class PigsTests(TestCase):
         with patch.dict("os.environ", DASHSCOPE_API_KEY="fixture"), patch.object(pigs.race, "live_fetch") as live, patch.dict("sys.modules", websocket=object()):
             pigs.connect(pigs.race.JIELIDOU)
             live.assert_called_once_with("fixture", "longjielidou_v3", "en", 0.9)
+
+    def test_single_file_without_project(self):
+        import runpy
+        script = pigs.race.ROOT / "scripts/three-pigs.py"
+        run = runpy.run_path(str(script))["run"]
+        ns = run.__globals__
+        self.assertEqual(ns["LINES"], [p["sentences"][0] for p in pigs.story()["pages"]])
+        ns.update(ROOT=pigs.ROOT, OUTPUT=pigs.ROOT / "export", connect=lambda _: fake)
+        with patch("builtins.input", return_value="y"):
+            output = run(pigs.race.JIELIDOU)
+        self.assertEqual(output.read_bytes()[4:8], b"ftyp")
+        self.assertEqual(len(list(output.parent.rglob("*.m4a"))), 7)
+        ns["connect"] = lambda _: self.fail("重复请求")
+        self.assertEqual(run(pigs.race.JIELIDOU), output)
