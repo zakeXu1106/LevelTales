@@ -54,3 +54,20 @@ class PigsTests(TestCase):
         self.assertEqual(len(list(output.parent.rglob("*.m4a"))), 7)
         ns["connect"] = lambda _: self.fail("重复请求")
         self.assertEqual(run(pigs.race.JIELIDOU), output)
+
+    def test_independent_mac_launchers(self):
+        import os
+        import subprocess
+        scripts = pigs.race.ROOT / "scripts"
+        for suffix, voice in [("jielidou", pigs.race.JIELIDOU), ("huhu", pigs.race.VOICE)]:
+            launcher = scripts / f"three-pigs-{suffix}.command"
+            self.assertIn((scripts / "three-pigs.py").read_text(), launcher.read_text())
+            with TemporaryDirectory() as home:
+                for flags in [["--dry-run"], []]:
+                    result = subprocess.run(["bash", str(launcher), *flags], cwd=home,
+                                            env={"HOME": home, "PATH": os.environ["PATH"]},
+                                            input="n\n", text=True, capture_output=True, check=True)
+                    self.assertIn(voice, result.stdout)
+                    self.assertIn("需要新合成 6 页", result.stdout)
+                    self.assertEqual("输入 y" in result.stdout, not flags)
+                    self.assertFalse(list(Path(home).iterdir()))
