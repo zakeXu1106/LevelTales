@@ -4,6 +4,12 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongTests: XCTestCase {
+    func testPageLeadScalesWithRefreshRate() {
+        XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 60), .seconds(2.0 / 60))
+        XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 120), .seconds(2.0 / 120))
+        XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 0), .seconds(2.0 / 60))
+    }
+
     func testBailianTracksAreScopedToTheBookAndRespectAge() throws {
         let id = try XCTUnwrap(ReadAlongBook.trialVersion)
         let tracks = ReadAlongApprovedAudio.BookDefault.editions(version: id, months: 36)

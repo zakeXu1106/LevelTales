@@ -107,6 +107,7 @@ struct LibraryReaderView: View {
     @State private var visit: ReadingVisit?
     @State private var savedAudio: (edition: String, page: Int, position: Double)?
     @State private var page = 0
+    @State private var pageAudioDeadline: ContinuousClock.Instant?
     @State private var position = 0.0
     @State private var started: ContinuousClock.Instant?
     @State private var verified: Int?
@@ -1210,6 +1211,14 @@ struct LibraryReaderView: View {
                         let remote = try await OnlineBook.fetch(id: book.id, versionID: book.versionID, scope: scope)
                         guard remote.pages.map(\.text) == book.pages else { throw LibraryError.invalidBook }
                     }
+                    // Count preparation time towards the lead. A cancelled seek must never start stale audio.
+                    if let deadline = pageAudioDeadline, !sleepMode, phase == .active,
+                       deadline > ContinuousClock.now {
+                        try await ContinuousClock().sleep(until: deadline)
+                    }
+                    try Task.checkCancellation()
+                    guard playbackID == id else { return }
+                    pageAudioDeadline = nil
                     let playingPage = page
                     coverageStart = nil
                     if let currentEdition = edition {
@@ -1268,6 +1277,7 @@ struct LibraryReaderView: View {
                             resumeSentence = nil
                             cachedPlaybackEdition = nil
                             page = 0
+                            schedulePageLead()
                             highlightedSentence = nil
                             audioDuration = nil
                             visit = store.open(item)
@@ -1609,12 +1619,25 @@ struct LibraryReaderView: View {
         if continuing { startAudio() }
     }
 
+    private func schedulePageLead() {
+        guard !sleepMode, phase == .active else {
+            pageAudioDeadline = nil
+            return
+        }
+        let screen = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.screen
+        let lead = ReadAlongTimeline.pageLead(framesPerSecond: screen?.maximumFramesPerSecond ?? 60)
+        pageAudioDeadline = ContinuousClock.now.advanced(by: lead)
+    }
+
     private func turn(to next: Int) {
         guard book.pages.indices.contains(next) else { return }
         save()
         verified = nil
         savedAudio = nil
         page = next
+        schedulePageLead()
         pageHighlight = false
         if let nextRoute {
             applySystem(nextRoute)

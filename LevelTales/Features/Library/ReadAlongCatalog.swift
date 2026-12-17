@@ -62,6 +62,11 @@ struct ReadAlongBook: Decodable {
 }
 
 enum ReadAlongTimeline {
+    // Allow two display intervals for the illustration, capped at 33 ms on slow displays.
+    static func pageLead(framesPerSecond: Int) -> Duration {
+        .seconds(2.0 / Double(min(120, max(60, framesPerSecond))))
+    }
+
     static func remaining(durations: [Double], page: Int, position: Double, speed: Double) -> Int? {
         guard durations.indices.contains(page), speed.isFinite, speed > 0, position.isFinite,
               durations.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
