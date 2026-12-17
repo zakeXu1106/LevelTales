@@ -1629,8 +1629,7 @@ struct LibraryReaderView: View {
 
     private func connectLockScreen() {
         let cover: UIImage?
-        if let entry = ReadAlongBook.title(book.versionID), let first = entry.pages.first,
-           let url = ReadAlongBook.media(first.art) {
+        if let url = ReadAlongBook.title(book.versionID)?.coverURL {
             cover = UIImage(contentsOfFile: url.path)
         } else if !readAlong, scope == nil, let profile = store.family?.profileID {
             let artScope = StoryIllustrationStore.Scope(profile: profile, book: book.id, version: book.versionID)

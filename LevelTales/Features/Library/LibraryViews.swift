@@ -45,7 +45,7 @@ struct LibraryView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         StoryPageArtwork(profileID: store.family?.profileID, bookID: book.id,
-                                         versionID: book.versionID, page: 0, fallbackStyle: book.art)
+                                         versionID: book.versionID, page: 0, fallbackStyle: book.art, isCover: true)
                         Text(book.title).font(.system(.title3, design: .serif, weight: .semibold))
                         Text("\(book.category) · \(book.languageLabel) · \(book.pages.count) 页").font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -72,7 +72,7 @@ struct LibraryDetailView: View {
         List {
             Section {
                 StoryPageArtwork(profileID: scope == nil ? store.family?.profileID : nil, bookID: book.id,
-                                 versionID: book.versionID, page: 0, fallbackStyle: book.art)
+                                 versionID: book.versionID, page: 0, fallbackStyle: book.art, isCover: true)
                 Text(book.title).font(.system(.title, design: .serif, weight: .bold))
                 Text("\(book.languageLabel) · \(book.ageLabel) · \(book.pages.count) 页")
                 Label(book.source, systemImage: "checkmark.seal")

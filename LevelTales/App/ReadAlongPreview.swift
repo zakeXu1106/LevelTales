@@ -274,7 +274,7 @@ struct PreviewStoryStudio: View {
                         message = story == nil ? "这个故事暂时无法分页，请换一本。" : nil
                     } label: {
                         VStack(alignment: .leading, spacing: 9) {
-                            if let first = book.pages.first { illustration(first.art) }
+                            if let first = book.pages.first { illustration(book.cover ?? first.art, isCover: book.cover != nil) }
                             HStack(spacing: 5) {
                                 Text(book.title).font(SproutTheme.bookTitle)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -291,8 +291,8 @@ struct PreviewStoryStudio: View {
         }
     }
 
-    private func illustration(_ asset: String) -> some View {
-        Color.clear.aspectRatio(1.6, contentMode: .fit)
+    private func illustration(_ asset: String, isCover: Bool = false) -> some View {
+        Color.clear.aspectRatio(isCover ? 4.0 / 3.0 : 1.6, contentMode: .fit)
             .overlay {
                 if let url = ReadAlongBook.media(asset), let image = UIImage(contentsOfFile: url.path) {
                     Image(uiImage: image).resizable().scaledToFill()

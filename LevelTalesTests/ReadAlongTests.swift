@@ -4,6 +4,15 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongTests: XCTestCase {
+    func testClayCoverDoesNotReplaceFirstPage() throws {
+        let chinese = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "龟兔赛跑" })
+        let english = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "The Tortoise and the Hare" })
+        XCTAssertEqual(chinese.coverURL?.lastPathComponent, "race-cover.png")
+        XCTAssertEqual(english.coverURL?.lastPathComponent, "race1.png")
+        XCTAssertEqual(chinese.pages.first?.art, "Classics/race1.png")
+        XCTAssertEqual(chinese.pages.map(\.art), english.pages.map(\.art))
+    }
+
     func testMixedLanguageSentenceOffsetsUsePlaybackSeconds() {
         XCTAssertEqual(ReadAlongTimeline.sentences("小兔跑了。 Good night! 回家"), ["小兔跑了。", "Good night!", "回家"])
         XCTAssertEqual(ReadAlongTimeline.sentences("Really?! 是的！"), ["Really?!", "是的！"])

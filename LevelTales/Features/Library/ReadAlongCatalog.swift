@@ -24,6 +24,13 @@ struct ReadAlongBook: Decodable {
     let episodeNo: Int?
     let voiceId: String
     let pages: [Page]
+    let cover: String?
+
+    var coverURL: URL? {
+        if let cover, let url = Self.media(cover) { return url }
+        guard let first = pages.first else { return nil }
+        return Self.media(first.art)
+    }
 
     static let trialVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
     static var bundled: [Self] { catalog }

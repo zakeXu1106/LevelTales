@@ -19,6 +19,23 @@ class RaceNarrationTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.args = (root/"cache", root/"book", root/"complete.m4a")
 
+    def test_clay_cover_is_separate_from_shared_pages(self):
+        import json
+        media = race.ROOT / "LevelTales/ReadAlongMedia"
+        books = json.loads((media / "Classics/stories.json").read_text())
+        zh = next(b for b in books if b["versionID"] == race.REVISION)
+        en = next(b for b in books if b["title"] == "The Tortoise and the Hare")
+        self.assertNotIn("cover", en)
+        artwork = [f"Classics/race{i}.png" for i in range(1, 13)]
+        for book in (zh, en):
+            self.assertEqual([p["art"] for p in book["pages"]], artwork)
+        images = [(media / path).read_bytes() for path in [zh["cover"], *artwork]]
+        self.assertEqual(len(set(images)), 13)
+        self.assertTrue(all(data.startswith(b"\x89PNG") for data in images))
+        audio = media / "Approved" / race.REVISION
+        self.assertTrue(race.installed(audio / "book-default"))
+        self.assertTrue(race.installed(audio / "book-alternate", race.JIELIDOU))
+
     def test_scope(self):
         self.assertEqual(len(race.pages()), 12)
         self.assertEqual(race.VOICE, "longhuhu_v3")

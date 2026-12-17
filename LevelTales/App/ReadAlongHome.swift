@@ -500,7 +500,7 @@ struct ReadAlongCover: View {
         Color.clear.aspectRatio(ratio, contentMode: .fit)
             .overlay {
                 if let image = coverImage {
-                    if ReadAlongBook.title(book.versionID)?.reader != nil {
+                    if let entry = ReadAlongBook.title(book.versionID), entry.reader != nil || entry.cover != nil {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
                     } else {
                         Image(uiImage: image).resizable().scaledToFill()
@@ -517,8 +517,7 @@ struct ReadAlongCover: View {
         if book.versionID == ReadAlongHomePresentation.watercolorVersion,
            let url = Bundle.main.url(forResource: "moonlight-rabbit", withExtension: "jpg", subdirectory: "ReadAlongMedia/Highlights"),
            let image = UIImage(contentsOfFile: url.path) { return image }
-        if let first = ReadAlongBook.title(book.versionID)?.pages.first,
-           let url = ReadAlongBook.media(first.art) { return UIImage(contentsOfFile: url.path) }
+        if let url = ReadAlongBook.title(book.versionID)?.coverURL { return UIImage(contentsOfFile: url.path) }
         if let profile {
             return StoryIllustrationStore.readAlongImage(page: 1,
                 in: .init(profile: profile, book: book.id, version: book.versionID))

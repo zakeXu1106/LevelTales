@@ -319,6 +319,7 @@ struct StoryPageArtwork: View {
     let versionID: UUID
     let page: Int
     let fallbackStyle: String
+    var isCover = false
 
     private var scope: StoryIllustrationStore.Scope? {
         profileID.map { StoryIllustrationStore.Scope(profile: $0, book: bookID, version: versionID) }
@@ -344,7 +345,7 @@ struct StoryPageArtwork: View {
             if let scope = key.scope, let image = StoryIllustrationStore.readAlongImage(page: page + 1, in: scope) {
                 Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
             } else if let entry = ReadAlongBook.title(versionID), entry.pages.indices.contains(page),
-               let url = ReadAlongBook.media(entry.pages[page].art), let art = UIImage(contentsOfFile: url.path) {
+               let url = (isCover ? entry.coverURL : ReadAlongBook.media(entry.pages[page].art)), let art = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: art).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
             } else if let artwork, artwork.key == key {
