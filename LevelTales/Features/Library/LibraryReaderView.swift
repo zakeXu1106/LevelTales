@@ -58,7 +58,7 @@ struct LibraryReaderView: View {
     init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true,
          autoplay: Bool = false, following: [UUID] = [],
          initialEdition: String? = nil, deviceOnly: Bool = false, bedtimeMinutes: Int? = nil,
-         quietBedtime: Bool = false) {
+         quietBedtime: Bool = false, consentToTemporary: Bool = false) {
         self.store = store
         self.initialBook = book
         self.scope = scope
@@ -69,6 +69,7 @@ struct LibraryReaderView: View {
         self.deviceOnly = deviceOnly
         self.bedtimeMinutes = bedtimeMinutes
         self.quietBedtime = quietBedtime
+        _temporaryBuiltIn = State(initialValue: consentToTemporary ? book.versionID : nil)
         _sleepMode = State(initialValue: bedtimeMinutes != nil)
     }
     @State private var selectedEdition: String?
@@ -597,6 +598,9 @@ struct LibraryReaderView: View {
 
     private func chooseSystem(_ role: NarratorRole?, edition: ReadAlongApprovedAudio.BookDefault? = nil) {
         remember(role)
+        var updated = settings
+        updated.pickTrack(edition?.voice, version: book.versionID)
+        updated.save(owner: client.narrationCacheScope)
         #if DEBUG
         if ProductScope.current.localPreview { PreviewVoicesStore.shared.select(nil, for: book.versionID) }
         #endif
@@ -639,7 +643,7 @@ struct LibraryReaderView: View {
                     if book.isOriginalReadAlong {
                         ForEach(ReadAlongApprovedAudio.BookDefault.editions(version: book.versionID,
                                                                           months: store.ageMonths), id: \.name) { edition in
-                            Button(edition.name) { chooseSystem(nil, edition: edition) }
+                            Button(edition.label) { chooseSystem(nil, edition: edition) }
                         }
                         ForEach(settings.options(book.narrationContext, months: store.ageMonths,
                                                  hasFamily: false), id: \.self) { role in

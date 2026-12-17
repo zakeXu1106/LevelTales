@@ -43,6 +43,14 @@ enum ReadAlongApprovedAudio {
     // it as a reusable family voice or as a global child narrator.
     struct BookDefault {
         let name: String
+        let voice: String
+        var label: String {
+            switch voice {
+            case "longhuhu_v3": return "女童 · 龙呼呼"
+            case "longjielidou_v3": return "男童 · 龙杰力豆"
+            default: return name
+            }
+        }
         let tracks: [(URL, Manifest.Page)]
 
         static func load(_ story: Story, folder: URL) -> Self? {
@@ -61,7 +69,7 @@ enum ReadAlongApprovedAudio {
                       ReadAlongApprovedAudio.valid(bytes, for: page) else { return nil }
                 result.append((file, page))
             }
-            return Self(name: name, tracks: result)
+            return Self(name: name, voice: manifest.voice, tracks: result)
         }
 
         private static let bundled: [UUID: [Self]] = {

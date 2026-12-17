@@ -308,8 +308,8 @@ private struct VoiceDetail: View {
                 if canRetake(voice) {
                     NavigationLink("重录这个声音") { VoiceEnrollmentView(replaceVoiceID: voice.id) }
                 }
-                if let entry = ReadAlongBook.bundled.first(where: { $0.versionID == ReadAlongBook.trialVersion }) {
-                    NavigationLink("用这个声音讲《小兔借月光》") {
+                if let entry = ReadAlongBook.shelf.first(where: { $0.versionID == ReadAlongBook.trialVersion }) {
+                    NavigationLink("用这个声音讲《龟兔赛跑》") {
                         BookAudioSetup(book: VoiceBook(id: entry.id, versionID: entry.versionID, title: entry.title,
                             locale: entry.language, ageMonths: 0, pages: entry.pages.map { $0.text(language: entry.language) },
                             isTemplate: true, preferredVoiceID: voice.voiceRevisionId))

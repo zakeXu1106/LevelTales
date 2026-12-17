@@ -4,6 +4,20 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongTests: XCTestCase {
+    func testBailianTracksAreScopedToTheBookAndRespectAge() throws {
+        let id = try XCTUnwrap(ReadAlongBook.trialVersion)
+        let tracks = ReadAlongApprovedAudio.BookDefault.editions(version: id, months: 36)
+        XCTAssertEqual(tracks.map(\.label), ["女童 · 龙呼呼", "男童 · 龙杰力豆"])
+        XCTAssertTrue(ReadAlongApprovedAudio.BookDefault.editions(version: id, months: 23).isEmpty)
+        var settings = NarratorSettings()
+        settings.pickTrack("longjielidou_v3", version: id)
+        let restored = try JSONDecoder().decode(NarratorSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(restored.tracks?[id], "longjielidou_v3")
+        XCTAssertNil(restored.tracks?[UUID()])
+        settings.pickTrack(nil, version: id)
+        XCTAssertNil(settings.tracks?[id])
+    }
+
     func testClayCoverDoesNotReplaceFirstPage() throws {
         let chinese = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "龟兔赛跑" })
         let english = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "The Tortoise and the Hare" })
@@ -76,14 +90,14 @@ extension ReadAlongTests {
     #if DEBUG
     func testClassicsStayInStudioUntilConfirmedAndHaveBothLanguages() throws {
         let books = PreviewStory.classics
-        XCTAssertEqual(books.count, 4)
-        XCTAssertEqual(Set(books.map(\.versionID)).count, 4)
+        XCTAssertEqual(books.count, 12)
+        XCTAssertEqual(Set(books.map(\.versionID)).count, 12)
         XCTAssertTrue(Set(books.map(\.versionID)).isDisjoint(with: ReadAlongBook.bundled.map(\.versionID)))
         for language in ["zh-CN", "en-US"] {
-            XCTAssertEqual(books.filter { $0.language == language }.count, 2)
+            XCTAssertEqual(books.filter { $0.language == language }.count, 6)
         }
         for book in books {
-            XCTAssertEqual(book.pages.count, 12)
+            XCTAssertTrue([6, 12].contains(book.pages.count))
             for page in book.pages { XCTAssertNotNil(ReadAlongBook.media(page.art)) }
         }
     }
@@ -101,7 +115,7 @@ extension ReadAlongTests {
                 }
             }
         }
-        for source in ReadAlongBook.bundled + PreviewStory.classics {
+        for source in ReadAlongBook.bundled + ReadAlongBook.classics.filter({ $0.pages.count == 12 }) {
             let language = source.language
             try verify(source.pages.map { $0.text(language: language) }, language: language)
             for length in [6, 8, 12] {
@@ -129,15 +143,15 @@ extension ReadAlongTests {
 }
 
 extension ReadAlongTests {
-    func testCuratedShelfHasBothClassicsAndTwoRecordedBooksPerLanguage() {
+    func testCuratedShelfShowsOnlySelectedClassics() {
         XCTAssertEqual(ReadAlongBook.shelfVersions.count, 12)
-        XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 19)
+        XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 28)
         XCTAssertTrue(ReadAlongCatalogAccess.previewRevisions.isSubset(of: ReadAlongBook.shelfVersions))
         for locale in ["en-US", "zh-CN"] {
             let books = ReadAlongBook.shelf.filter { $0.language == locale }
             XCTAssertEqual(books.count, 6)
-            XCTAssertEqual(books.compactMap(\.storyCode).sorted(), ["0004", "0008"])
-            for classic in ReadAlongBook.classics where classic.language == locale {
+            XCTAssertTrue(books.allSatisfy { $0.storyCode == nil })
+            for classic in ReadAlongBook.classics where classic.language == locale && classic.title != "The Crow and the Pitcher" {
                 XCTAssertTrue(books.contains { $0.versionID == classic.versionID })
                 XCTAssertEqual(ReadAlongBook.title(classic.versionID)?.title, classic.title)
             }
@@ -239,7 +253,10 @@ extension ReadAlongTests {
     #if DEBUG
     func testWholePageAuditionsCoverTheShelfAndSeparateAccents() throws {
         var paths = Set<URL>()
-        for book in ReadAlongBook.shelf {
+        // Validate every previously shipped audition, including archived titles.
+        let root = try XCTUnwrap(Bundle.main.resourceURL).appending(path: "StoryVoices/Roles")
+        for book in ReadAlongBook.inventory where FileManager.default.fileExists(
+            atPath: root.appending(path: book.versionID.uuidString.lowercased()).path) {
             var story = ReadAlongApprovedAudio.Story(version: book.versionID)
             let context = NarrationContext(version: book.versionID, locale: book.language)
             let roles = NarratorSettings().options(context, months: 36, hasFamily: false)

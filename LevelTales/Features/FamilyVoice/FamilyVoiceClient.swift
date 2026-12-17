@@ -360,7 +360,7 @@ final class FamilyVoiceClient: ObservableObject {
                 "adult_verification_required": "请先由服务核验授权人本人的成年身份。",
                 "read_along_story_limit": "暂无可用绘本名额。每个家庭第一本完整免费，可先完成或放弃已占名额的绘本，也可在「购买与恢复」解锁更多。",
                 "read_along_voice_limit": "已达到家庭音色额度。请在家长空间升级，或由声音本人撤回旧授权。",
-                "read_along_bundled_voice_paid": "可免费为《小兔借月光》制作一次家庭版，其他内置书需买断。",
+                "read_along_bundled_voice_paid": "可免费为《龟兔赛跑》制作一次家庭版，其他内置书需买断。",
                 "trial_narration_used": "这项免费配音已使用或正在制作，可重下已有音轨。",
                 "retake_limit": "同一人的两次免费重录已用完，原声音仍可用。",
                 "story_review_changed": "作品已有更新，请重新打开并审核最新内容。",

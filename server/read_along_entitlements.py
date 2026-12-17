@@ -7,7 +7,8 @@ from . import core
 
 PRODUCT = "leveltales.fullaccess"
 BUNDLE = "app.leveltales"
-TRIAL_BOOK = "63b8939c-185b-44d5-8c1e-8b8479630001"
+TRIAL_BOOK = "8a42dc0e-23af-57af-ad78-8a7570b3fab2"
+TRIAL_VERSIONS = {TRIAL_BOOK, "63b8939c-185b-44d5-8c1e-8b8479630001"}  # Old clients share the same one-time grant.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS narration_trial (
     family TEXT NOT NULL REFERENCES family(id), kind TEXT NOT NULL,
@@ -123,7 +124,10 @@ def reserve_trial(db, family, kind, edition):
 
 
 def require_bundled_voice(db, family, version):
-    if version != TRIAL_BOOK and version.startswith("63b8939c-185b-44d5-8c1e-8b847963") and not active(db, family):
+    if version in TRIAL_VERSIONS:
+        return
+    bundled = any(item["versionID"] == version for item in core.read_along_books())
+    if bundled and not active(db, family):
         raise core.APIError(403, "read_along_bundled_voice_paid")
 
 

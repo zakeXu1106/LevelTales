@@ -105,5 +105,68 @@
     "scene": "daytime",
     "emotion": "lively",
     "tags": []
+  },
+  "343987a9-df19-5f14-8d98-58785ce590b0": {
+    "scene": "bedtime",
+    "emotion": "family",
+    "tags": [
+      "动物"
+    ]
+  },
+  "30264c1b-c076-5d2f-8b05-bb5347270129": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "动物"
+    ]
+  },
+  "870ebe41-dd46-531e-b53d-7cd59d70d9b7": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "动物"
+    ]
+  },
+  "2da13cb9-2927-5dfd-bd66-3e7be844e083": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "传说"
+    ]
+  },
+  "88d428f2-febf-547d-8789-122c45d7d4a1": {
+    "scene": "daytime",
+    "emotion": "adventure",
+    "tags": [
+      "动物"
+    ]
+  },
+  "7a58f4f2-d05a-5d34-b7d5-156480b83a26": {
+    "scene": "daytime",
+    "emotion": "family",
+    "tags": [
+      "动物"
+    ]
+  },
+  "1520c903-899f-56af-b383-a32f21d33105": {
+    "scene": "daytime",
+    "emotion": "family",
+    "tags": [
+      "动物"
+    ]
+  },
+  "33657e49-5889-5704-be9f-af2de5ada6ee": {
+    "scene": "bedtime",
+    "emotion": "family",
+    "tags": [
+      "动物"
+    ]
+  },
+  "493e0b4b-5065-55e4-bfb9-47bffc0765b4": {
+    "scene": "daytime",
+    "emotion": "family",
+    "tags": [
+      "寓言"
+    ]
   }
 }

@@ -173,7 +173,8 @@ extension LibraryStoreTests {
         XCTAssertEqual(store.playableReadAlongBooks(signedIn: false).filter(\.isOriginalReadAlong).count, 3)
         store.toggleShelf(old)
         let visible = store.playableReadAlongBooks(signedIn: true)
-        XCTAssertTrue(visible.contains { $0.versionID == old.versionID && $0.shelvedAt != nil })
+        XCTAssertFalse(visible.contains { $0.versionID == old.versionID })
+        XCTAssertNotNil(old.shelvedAt)
         XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains($0.versionID) }.count, 12)
         XCTAssertFalse(store.playableReadAlongBooks(signedIn: false).contains { $0.versionID == old.versionID })
     }

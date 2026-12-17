@@ -400,6 +400,7 @@
     "id": "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1",
     "versionID": "d59784f9-9b5c-5f42-b4e3-e65a70dca10c",
     "title": "The Crow and the Pitcher",
+    "onShelf": false,
     "language": "en-US",
     "category": "动物",
     "ageBand": "3–6",
@@ -521,6 +522,654 @@
           "Sip, sip, what a lovely cool drink!"
         ],
         "art": "Classics/crow12.png",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "c4c6dba6-5c7d-50f0-8353-3118997231f9",
+    "versionID": "343987a9-df19-5f14-8d98-58785ce590b0",
+    "title": "猴子捞月",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "佛教寓言 · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "小猴往水里一看，咦，月亮掉进池塘啦！"
+        ],
+        "art": "Classics/monkey1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "“快来呀，咱们把月亮捞上来！”"
+        ],
+        "art": "Classics/monkey2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "猴子们一个拉着一个，从树枝上倒挂下来。"
+        ],
+        "art": "Classics/monkey3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小手刚碰到月亮，月亮就碎成了金闪闪的波纹。"
+        ],
+        "art": "Classics/monkey4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "“瞧，月亮好好地挂在天上呢！”"
+        ],
+        "art": "Classics/monkey5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "池水静了，月亮又回来了，小猴们笑成了一团。"
+        ],
+        "art": "Classics/monkey6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "1d5cc609-4d26-50c6-961c-589d7c7834fe",
+    "versionID": "30264c1b-c076-5d2f-8b05-bb5347270129",
+    "title": "三只小猪",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "英国民间故事 · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "三只小猪各自找来盖房子的材料。"
+        ],
+        "art": "Classics/pigs1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "老大搭了草房，老二搭了木房。"
+        ],
+        "art": "Classics/pigs2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "老三把红砖一块一块地砌好。"
+        ],
+        "art": "Classics/pigs3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "大灰狼呼呼一吹，草房和木房都散了，两只小猪赶紧跑进砖房。"
+        ],
+        "art": "Classics/pigs4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "大灰狼使劲吹呀吹，砖房纹丝不动。"
+        ],
+        "art": "Classics/pigs5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "大灰狼只好走了，三只小猪围在桌边，喝着热乎乎的汤。"
+        ],
+        "art": "Classics/pigs6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "66e42eb5-1fd0-5265-bbf0-56da28301c20",
+    "versionID": "870ebe41-dd46-531e-b53d-7cd59d70d9b7",
+    "title": "狐假虎威",
+    "language": "zh-CN",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "战国策·楚策一 · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "一只大老虎拦住了狐狸的去路。"
+        ],
+        "art": "Classics/fox1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "狐狸昂起头说：“老天爷派我来管百兽，你可不能吃我！”"
+        ],
+        "art": "Classics/fox2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "“不信就跟我来，看谁敢不躲开！”"
+        ],
+        "art": "Classics/fox3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "狐狸大摇大摆走在前面，老虎半信半疑地跟着。"
+        ],
+        "art": "Classics/fox4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "小兔和小鹿一看见老虎，撒腿就跑。"
+        ],
+        "art": "Classics/fox5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "老虎以为大家怕狐狸，哪里知道，大家怕的正是它自己！"
+        ],
+        "art": "Classics/fox6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "ebeded4a-94a6-5faf-a3b0-7a548e5dfc32",
+    "versionID": "2da13cb9-2927-5dfd-bd66-3e7be844e083",
+    "title": "画龙点睛",
+    "language": "zh-CN",
+    "category": "传说",
+    "ageBand": "3–6",
+    "source": "历代名画记 · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "很久以前，画家张僧繇在墙上画了四条龙。"
+        ],
+        "art": "Classics/dragon1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "龙鳞闪闪发亮，可龙眼里怎么没有瞳仁呢？"
+        ],
+        "art": "Classics/dragon2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "画家说：“一点上眼睛，龙就会飞走呀！”"
+        ],
+        "art": "Classics/dragon3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "大家不信，画家便提起笔，给两条龙点上了眼睛。"
+        ],
+        "art": "Classics/dragon4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "轰隆一声雷响，两条龙从墙上腾空而起！"
+        ],
+        "art": "Classics/dragon5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "它们飞进了云里，墙上只剩下两条没点眼睛的龙。"
+        ],
+        "art": "Classics/dragon6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "b2f6e0f6-4925-5c20-b9ed-7a4697b7b35a",
+    "versionID": "88d428f2-febf-547d-8789-122c45d7d4a1",
+    "title": "The Three Little Pigs",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "English folk tale · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "Three little pigs gathered straw, sticks and bricks."
+        ],
+        "art": "Classics/pigs1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "One made a house of straw and one made a house of sticks."
+        ],
+        "art": "Classics/pigs2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The third little pig laid red bricks, one by one."
+        ],
+        "art": "Classics/pigs3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The wolf blew down the first two houses, and both pigs raced to the brick house."
+        ],
+        "art": "Classics/pigs4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "He huffed and he puffed, but the brick house stood firm."
+        ],
+        "art": "Classics/pigs5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Away went the wolf, and the three little pigs sat down to share some soup."
+        ],
+        "art": "Classics/pigs6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "8aea5c98-2d7b-5bc7-9d9f-77c50fb58f9d",
+    "versionID": "7a58f4f2-d05a-5d34-b7d5-156480b83a26",
+    "title": "The Little Red Hen",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "Traditional folk tale · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "A little red hen found some grains of wheat."
+        ],
+        "art": "Classics/hen1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "No one would help, so she planted them herself."
+        ],
+        "art": "Classics/hen2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "When the wheat turned gold, she cut it all herself."
+        ],
+        "art": "Classics/hen3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "She took it to the mill and brought home a bag of flour."
+        ],
+        "art": "Classics/hen4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "When the warm bread came out of the oven, everyone wanted a slice!"
+        ],
+        "art": "Classics/hen5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The little red hen shared the loaf with her chicks."
+        ],
+        "art": "Classics/hen6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "36f38117-0294-5d33-a77e-2c974bd26b78",
+    "versionID": "1520c903-899f-56af-b383-a32f21d33105",
+    "title": "The Lion and the Mouse",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "Aesop · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "A little mouse ran across a sleeping lion’s nose."
+        ],
+        "art": "Classics/lion1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "“Let me go, and one day I will help you!” squeaked the mouse."
+        ],
+        "art": "Classics/lion2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The lion laughed, lifted his paw and let the mouse go."
+        ],
+        "art": "Classics/lion3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "One day the lion got caught in a net and roared for help."
+        ],
+        "art": "Classics/lion4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The mouse heard him and nibbled through the ropes."
+        ],
+        "art": "Classics/lion5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "“Even a little friend can be a big help,” said the grateful lion."
+        ],
+        "art": "Classics/lion6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "264e29dc-665a-5d6a-a141-325e728ce48a",
+    "versionID": "33657e49-5889-5704-be9f-af2de5ada6ee",
+    "title": "The Ugly Duckling",
+    "language": "en-US",
+    "category": "动物",
+    "ageBand": "3–6",
+    "source": "H. C. Andersen · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "Out of the last egg came a big gray duckling."
+        ],
+        "art": "Classics/swan1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The yellow ducklings left him out because he looked different."
+        ],
+        "art": "Classics/swan2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "In autumn he watched a flock of beautiful white swans fly by."
+        ],
+        "art": "Classics/swan3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Through the long cold winter he sheltered among the reeds."
+        ],
+        "art": "Classics/swan4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "In spring he looked into the water and saw a white swan looking back!"
+        ],
+        "art": "Classics/swan5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "He had been a swan all along, and now he glided along with his new friends."
+        ],
+        "art": "Classics/swan6.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      }
+    ]
+  },
+  {
+    "id": "01cbaa69-34ca-5a56-9a14-23c8737abd14",
+    "versionID": "493e0b4b-5065-55e4-bfb9-47bffc0765b4",
+    "title": "The North Wind and the Sun",
+    "language": "en-US",
+    "category": "寓言",
+    "ageBand": "3–6",
+    "source": "Aesop · 经典复述",
+    "voiceId": "preview",
+    "pages": [
+      {
+        "sentences": [
+          "The North Wind and the Sun argued about who was stronger."
+        ],
+        "art": "Classics/wind1.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Could either of them make a traveler take off his red cloak?"
+        ],
+        "art": "Classics/wind2.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The North Wind blew as hard as he could."
+        ],
+        "art": "Classics/wind3.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "The harder he blew, the tighter the traveler held his cloak."
+        ],
+        "art": "Classics/wind4.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Then the Sun smiled and shone gently on the traveler."
+        ],
+        "art": "Classics/wind5.jpg",
+        "starts": [
+          0
+        ],
+        "audio": ""
+      },
+      {
+        "sentences": [
+          "Soon the traveler felt so warm that he took off his cloak."
+        ],
+        "art": "Classics/wind6.jpg",
         "starts": [
           0
         ],

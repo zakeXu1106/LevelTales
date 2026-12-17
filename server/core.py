@@ -368,14 +368,16 @@ def _safety(text):
         raise APIError(422, "content_safety_rejected")
 
 
-def _normalize_book(body):
+def _normalize_book(body, *, bundled=False):
     title = _string(body, "title", 100)
     language = _string(body, "language", 12)
     age_band = _string(body, "ageBand", 12)
     max_chars, max_sentence = AGE_BANDS.get(age_band, (0, 0))
     if language not in LANGUAGES or not max_chars:
         raise APIError(422, "unsupported_language_or_age")
-    _safety(title)
+    # Only this exact editorial title may contain the otherwise blocked adjective.
+    checked_title = "The Duckling" if bundled and title == "The Ugly Duckling" else title
+    _safety(checked_title)
     pages = body.get("pages")
     if not isinstance(pages, list) or not 1 <= len(pages) <= 12:
         raise APIError(422, "invalid_pages")
@@ -396,7 +398,7 @@ def _normalize_book(body):
     full = "\n\n".join(page["text"] for page in safe_pages)
     if "fullText" in body and body["fullText"] != full:
         raise APIError(422, "page_text_mismatch")
-    _safety(title + "\n" + full)
+    _safety(checked_title + "\n" + full)
     return {"title": title, "language": language, "ageBand": age_band, "pages": safe_pages}
 
 
@@ -661,6 +663,11 @@ def _item_list(db, actor, source, query):
     else:
         sql += """JOIN book_version v ON v.id = book.current_version_id
                   WHERE book.deleted_at IS NULL AND book.origin = 'public' AND v.status = 'published'"""
+    # Keep archived revisions addressable without advertising them on either shelf.
+    archived = [entry["versionID"] for entry in read_along_books() if not entry["onShelf"]]
+    if archived:
+        sql += " AND v.id NOT IN (" + ",".join("?" for _ in archived) + ")"
+        params.extend(archived)
     for target, value in (("book.category_id", category_id), ("v.language", language), ("v.age_band", age_band)):
         if value:
             sql += f" AND {target} = ?"
@@ -873,7 +880,8 @@ def read_along_books():
     media = root / "LevelTales" / "ReadAlongMedia"
     # Older versions must remain available for saved editions and permissions.
     sources = [root / "seed/read_along.json", media / "Classics/stories.json", media / "Storybooks/stories.json"]
-    return [entry for path in sources for entry in json.loads(path.read_text(encoding="utf-8"))]
+    return [dict(entry, onShelf=(path.parent.name == "Classics" and entry.get("onShelf", True)))
+            for path in sources for entry in json.loads(path.read_text(encoding="utf-8"))]
 
 
 def seed_read_along(db):
@@ -900,7 +908,7 @@ def seed_read_along(db):
                 "title": entry["title"], "language": language,
                 "ageBand": "24-47" if entry["ageBand"] == "0–3" else "48-71",
                 "pages": [{"text": joiner.join(page["sentences"])} for page in entry["pages"]],
-            })
+            }, bundled=True)
             _add_version(db, book, content, status="published", version_id=version)
             db.execute("UPDATE book SET current_version_id=? WHERE id=?", (version, book))
         db.execute("INSERT OR IGNORE INTO read_along_timed_version VALUES (?)", (version,))

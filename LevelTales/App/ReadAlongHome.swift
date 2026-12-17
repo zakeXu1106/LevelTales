@@ -477,7 +477,7 @@ extension LibraryStore {
         books.filter { book in
             guard ReadAlongHomePresentation.canAccess(owner: book.cloudOwner, current: FamilyVoiceClient.shared.narrationCacheScope) else { return false }
             if book.isOriginalReadAlong {
-                return ReadAlongBook.shelfVersions.contains(book.versionID) || book.shelvedAt != nil
+                return ReadAlongBook.shelfVersions.contains(book.versionID)
             }
             return book.shelvedAt != nil && !LibraryTemplate.adventures.contains { $0.versionID == book.versionID }
         }

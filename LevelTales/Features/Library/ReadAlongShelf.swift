@@ -56,10 +56,12 @@ extension LibraryBook {
         var demoFamily = false
         #if DEBUG
         demoFamily = ProductScope.current.localPreview && manual == nil &&
-            settings.choices[narrationContext.key] == nil && PreviewVoicesStore.shared.role(for: versionID) != nil
+            PreviewVoicesStore.shared.role(for: versionID) != nil
         #endif
-        if manual == nil, !demoFamily, settings.choices[narrationContext.key] == nil,
-           let special = ReadAlongApprovedAudio.BookDefault.edition(version: versionID, months: months) {
+        let tracks = ReadAlongApprovedAudio.BookDefault.editions(version: versionID, months: months)
+        let selected = tracks.first { $0.voice == settings.tracks?[versionID] }
+        if manual == nil, !demoFamily,
+           let special = selected ?? (settings.choices[narrationContext.key] == nil ? tracks.first : nil) {
             let audio = ListeningAudio(approved: approvedNarration, pages: pages, usePreview: false, bookDefault: special)
             return NarrationResolution(target: choice, original: audio)
         }
@@ -83,7 +85,7 @@ extension LibraryBook {
         let context = narrationContext
         let settings = NarratorSettings.load(owner: FamilyVoiceClient.shared.narrationCacheScope)
         let eligible = items.filter { !$0.isFixture }
-        if settings.choices[context.key] == nil, preferred == "device" { return preferred }
+        if preferred == "device", settings.tracks?[versionID] != nil || settings.choices[context.key] == nil { return preferred }
         let role = settings.select(context, months: months,
                                    hasFamily: !eligible.isEmpty || (preferred != nil && preferred != "device"),
                                    minute: NarratorSettings.localMinute())
@@ -228,7 +230,7 @@ struct ReadAlongHomeTile: View {
     }
 
     private var cover: some View {
-        ReadAlongCover(book: book, profile: store.family?.profileID)
+        ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 4.0 / 3.0)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .topLeading) {
                 let language = ReadAlongLanguage(locale: book.language)
@@ -592,6 +594,7 @@ struct ReadAlongBookDetails: View {
     @State private var problem: String?
     @State private var defaultEdition: String?
     @State private var hasSelection = false
+    @State private var selectedTrack: String?
     #if DEBUG
     @ObservedObject private var previewVoices = PreviewVoicesStore.shared
     #endif
@@ -611,7 +614,7 @@ struct ReadAlongBookDetails: View {
         let action = book.listeningAction(store: store, explicit: preferred, device: useDevice, items: narrations)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ReadAlongCover(book: book, profile: store.family?.profileID)
+                ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 4.0 / 3.0)
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                 Text(book.title).font(SproutTheme.heading)
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths, edition: preferred)) · \(book.pages.count) 页")
@@ -619,18 +622,11 @@ struct ReadAlongBookDetails: View {
                 if let first = book.pages.first {
                     Text(ReadAlongTimeline.sentences(first).first ?? first).font(.subheadline).foregroundStyle(theme.secondary)
                 }
-                Text(action.note).font(.footnote)
-                NavigationLink {
-                    LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: preferred, deviceOnly: useDevice)
-                } label: {
-                    Label(action.title, systemImage: action.play ? "play.fill" : "headphones").frame(maxWidth: .infinity)
-                }.buttonStyle(ReadAlongJelly(tone: .honey))
+                narrationControls
+                if !action.play { Text(action.note).font(.footnote) }
                 NavigationLink {
                     ReadAlongCoReading(store: store, book: book)
                 } label: { Label("亲子共读", systemImage: "heart.fill").frame(minHeight: 48) }
-                narrationControls
-                ParentAccessLink(ProductScope.current.localPreview ? "选择家人示例音色" : "用我的声音生成", systemImage: "waveform") { BookAudioSetup(book: book.readAlongVoiceBook) }
-                    .frame(minHeight: 48)
                 ParentAccessLink("举报绘本", systemImage: "flag.fill") { ReadAlongReportView(book: book.id, version: book.versionID) }
                     .frame(minHeight: 48)
                 if let item = ReadAlongBook.title(book.versionID), let code = item.storyCode {
@@ -643,63 +639,151 @@ struct ReadAlongBookDetails: View {
                     }.font(SproutTheme.meta).foregroundStyle(theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let problem { SproutMessage(text: problem) }
             }.padding(16).frame(maxWidth: 580).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom) {
+            playButton(action)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .frame(maxWidth: 580).background(theme.background)
         }
         .foregroundStyle(theme.ink)
         .background(theme.background.ignoresSafeArea())
         .navigationTitle("绘本详情")
+        .toolbarBackground(theme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: client.editionChange) {
             guard !ProductScope.current.localPreview else { return }
             narrations = (try? await client.narrations(for: book.readAlongVoiceBook)) ?? []
         }
-        .onChange(of: client.generation) { narrations = []; stopPreview() }
+        .onAppear { selectedTrack = detailAudio.bookDefault?.voice }
+        .onChange(of: client.generation) {
+            narrations = []
+            selectedTrack = nil
+            defaultEdition = nil
+            hasSelection = false
+            stopPreview()
+        }
         .onDisappear(perform: stopPreview)
+    }
+
+    private func playButton(_ action: (title: String, note: String, play: Bool)) -> some View {
+        // Consent applies only to this explicitly labeled, user-initiated play.
+        let temporary = ProductScope.current.localPreview && !action.play &&
+            chosenFamily == nil && !detailAudio.available && action.title == "选择旁白"
+        let title = temporary ? "播放 · 临时设备朗读" : action.title
+        return NavigationLink {
+            LibraryReaderView(store: store, book: book, autoplay: action.play || temporary,
+                              initialEdition: preferred, deviceOnly: useDevice || temporary,
+                              consentToTemporary: temporary)
+        } label: {
+            Label(title, systemImage: action.play || temporary ? "play.fill" : "headphones")
+                .frame(maxWidth: .infinity)
+        }.buttonStyle(ReadAlongJelly(tone: .honey))
     }
 
     private var detailAudio: ListeningAudio { book.routedVoice(months: store.ageMonths).audio }
 
+    private var childTracks: [ReadAlongApprovedAudio.BookDefault] {
+        ReadAlongApprovedAudio.BookDefault.editions(version: book.versionID, months: store.ageMonths)
+    }
+
     private var narrationControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("旁白版本").font(SproutTheme.heading)
-            if ProductScope.current.localPreview && !detailAudio.available {
-                HStack {
-                    Text("临时设备朗读")
-                    Spacer()
-                    Button("试听", systemImage: "play.circle.fill") { playPreview(nil) }.frame(minHeight: 48)
+        VStack(alignment: .leading, spacing: 10) {
+            Label("谁来讲故事？", systemImage: "waveform").font(SproutTheme.bookTitle)
+            if childTracks.isEmpty {
+                narrationRow(detailAudio.available ? detailAudio.title : "临时设备朗读", narration: nil)
+                if book.isOriginalReadAlong {
+                    Text((store.ageMonths ?? 24) < 24 ? "未满两岁，暂不提供童声。" : "这本书还没有百炼童声。")
+                        .font(.footnote).foregroundStyle(theme.secondary)
                 }
             } else {
-                narrationRow(detailAudio.available
-                    ? detailAudio.title : book.isOriginalReadAlong ? ReadAlongApprovedAudio.missingTitle : ReadAlongApprovedAudio.fallbackTitle, narration: nil)
+                ForEach(childTracks, id: \.voice) { track in
+                    voiceRow(track.label, selected: chosenFamily == nil && (selectedTrack ?? detailAudio.bookDefault?.voice) == track.voice && !usingDemo,
+                             choose: { selectTrack(track.voice) }, listen: { playPreview(nil, track: track) })
+                }
             }
+            #if DEBUG
+            if ProductScope.current.localPreview {
+                ForEach(previewVoices.cast.roles, id: \.self) { key in
+                    if let role = VoiceRelation(rawValue: key) {
+                        voiceRow(role.label + " · 设备示例", selected: previewVoices.role(for: book.versionID) == role,
+                                 choose: { selectTrack(nil, demo: key) }, listen: { playPreview(nil, demo: role) })
+                    }
+                }
+            }
+            #endif
             ForEach(narrations) { narration in narrationRow(narration.label, narration: narration) }
-        }.padding(12).modifier(SproutCard())
+            ParentAccessLink(ProductScope.current.localPreview ? "管理家人示例音色" : "用我的声音生成", systemImage: "person.2.fill") {
+                BookAudioSetup(book: book.readAlongVoiceBook)
+            }.font(.subheadline.bold()).frame(minHeight: 44)
+            if let problem { SproutMessage(text: problem) }
+        }.padding(14).modifier(SproutCard())
+    }
+
+    private var chosenFamily: String? {
+        if useDevice { return nil }
+        if let preferred { return preferred }
+        if let visit = store.visits.first(where: { $0.profileID == store.family?.profileID &&
+            $0.versionID == book.versionID && $0.remoteScope == nil && $0.finishedAt == nil }),
+           visit.page > 0 || visit.position > 0 {
+            return visit.narrationEdition == "device" ? nil : visit.narrationEdition
+        }
+        return book.automaticEdition(months: store.ageMonths, items: narrations,
+                                     preferred: book.preferredNarration(profile: store.family?.profileID))
+            .flatMap { $0 == "device" ? nil : $0 }
+    }
+
+    private func voiceRow(_ title: String, selected: Bool, choose: @escaping () -> Void,
+                          listen: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Button(action: choose) {
+                Label(title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.subheadline.bold()).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
+            }.accessibilityAddTraits(selected ? .isSelected : [])
+            Button("试听", systemImage: "play.circle.fill", action: listen)
+                .font(.subheadline.bold()).frame(minHeight: 48).accessibilityLabel("试听" + title)
+        }.buttonStyle(.plain).padding(.horizontal, 12)
+            .background(selected ? theme.selectionSurface : theme.background, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func selectTrack(_ voice: String?, demo: String? = nil, family: String? = nil) {
+        stopPreview()
+        problem = nil
+        var settings = NarratorSettings.load(owner: client.narrationCacheScope)
+        settings.pickTrack(voice, version: book.versionID)
+        settings.save(owner: client.narrationCacheScope)
+        #if DEBUG
+        if ProductScope.current.localPreview { previewVoices.select(demo, for: book.versionID) }
+        #endif
+        defaultEdition = family
+        hasSelection = true
+        if let profile = store.family?.profileID {
+            ReadAlongLocalPreferences(profile: profile).setNarration(family ?? "device", for: book.versionID)
+        }
+        selectedTrack = voice
     }
 
     private func narrationRow(_ label: String, narration: FamilyVoiceClient.Narration?) -> some View {
-        ViewThatFits {
-            HStack(spacing: 10) { Text(label).font(SproutTheme.bookTitle); Spacer(); narrationActions(narration) }
-            VStack(alignment: .leading, spacing: 10) { Text(label).font(SproutTheme.bookTitle); narrationActions(narration) }
-        }
+        voiceRow(label, selected: chosenFamily == narration?.editionId && !usingDemo,
+                 choose: { selectTrack(nil, family: narration?.editionId) }, listen: { playPreview(narration) })
     }
 
-    private func narrationActions(_ narration: FamilyVoiceClient.Narration?) -> some View {
-        HStack(spacing: 10) {
-            Button(narration == nil && !detailAudio.available ? "临时朗读" : "试听", systemImage: "play.circle.fill") { playPreview(narration) }.frame(minHeight: 48)
-            Button("设为默认", systemImage: "checkmark.circle.fill") {
-                guard let profile = store.family?.profileID else { return }
-                hasSelection = true
-                defaultEdition = narration?.editionId
-                ReadAlongLocalPreferences(profile: profile).setNarration(narration?.editionId ?? "device", for: book.versionID)
-            }.frame(minHeight: 48)
-        }.font(.subheadline.weight(.semibold))
+    private var usingDemo: Bool {
+        #if DEBUG
+        if ProductScope.current.localPreview { return previewVoices.role(for: book.versionID) != nil }
+        #endif
+        return false
     }
 
     private func stopPreview() { preview?.cancel(); preview = nil; audio.stop(); SproutFeedback.shared.stopPrompt() }
 
-    private func playPreview(_ narration: FamilyVoiceClient.Narration?) {
+    private func playPreview(_ narration: FamilyVoiceClient.Narration?,
+                             track: ReadAlongApprovedAudio.BookDefault? = nil, demo: VoiceRelation? = nil) {
+        problem = nil
         stopPreview()
         preview = Task {
             do {
@@ -707,14 +791,17 @@ struct ReadAlongBookDetails: View {
                 if let narration {
                     try await client.prepareCachedEdition(narration, for: book.readAlongVoiceBook)
                     url = client.cachedPage(edition: narration.editionId, page: 1)
-                } else if let approved = detailAudio.track(page: 0) {
+                } else if let track {
+                    url = track.tracks.first?.0
+                } else if demo == nil, let approved = detailAudio.track(page: 0) {
                     url = approved.0
-                } else if detailAudio.available {
+                } else if demo == nil && detailAudio.available {
                     throw VoiceFailure("这段旁白无法读取，请在播放页重新选择。")
-                } else if book.isOriginalReadAlong && !ProductScope.current.localPreview {
-                    throw VoiceFailure("请到播放页下载这本书的高质量旁白。")
                 } else if let text = book.pages.first {
-                    let voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language, version: book.versionID)
+                    var voice = ReadAlongDeviceAudio.temporaryVoice(locale: book.language, version: book.versionID)
+                    #if DEBUG
+                    if let demo { voice = previewVoices.speechID(for: demo, locale: book.language) }
+                    #endif
                     let speaker = DevicePageNarrator()
                     let stop = Task {
                         do { try await Task.sleep(for: .seconds(5)) } catch { return }

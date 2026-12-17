@@ -65,6 +65,14 @@ struct NarrationContext {
 
 struct NarratorSettings: Codable, Equatable {
     enum Accent: String, Codable { case us, gb }
+    // Optional for settings saved before per-book voice selection.
+    private(set) var tracks: [UUID: String]?
+
+    mutating func pickTrack(_ voice: String?, version: UUID) {
+        if tracks == nil { tracks = [:] }
+        tracks?[version] = voice
+    }
+
     var preferFamily = true
     var englishFamily = true
     var includeDad = false

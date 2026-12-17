@@ -12,9 +12,9 @@ enum ReadAlongLanguage: String, CaseIterable, Identifiable, Codable {
 enum ReadAlongCatalogAccess {
     static let previewMessage = "试听 3 本 · 登录后解锁全部 \(ReadAlongBook.shelf.count) 本"
     static let previewRevisions: Set<UUID> = Set([
-        "63b8939c-185b-44d5-8c1e-8b8479630001",
-        "63b8939c-185b-44d5-8c1e-8b8479630005",
-        "63b8939c-185b-44d5-8c1e-8b8479630006",
+        "8a42dc0e-23af-57af-ad78-8a7570b3fab2",
+        "919efede-0699-58c4-a1c8-404226aedb23",
+        "edd55ccf-969e-5a15-93f1-a35277f34fb3",
     ].compactMap(UUID.init(uuidString:)))
 
     static func permits(_ version: UUID, bundled: Bool, signedIn: Bool) -> Bool {
@@ -149,7 +149,7 @@ enum ReadAlongHomePresentation {
         owner == nil || (owner?.isEmpty == false && owner == current)
     }
 
-    static let watercolorVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
+    static let watercolorVersion = UUID(uuidString: "8a42dc0e-23af-57af-ad78-8a7570b3fab2")
 
     static func usesBedtime(minute: Int, bedtime: Int) -> Bool {
         let morning = 5 * 60

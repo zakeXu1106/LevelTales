@@ -109,3 +109,17 @@ class RaceNarrationTests(unittest.TestCase):
         (self.args[1]/"1.m4a").write_bytes(b"invalid")
         with self.assertRaises(ValueError):
             race.build(*self.args, self.fail)
+
+
+class ClassicTrackTests(unittest.TestCase):
+    def test_english_variants_are_separate_and_cached(self):
+        from . import classic_tracks
+        books = classic_tracks.catalogue()
+        self.assertEqual(len(books), 12)
+        book = next(b for b in books if b["title"] == "The Little Red Hen")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for voice in race.NAMES:
+                args = (root/"cache", root/voice, root/(voice+".m4a"))
+                self.assertEqual(race.build(*args, fake, voice=voice, book=book), 6)
+                self.assertEqual(race.build(*args, self.fail, voice=voice, book=book), 0)

@@ -3,7 +3,7 @@ import Foundation
 
 /// Only bundled, reviewed sentences and illustrations can reach the preview shelf.
 struct PreviewStory {
-    static let classics = ReadAlongBook.classics
+    static let classics = ReadAlongBook.shelf
 
     struct Page {
         let outline: String
@@ -97,56 +97,85 @@ struct PreviewVoices: View {
 
     private var enabled: Bool { voices.cast.roles.contains(relation.rawValue) }
 
+    @Environment(\.sproutTheme) private var palette
+
     var body: some View {
-        Form {
-            Section {
-                Label("声音体验 · 使用本机系统音色", systemImage: "speaker.wave.2.fill")
-                Text("不会录音、上传或克隆。设备可用音色少时，不同角色可能听起来一样。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section(book?.title ?? "选择家人角色") {
-                Picker("讲故事的人", selection: $relation) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    SproutMascot(pose: .holdBook, size: 72)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(book?.title ?? "今天听谁讲？").font(SproutTheme.heading)
+                        Text("本机示例 · 不录音、不上传、不克隆").font(SproutTheme.meta)
+                    }
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.selectionSurface, in: RoundedRectangle(cornerRadius: 24))
+                Text("选一位家人").font(SproutTheme.bookTitle)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 10)], spacing: 10) {
                     ForEach(VoiceRelation.allCases) { role in
-                        Text(role.label).tag(role)
+                        roleCard(role)
                     }
                 }
-                Button(sample == nil ? "试听示例" : "停止试听") {
-                    if sample == nil { listen() } else { stop() }
-                }
-                if !enabled {
-                    Button("启用\(relation.label)示例音色") { voices.enable(relation) }
-                } else if let book {
-                    Button("用\(relation.label)的示例音色读这本书") {
-                        voices.select(relation.rawValue, for: book.versionID)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(relation.label + " · 示例音色").font(SproutTheme.bookTitle)
+                        Spacer()
+                        Button(sample == nil ? "试听" : "停止", systemImage: sample == nil ? "play.fill" : "stop.fill") {
+                            if sample == nil { listen() } else { stop() }
+                        }.buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
                     }
-                } else {
-                    Label("已启用，可在绘本详情选择", systemImage: "checkmark.circle.fill")
-                }
-                if let message { Text(message).foregroundStyle(.secondary) }
-            }
-            if let book, let role = voices.role(for: book.versionID) {
-                Section("本书旁白") {
-                    Text("\(role.label) · 示例音色。回到绘本后选择「临时朗读」即可收听。")
-                    Button("恢复默认朗读") { voices.select(nil, for: book.versionID) }
-                }
-            }
-            if !voices.cast.roles.isEmpty {
-                Section("已启用的角色") {
-                    ForEach(voices.cast.roles, id: \.self) { key in
-                        if let role = VoiceRelation(rawValue: key) {
-                            Button("移除\(role.label)示例音色", role: .destructive) {
-                                stop()
-                                voices.remove(role)
-                            }
-                        }
+                    Text("使用设备已安装的声音，部分角色可能听起来相似。")
+                        .font(SproutTheme.meta).foregroundStyle(palette.secondary)
+                    if !enabled || book != nil {
+                        Button {
+                            stop()
+                            voices.enable(relation)
+                            if let book { voices.select(relation.rawValue, for: book.versionID) }
+                            message = book == nil ? "已启用，去绘本详情选择这位家人。" : "已选好，返回绘本后使用临时设备朗读。"
+                        } label: {
+                            Text(book == nil ? "启用" + relation.label + "的声音" : "让" + relation.label + "讲这本书")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(ReadAlongJelly())
                     }
+                    if enabled {
+                        Button("移除" + relation.label + "示例音色", role: .destructive) {
+                            stop()
+                            voices.remove(relation)
+                            message = nil
+                        }.frame(minHeight: 44)
+                    }
+                    if let message { Text(message).font(.footnote) }
+                }.padding(16).modifier(SproutCard())
+                if let book, let role = voices.role(for: book.versionID) {
+                    Button("当前为" + role.label + " · 恢复默认旁白") {
+                        stop()
+                        voices.select(nil, for: book.versionID)
+                        message = nil
+                    }.frame(minHeight: 44)
                 }
-            }
+            }.padding(18).frame(maxWidth: 580).frame(maxWidth: .infinity)
         }
+        .foregroundStyle(palette.ink)
+        .background(palette.background.ignoresSafeArea())
         .navigationTitle("家庭声音")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: relation) { stop(); message = nil }
         .onChange(of: phase) { if phase != .active { stop() } }
         .onDisappear { stop() }
+    }
+
+    private func roleCard(_ role: VoiceRelation) -> some View {
+        let faces: [VoiceRelation: String] = [.mother: "👩", .father: "👨", .grandmother: "👵", .grandfather: "👴", .other: "😊"]
+        let active = voices.cast.roles.contains(role.rawValue)
+        return Button { relation = role } label: {
+            VStack(spacing: 5) {
+                Text(faces[role] ?? "😊").font(.largeTitle)
+                Text(role.label).font(.headline)
+                Text(active ? "已启用" : "可试听").font(.caption)
+            }.frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(relation == role ? palette.selectionSurface : palette.secondarySurface, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(palette.accent, lineWidth: relation == role ? 2 : 0))
+        }.buttonStyle(.plain).accessibilityAddTraits(relation == role ? .isSelected : [])
     }
 
     private func listen() {
@@ -172,7 +201,7 @@ struct PreviewStoryStudio: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var voices = PreviewVoicesStore.shared
     @State private var language = ReadAlongLanguage.chinese
-    @State private var count = 8
+    @State private var count = 6
     @State private var story: PreviewStory?
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
@@ -238,8 +267,7 @@ struct PreviewStoryStudio: View {
 
             Label("本机体验 · 使用现有故事，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
-            shelf("经典寓言", icon: "star.fill", books: PreviewStory.classics)
-            shelf("小芽原创", icon: "books.vertical.fill", books: ReadAlongBook.selectedOriginals)
+            shelf("经典故事", icon: "star.fill", books: PreviewStory.classics)
         }
     }
 
@@ -262,7 +290,7 @@ struct PreviewStoryStudio: View {
     }
 
     @ViewBuilder private func shelf(_ title: String, icon: String, books: [ReadAlongBook]) -> some View {
-        let titles = books.filter { $0.language == language.rawValue }
+        let titles = books.filter { $0.language == language.rawValue && $0.pages.count >= count }
         if !titles.isEmpty {
             Label(title, systemImage: icon).font(SproutTheme.bookTitle)
                 .accessibilityAddTraits(.isHeader)

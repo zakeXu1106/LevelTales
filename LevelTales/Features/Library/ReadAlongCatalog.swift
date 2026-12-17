@@ -25,6 +25,7 @@ struct ReadAlongBook: Decodable {
     let voiceId: String
     let pages: [Page]
     let cover: String?
+    let onShelf: Bool?
 
     var coverURL: URL? {
         if let cover, let url = Self.media(cover) { return url }
@@ -32,7 +33,7 @@ struct ReadAlongBook: Decodable {
         return Self.media(first.art)
     }
 
-    static let trialVersion = UUID(uuidString: "63b8939c-185b-44d5-8c1e-8b8479630001")
+    static let trialVersion = UUID(uuidString: "8a42dc0e-23af-57af-ad78-8a7570b3fab2")
     static var bundled: [Self] { catalog }
     private static let catalog: [Self] = {
         guard let url = Bundle.main.url(forResource: "read_along", withExtension: "json"),
@@ -55,14 +56,7 @@ struct ReadAlongBook: Decodable {
     static let recordings = collection("Storybooks")
     // Keep all old revisions addressable for favorites, prior listens and existing family audio.
     static let inventory = bundled + classics + recordings
-    private static let selectedVersions = Set([
-        "63b8939c-185b-44d5-8c1e-8b8479630001", // 小兔借月光
-        "63b8939c-185b-44d5-8c1e-8b8479630005", // 小猫的红围巾
-        "63b8939c-185b-44d5-8c1e-8b8479630006", // The Button Moon
-        "63b8939c-185b-44d5-8c1e-8b8479630009", // Moss Hears the Rain
-    ].compactMap(UUID.init(uuidString:)))
-    static let selectedOriginals = bundled.filter { selectedVersions.contains($0.versionID) }
-    static let shelf = classics + recordings + selectedOriginals
+    static let shelf = classics.filter { $0.onShelf != false }
     static let shelfVersions = Set(shelf.map(\.versionID))
     static func title(_ version: UUID) -> Self? { inventory.first { $0.versionID == version } }
 }

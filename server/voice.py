@@ -728,7 +728,7 @@ def synthesize_timed_page(provider, profile, text, locale, speed, check_access, 
 
 
 def reserve_narration(db, family, version, edition, story_id=None):
-    if version == read_along_entitlements.TRIAL_BOOK:
+    if version in read_along_entitlements.TRIAL_VERSIONS:
         read_along_entitlements.reserve_trial(db, family, "bundled", edition)
     elif story_id or one(db, "SELECT 1 FROM read_along_story WHERE family=? AND version=?", (family, version)):
         read_along_entitlements.reserve_trial(db, family, "story", edition)

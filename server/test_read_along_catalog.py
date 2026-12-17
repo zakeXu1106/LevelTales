@@ -133,3 +133,25 @@ class CatalogTests(TestCase):
                     self.assertLess(quiet_frames(samples[at:]), 20, page["audio"])
             preview = decode(root / f"docs/audio/goat-dog-cow-{lang}.mp3")
             self.assertAlmostEqual(len(preview) / rate, total / rate, delta=0.015)
+
+class ClayCatalogTests(TestCase):
+    def test_duckling_exception_is_limited_to_bundled_title(self):
+        from server import core
+        book = {"title": "The Ugly Duckling", "language": "en", "ageBand": "48-71",
+                "pages": [{"text": "A little duck swam."}]}
+        self.assertEqual(core._normalize_book(book, bundled=True)["title"], book["title"])
+        with self.assertRaises(core.APIError):
+            core._normalize_book(book)
+        with self.assertRaises(core.APIError):
+            core._normalize_book(dict(book, pages=[{"text": "You are ugly."}]), bundled=True)
+
+    def test_only_twelve_classics_visible_but_all_revisions_retained(self):
+        from contextlib import closing
+        from server import app, core, classic_tracks
+        with closing(core.connect(":memory:")) as db:
+            app.install(db)
+            core.seed_read_along(db)
+            _, catalog = core._item_list(db, {"role": "parent", "family": None}, "catalog", {"limit": "50"})
+            self.assertEqual({b["versionId"] for b in catalog["items"]},
+                             {b["versionID"] for b in classic_tracks.catalogue()})
+            self.assertEqual(len(core.read_along_books()), 28)

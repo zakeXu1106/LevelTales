@@ -55,7 +55,7 @@ struct ReadAlongPurchaseView: View {
                     LabeledContent("家庭音色", value: "\(allowance.voicesUsed) / \(allowance.voiceLimit)")
                     LabeledContent("其他内置书家庭版", value: allowance.bundledVoice ? "已解锁" : "买断解锁")
                     if let label = allowance.trialLabel {
-                        LabeledContent("《小兔借月光》家庭版", value: label)
+                        LabeledContent("《龟兔赛跑》家庭版", value: label)
                     }
                 } else {
                     Text("免费克隆 1 位家人，同一人可免费重录 2 次。首本 AI 绘本包含一次家庭配音，和指定内置书分开计算。")

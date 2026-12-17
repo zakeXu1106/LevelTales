@@ -43,8 +43,8 @@ def pages():
     return text
 
 
-def cache_id(number, text, voice=VOICE):
-    return sha(json.dumps(["bailian", MODEL, voice, RATE, "zh", "pcm", HZ, REVISION, number, text]).encode())
+def cache_id(number, text, voice=VOICE, revision=REVISION, language="zh"):
+    return sha(json.dumps(["bailian", MODEL, voice, RATE, language, "pcm", HZ, revision, number, text]).encode())
 
 
 def save(path, data):
@@ -95,12 +95,12 @@ def encode(data, output):
         return sha(payload)
 
 
-def installed(folder, voice=VOICE):
+def installed(folder, voice=VOICE, revision=REVISION, digest=TEXT_HASH, count=12):
     try:
         doc = json.loads((folder/"manifest.json").read_text())
-        return (doc["versionId"] == REVISION and doc["voice"] == voice and doc["model"] == MODEL
-                and doc["textSHA256"] == TEXT_HASH and doc["speed"] == RATE
-                and len(doc["pages"]) == 12 and all(
+        return (doc["versionId"] == revision and doc["voice"] == voice and doc["model"] == MODEL
+                and doc["textSHA256"] == digest and doc["speed"] == RATE
+                and len(doc["pages"]) == count and all(
                     row["number"] == index and sha((folder/f"{index}.m4a").read_bytes()) == row["sha256"]
                     for index, row in enumerate(doc["pages"], 1)))
     except (KeyError, ValueError, OSError, TypeError):
@@ -111,23 +111,31 @@ class ConnectionRejected(Exception):
     """No task or page text was sent."""
 
 
-def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE):
+def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE, book=None):
     if voice not in NAMES:
         raise ValueError("未知音色")
-    text = pages()
-    if installed(destination, voice):
+    if book is None:
+        text, revision, locale = pages(), REVISION, "zh-CN"
+    else:
+        revision, locale = book["versionID"], book["language"]
+        text = [p["sentences"][0] for p in book["pages"] if len(p["sentences"]) == 1]
+        if len(text) != len(book["pages"]) or not text:
+            raise ValueError("按页音轨需要每页一句。")
+    text_hash = sha("\n".join(text).encode())
+    check = (voice, revision, text_hash, len(text))
+    if installed(destination, *check):
         return 0
     if destination.exists():
         raise ValueError("已有音轨未通过校验，请先备份并检查，未发起新请求。")
     cache.mkdir(parents=True, exist_ok=True)
     with (cache/"render.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if installed(destination, voice):
+        if installed(destination, *check):
             return 0
         clips = []
         calls = 0
         for i, sentence in enumerate(text, 1):
-            key = cache_id(i, sentence, voice)
+            key = cache_id(i, sentence, voice, revision, locale[:2])
             clip, pending = cache/(key+".pcm"), cache/(key+".pending")
             if not clip.exists():
                 if pending.exists() and not retry_uncertain:
@@ -155,19 +163,19 @@ def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE
                 digest = encode(data, ready/f"{i}.m4a")
                 entries.append({"number": i, "sha256": digest, "format": "aac", "starts": [0],
                                 "seconds": len(data)/(HZ*2)})
-            manifest = {"versionId": REVISION, "locale": "zh-CN", "provider": "cosyvoice",
-                        "variant": "book-default", "displayName": NAMES[voice] + " · 童声", "textSHA256": TEXT_HASH,
+            manifest = {"versionId": revision, "locale": locale, "provider": "cosyvoice",
+                        "variant": "book-default", "displayName": NAMES[voice] + " · 童声", "textSHA256": text_hash,
                         "model": MODEL, "voice": voice, "speed": RATE, "pages": entries}
             manifest["releaseId"] = sha(json.dumps(manifest, sort_keys=True).encode())
             save(ready/"manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode())
-            if not installed(ready, voice):
+            if not installed(ready, *check):
                 raise ValueError("成品校验未通过。")
             encode(b"".join(clips), full)
             ready.rename(destination)
         return calls
 
 
-def live_fetch(key, voice=VOICE):
+def live_fetch(key, voice=VOICE, language="zh"):
     from websocket import create_connection
 
     def connect(url, **options):
@@ -179,7 +187,7 @@ def live_fetch(key, voice=VOICE):
             raise ConnectionRejected from None
 
     service = _DashScopeTransport(key, connect_ws=connect)
-    return lambda text: service.synthesis(MODEL, voice, text, "zh", RATE, raw_pcm=True)
+    return lambda text: service.synthesis(MODEL, voice, text, language, RATE, raw_pcm=True)
 
 
 def main():
