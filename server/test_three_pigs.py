@@ -62,6 +62,8 @@ class PigsTests(TestCase):
         for suffix, voice in [("jielidou", pigs.race.JIELIDOU), ("huhu", pigs.race.VOICE)]:
             launcher = scripts / f"three-pigs-{suffix}.command"
             self.assertIn((scripts / "three-pigs.py").read_text(), launcher.read_text())
+            self.assertNotIn("$(cat <<", launcher.read_text())
+            subprocess.run(["bash", "-n", str(launcher)], check=True)
             with TemporaryDirectory() as home:
                 for flags in [["--dry-run"], []]:
                     result = subprocess.run(["bash", str(launcher), *flags], cwd=home,

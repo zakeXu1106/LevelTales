@@ -1,7 +1,9 @@
 #!/bin/bash
 # Self-contained Mac launcher. Keep stdin available for confirmation and getpass.
 set -eu
-exec python3 -I -c "$(cat <<'LEVELTALES_PY'
+# Bash 3.2 can misparse apostrophes inside a heredoc in command substitution.
+# read stops at EOF (no NUL delimiter), leaving terminal stdin for Python.
+IFS= read -r -d '' program <<'LEVELTALES_PY' || :
 #!/usr/bin/env python3
 """The Three Little Pigs | python3 -I three-pigs.py [boy|girl] [--dry-run]"""
 from __future__ import annotations
@@ -383,4 +385,4 @@ if __name__ == "__main__":
     except Exception:
         sys.exit("生成未完成。请检查 Python 依赖、北京地域密钥、网络和音频编码工具。成功页已缓存。")
 LEVELTALES_PY
-)" girl "$@"
+exec python3 -I -c "$program" girl "$@"
