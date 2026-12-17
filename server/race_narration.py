@@ -43,8 +43,15 @@ def pages():
     return text
 
 
+PIGS_REVISION = "88d428f2-febf-547d-8789-122c45d7d4a1"
+
+
+def rate_for(revision):
+    return 0.9 if revision == PIGS_REVISION else RATE
+
+
 def cache_id(number, text, voice=VOICE, revision=REVISION, language="zh"):
-    return sha(json.dumps(["bailian", MODEL, voice, RATE, language, "pcm", HZ, revision, number, text]).encode())
+    return sha(json.dumps(["bailian", MODEL, voice, rate_for(revision), language, "pcm", HZ, revision, number, text]).encode())
 
 
 def save(path, data):
@@ -99,7 +106,7 @@ def installed(folder, voice=VOICE, revision=REVISION, digest=TEXT_HASH, count=12
     try:
         doc = json.loads((folder/"manifest.json").read_text())
         return (doc["versionId"] == revision and doc["voice"] == voice and doc["model"] == MODEL
-                and doc["textSHA256"] == digest and doc["speed"] == RATE
+                and doc["textSHA256"] == digest and doc["speed"] == rate_for(revision)
                 and len(doc["pages"]) == count and all(
                     row["number"] == index and sha((folder/f"{index}.m4a").read_bytes()) == row["sha256"]
                     for index, row in enumerate(doc["pages"], 1)))
@@ -165,7 +172,7 @@ def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE
                                 "seconds": len(data)/(HZ*2)})
             manifest = {"versionId": revision, "locale": locale, "provider": "cosyvoice",
                         "variant": "book-default", "displayName": NAMES[voice] + " · 童声", "textSHA256": text_hash,
-                        "model": MODEL, "voice": voice, "speed": RATE, "pages": entries}
+                        "model": MODEL, "voice": voice, "speed": rate_for(revision), "pages": entries}
             manifest["releaseId"] = sha(json.dumps(manifest, sort_keys=True).encode())
             save(ready/"manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode())
             if not installed(ready, *check):
@@ -175,7 +182,7 @@ def build(cache, destination, full, fetch, *, retry_uncertain=False, voice=VOICE
         return calls
 
 
-def live_fetch(key, voice=VOICE, language="zh"):
+def live_fetch(key, voice=VOICE, language="zh", rate=RATE):
     from websocket import create_connection
 
     def connect(url, **options):
@@ -187,7 +194,7 @@ def live_fetch(key, voice=VOICE, language="zh"):
             raise ConnectionRejected from None
 
     service = _DashScopeTransport(key, connect_ws=connect)
-    return lambda text: service.synthesis(MODEL, voice, text, language, RATE, raw_pcm=True)
+    return lambda text: service.synthesis(MODEL, voice, text, language, rate, raw_pcm=True)
 
 
 def main():

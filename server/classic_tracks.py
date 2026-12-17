@@ -36,7 +36,7 @@ def main():
         raise SystemExit("服务端尚未设置 DASHSCOPE_API_KEY")
     root = race.ROOT / ".leveltales-local/classic-audio"
     for book, voice, destination in jobs:
-        fetch = race.live_fetch(key, voice, book["language"][:2])
+        fetch = race.live_fetch(key, voice, book["language"][:2], race.rate_for(book["versionID"]))
         race.build(root, destination, root / (book["versionID"] + "-" + voice + ".m4a"),
                    fetch, voice=voice, book=book, retry_uncertain=args.retry_uncertain)
 
