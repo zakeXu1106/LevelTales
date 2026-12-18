@@ -179,13 +179,24 @@ enum ReadAlongHomePresentation {
     // Zero means no time limit. The home shortcut always passes an empty queue.
     static func bedtimeMinutes(evening: Bool) -> Int? { evening ? 0 : nil }
 
+    // Visits arrive newest first. Show all unfinished books, then fill up to
+    // three slots so a first-time listener can also swipe to discover stories.
+    static func bannerOrder(visible: [UUID], unfinished: [UUID], tonight: [UUID],
+                            daily: UUID?, evening: Bool) -> [UUID] {
+        var remaining = Set(visible)
+        var result = unfinished.filter { remaining.remove($0) != nil }
+        let suggestions = (evening ? tonight : []) + [daily].compactMap { $0 } + visible
+        for version in suggestions {
+            if result.count >= 3 { break }
+            if remaining.remove(version) != nil { result.append(version) }
+        }
+        return result
+    }
+
     static func featured(visible: [UUID], unfinished: UUID?, tonight: [UUID], daily: UUID?,
                          evening: Bool) -> UUID? {
-        let eligible = Set(visible)
-        if let unfinished, eligible.contains(unfinished) { return unfinished }
-        if evening, let first = tonight.first(where: eligible.contains) { return first }
-        if let daily, eligible.contains(daily) { return daily }
-        return visible.first
+        bannerOrder(visible: visible, unfinished: [unfinished].compactMap { $0 },
+                    tonight: tonight, daily: daily, evening: evening).first
     }
 }
 

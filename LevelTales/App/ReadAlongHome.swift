@@ -22,10 +22,12 @@ struct ReadAlongHome<Parent: View>: View {
     private var tonightBooks: [LibraryBook] {
         tonight.compactMap { version in books.first { $0.versionID == version } }
     }
-    private var inProgress: ReadingVisit? {
-        guard let profile = store.family?.profileID else { return nil }
+    @State private var bannerSelection: UUID?
+
+    private var inProgress: [ReadingVisit] {
+        guard let profile = store.family?.profileID else { return [] }
         let eligible = Set(books.map(\.versionID))
-        return store.visits.first { visit in
+        return store.visits.filter { visit in
             visit.profileID == profile && visit.remoteScope == nil &&
                 visit.finishedAt == nil && (visit.position > 0 || visit.page > 0) &&
                 eligible.contains(visit.versionID)
@@ -111,13 +113,18 @@ struct ReadAlongHome<Parent: View>: View {
             }
             return item.listeningAudio.available
         }
-        let revision = ReadAlongHomePresentation.featured(visible: books.map(\.versionID), unfinished: resume?.versionID,
-                                                         tonight: tonight, daily: familyBook?.versionID ?? suggestion, evening: evening)
+        let visible = books
+        let order = ReadAlongHomePresentation.bannerOrder(
+            visible: visible.map(\.versionID), unfinished: resume.map(\.versionID),
+            tonight: tonight, daily: familyBook?.versionID ?? suggestion, evening: evening)
+        let revision = bannerSelection.flatMap { order.contains($0) ? $0 : nil } ?? order.first
         let daily = books.first { $0.versionID == suggestion }
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 17) {
-                if let featured = books.first(where: { $0.versionID == revision }) {
-                    listeningCard(featured, resume: resume, evening: evening)
+                if let featured = visible.first(where: { $0.versionID == revision }) {
+                    listeningCard(featured, order: order, visible: visible, visits: resume, evening: evening)
+                        .onChange(of: order.first) { bannerSelection = nil }
+                        .onChange(of: store.family?.profileID) { bannerSelection = nil }
                 } else {
                     Text("还没有可听的绘本。").foregroundStyle(muted)
                 }
@@ -185,17 +192,41 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func listeningCard(_ book: LibraryBook, resume: ReadingVisit?, evening: Bool) -> some View {
-        let continued = resume?.versionID == book.versionID ? resume : nil
+    private func bannerArt(_ book: LibraryBook, visit: ReadingVisit?, evening: Bool) -> some View {
+        let tag = visit.map { "听到第 \($0.page + 1) 页" } ?? (evening ? "睡前推荐" : "今天听这本")
+        let icon = visit != nil ? "bookmark.fill" : (evening ? "moon.stars.fill" : "sun.max.fill")
+        return ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 1.9,
+                              bannerPage: visit?.page ?? 0)
+            .overlay(alignment: .topLeading) {
+                Label(tag, systemImage: icon)
+                    .font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(paper.opacity(0.96), in: Capsule()).padding(12)
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(book.title + "，" + tag)
+    }
+
+    private func listeningCard(_ book: LibraryBook, order: [UUID], visible: [LibraryBook],
+                               visits: [ReadingVisit], evening: Bool) -> some View {
         let action = book.listeningAction(store: store)
-        let tag = continued.map { "听到第 \($0.page + 1) 页" } ?? (evening ? "睡前推荐" : "今天听这本")
+        let selection = Binding<UUID>(get: { book.versionID }, set: { bannerSelection = $0 })
         return VStack(alignment: .leading, spacing: 0) {
-            ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 2.15)
-                .overlay(alignment: .topLeading) {
-                    Label(tag, systemImage: continued != nil ? "bookmark.fill" : (evening ? "moon.stars.fill" : "sun.max.fill"))
-                        .font(.caption.bold()).padding(.horizontal, 11).padding(.vertical, 7)
-                        .background(paper, in: Capsule()).padding(12)
+            Color.clear.aspectRatio(1.9, contentMode: .fit)
+                .overlay {
+                    TabView(selection: selection) {
+                        ForEach(order, id: \.self) { id in
+                            if let item = visible.first(where: { $0.versionID == id }) {
+                                bannerArt(item, visit: visits.first { $0.versionID == id }, evening: evening)
+                                    .tag(id)
+                            }
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: order.count > 1 ? .always : .never))
+                    .indexViewStyle(.page(backgroundDisplayMode: order.count > 1 ? .always : .never))
+                    .accessibilityIdentifier("readAlong.storyBanner")
                 }
+                .clipped()
             VStack(alignment: .leading, spacing: 5) {
                 Text(book.title).font(.system(.title2, design: .rounded, weight: .heavy))
                 Text(book.languageLabel + " · " + action.note).font(.subheadline).foregroundStyle(muted)
@@ -484,16 +515,18 @@ private struct StoryActionStyle: ButtonStyle {
         let row = wide && !typeSize.isAccessibilitySize
         let layout = row ? AnyLayout(HStackLayout(spacing: 15)) : AnyLayout(VStackLayout(spacing: 6))
         return layout {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    configuration.label
-                    Text(action.badge)
+                    Label(action.badge, systemImage: story ? "sparkles" : "waveform")
+                        .font(.caption.weight(.semibold))
+                    if !row {
+                        Spacer(minLength: 2)
+                        Image(systemName: "chevron.right").font(.caption.bold())
+                    }
                 }
-                .font(.caption.bold()).foregroundStyle(.white)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(color, in: Capsule())
-                SproutMascot(pose: story ? .paint : .moon, size: row ? 74 : 86)
-                    .frame(maxWidth: row ? 90 : .infinity)
+                .foregroundStyle(color.opacity(0.88))
+                .padding(.horizontal, 4)
+                SproutMascot(pose: story ? .paint : .moon, size: row ? 68 : 78)
             }
             VStack(alignment: row ? .leading : .center, spacing: 4) {
                 Text(action.title).font(SproutTheme.bookTitle)
@@ -506,7 +539,7 @@ private struct StoryActionStyle: ButtonStyle {
                 Image(systemName: "chevron.right").font(.subheadline.bold())
             }
         }
-        .padding(.top, 10).padding(.bottom, 14)
+        .padding(.top, 12).padding(.bottom, 14)
         .padding(.horizontal, wide ? 16 : 10)
         .frame(maxWidth: .infinity)
         .foregroundStyle(color)
@@ -555,18 +588,19 @@ struct ReadAlongCover: View {
     let book: LibraryBook
     let profile: UUID?
     var ratio: CGFloat = 1.6
+    var bannerPage: Int? = nil
 
     var body: some View {
         Color.clear.aspectRatio(ratio, contentMode: .fit)
             .overlay {
                 if let image = coverImage {
-                    if let entry = ReadAlongBook.title(book.versionID), entry.reader != nil || entry.cover != nil {
+                    if bannerPage == nil, let entry = ReadAlongBook.title(book.versionID), entry.reader != nil || entry.cover != nil {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
                     } else {
                         Image(uiImage: image).resizable().scaledToFill()
                     }
                 } else {
-                    StoryPageArtwork(profileID: profile, bookID: book.id, versionID: book.versionID, page: 0,
+                    StoryPageArtwork(profileID: profile, bookID: book.id, versionID: book.versionID, page: bannerPage ?? 0,
                                      fallbackStyle: book.art)
                 }
             }
@@ -574,6 +608,13 @@ struct ReadAlongCover: View {
     }
 
     private var coverImage: UIImage? {
+        if let page = bannerPage, book.pages.indices.contains(page) {
+            if let entry = ReadAlongBook.title(book.versionID), entry.pages.indices.contains(page),
+               let url = ReadAlongBook.media(entry.pages[page].art),
+               let image = UIImage(contentsOfFile: url.path) { return image }
+            if let profile, let image = StoryIllustrationStore.readAlongImage(page: page + 1,
+                in: .init(profile: profile, book: book.id, version: book.versionID)) { return image }
+        }
         if book.versionID == ReadAlongHomePresentation.watercolorVersion,
            let url = Bundle.main.url(forResource: "moonlight-rabbit", withExtension: "jpg", subdirectory: "ReadAlongMedia/Highlights"),
            let image = UIImage(contentsOfFile: url.path) { return image }

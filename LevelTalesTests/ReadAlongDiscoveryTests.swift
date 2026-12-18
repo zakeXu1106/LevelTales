@@ -3,6 +3,21 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongDiscoveryTests: XCTestCase {
+    func testBannerPrioritizesRecentAccessibleProgressAndDeduplicates() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID(), hidden = UUID()
+        let books = [a, b, c, d]
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [hidden, b, b, d],
+            tonight: [hidden, b, c], daily: a, evening: true), [b, d, c])
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [],
+            tonight: [b], daily: d, evening: false), [d, a, b])
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [d, c, b, a],
+            tonight: [], daily: nil, evening: true), [d, c, b, a])
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: [a], unfinished: [hidden],
+            tonight: [], daily: hidden, evening: true), [a])
+        XCTAssertTrue(ReadAlongHomePresentation.bannerOrder(visible: [], unfinished: [hidden],
+            tonight: [hidden], daily: hidden, evening: true).isEmpty)
+    }
+
     func testHomeCardsDescribePreviewAndBundleBothMascots() {
         XCTAssertEqual(StoryHomeAction.create.spokenLabel(preview: true), "宝贝当主角，AI 创作，专属绘本演示")
         XCTAssertEqual(StoryHomeAction.family.spokenLabel(preview: true), "爸妈的声音，AI 复刻，睡前故事模拟试听")
