@@ -177,9 +177,12 @@ extension LibraryStoreTests {
         let first = try XCTUnwrap(store.open(quick))
         store.checkpoint(first, page: 3, position: 1, elapsed: 1)
         XCTAssertEqual(visibleRace(), [quick.versionID])
+        XCTAssertEqual(store.raceBook(fullLength: true, signedIn: false)?.versionID, full.versionID)
+        XCTAssertEqual(visibleRace(), [quick.versionID])
         let second = try XCTUnwrap(store.open(full))
         store.checkpoint(second, page: 14, position: 1, elapsed: 1)
         XCTAssertEqual(visibleRace(), [full.versionID])
+        XCTAssertEqual(store.raceBook(fullLength: false, signedIn: false)?.versionID, quick.versionID)
         XCTAssertEqual(store.open(quick)?.page, 3)
         XCTAssertEqual(store.open(full)?.page, 14)
     }

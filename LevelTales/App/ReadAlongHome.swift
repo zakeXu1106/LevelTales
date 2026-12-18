@@ -126,6 +126,7 @@ struct ReadAlongHome<Parent: View>: View {
                     StoryDestination(title: "中英文绘本馆", note: client.fullCatalogAccess ? "浏览经典故事，选一本听" : "免费试听 3 本经典故事", symbol: "books.vertical.fill",
                                      color: .orange, surface: SproutTheme.day.cream)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
+                fullRaceLink
                 HStack(spacing: 12) {
                     NavigationLink {
                         ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
@@ -165,6 +166,30 @@ struct ReadAlongHome<Parent: View>: View {
         }
         .foregroundStyle(ink)
         .tint(accent)
+    }
+
+    @ViewBuilder
+    private var fullRaceLink: some View {
+        if let full = store.raceBook(fullLength: true, signedIn: client.fullCatalogAccess) {
+            NavigationLink {
+                ReadAlongBookDetails(store: store, book: full)
+            } label: {
+                HStack(spacing: 12) {
+                    ReadAlongCover(book: full, profile: store.family?.profileID, ratio: 4.0 / 3.0)
+                        .frame(width: 80).clipShape(RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(full.title).font(SproutTheme.bookTitle)
+                        Text("16 页 · 约 4 分钟").font(SproutTheme.meta).foregroundStyle(muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.subheadline.bold())
+                }
+                .padding(12).background(SproutTheme.day.mint, in: RoundedRectangle(cornerRadius: 22))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("readAlong.fullRace")
+        }
     }
 
     private func header(evening: Bool) -> some View {
@@ -488,6 +513,13 @@ extension LibraryStore {
         }
     }
 
+    // Direct links must work even when the last visit points to the other length.
+    func raceBook(fullLength: Bool, signedIn: Bool) -> LibraryBook? {
+        guard let version = fullLength ? ReadAlongBook.fullRaceVersion : ReadAlongBook.trialVersion,
+              ReadAlongCatalogAccess.permits(version, bundled: true, signedIn: signedIn) else { return nil }
+        return books.first { $0.versionID == version && $0.cloudOwner == nil }
+    }
+
     func playableReadAlongBooks(signedIn: Bool) -> [LibraryBook] {
         let latestRace = visits.first {
             $0.profileID == family?.profileID && $0.remoteScope == nil &&
@@ -496,7 +528,7 @@ extension LibraryStore {
         return readAlongBooks.map { book in
             guard book.versionID == ReadAlongBook.trialVersion,
                   latestRace?.versionID != book.versionID,
-                  let full = books.first(where: { $0.versionID == ReadAlongBook.fullRaceVersion }) else { return book }
+                  let full = raceBook(fullLength: true, signedIn: signedIn) else { return book }
             return full
         }.filter {
             ReadAlongCatalogAccess.permits($0.versionID, bundled: $0.isOriginalReadAlong, signedIn: signedIn)

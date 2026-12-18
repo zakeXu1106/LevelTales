@@ -203,7 +203,7 @@ struct ReadAlongHomeTile: View {
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     cover
-                    Text(book.title).font(SproutTheme.bookTitle)
+                    Text(book.versionID == ReadAlongBook.trialVersion ? "龟兔赛跑 · 快速版" : book.title).font(SproutTheme.bookTitle)
                         .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                     Text("\(book.readAlongAge) · \(book.pages.count) 页").font(SproutTheme.meta)
                         .foregroundStyle(theme.secondary)
@@ -223,10 +223,29 @@ struct ReadAlongHomeTile: View {
                 Label(action.title, systemImage: action.play ? "play.fill" : "headphones").frame(maxWidth: .infinity)
             }
             .buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
+            alternateLengthLink
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(SproutCard(radius: SproutTheme.Radius.book))
+    }
+
+    @ViewBuilder
+    private var alternateLengthLink: some View {
+        let showFull = book.versionID == ReadAlongBook.trialVersion
+        if showFull || book.versionID == ReadAlongBook.fullRaceVersion,
+           let other = store.raceBook(fullLength: showFull, signedIn: FamilyVoiceClient.shared.fullCatalogAccess) {
+            NavigationLink {
+                ReadAlongBookDetails(store: store, book: other, deviceOnly: deviceOnly)
+                    .environment(\.sproutTheme, theme)
+            } label: {
+                Label(showFull ? "完整版 · 16 页" : "快速版 · 12 页", systemImage: showFull ? "book.fill" : "bolt.fill")
+                    .font(.subheadline.bold()).foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(theme.mint, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var cover: some View {
