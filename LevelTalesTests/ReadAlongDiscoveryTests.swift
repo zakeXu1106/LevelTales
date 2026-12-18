@@ -3,6 +3,15 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongDiscoveryTests: XCTestCase {
+    func testHomeCardsDescribePreviewAndBundleBothMascots() {
+        XCTAssertEqual(StoryHomeAction.create.spokenLabel(preview: true), "宝贝当主角，AI 创作，专属绘本演示")
+        XCTAssertEqual(StoryHomeAction.family.spokenLabel(preview: true), "爸妈的声音，AI 复刻，睡前故事模拟试听")
+        XCTAssertEqual(StoryHomeAction.family.subtitle(preview: false), "录一次，夜夜听")
+        for pose in ["paint", "moon"] {
+            XCTAssertNotNil(ReadAlongBook.media("Mascots/mascot_xiaoya_\(pose).png"))
+        }
+    }
+
     func testShelfPromotesContinuingBooksOnceEvenWhenAlsoRecommended() {
         let first = UUID(), next = UUID(), last = UUID(), hidden = UUID()
         let shelf = ReadAlongShelfPlan(visible: [last, next, first, next],

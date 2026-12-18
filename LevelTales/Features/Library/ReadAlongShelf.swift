@@ -318,7 +318,7 @@ struct ReadAlongShelf<Creation: View>: View {
 
     private enum Source: String, CaseIterable, Identifiable {
         case existing = "现有绘本"
-        case created = "我的作品"
+        case created = "我的绘本"
 
         var id: Self { self }
         var icon: String { self == .existing ? "books.vertical" : "paintbrush" }
@@ -370,10 +370,10 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var title: String {
-        if creationsOnly { return "我的作品" }
-        if favoritesOnly { return "我的书架" }
+        if creationsOnly { return "我的绘本" }
+        if favoritesOnly { return "我的收藏" }
         if let topic { return topic.title }
-        return "中英文绘本馆"
+        return "故事乐园"
     }
 
     var body: some View {

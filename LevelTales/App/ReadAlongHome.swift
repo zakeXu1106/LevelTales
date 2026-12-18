@@ -123,21 +123,21 @@ struct ReadAlongHome<Parent: View>: View {
                 }
                 StoryCreationActions(store: store)
                 NavigationLink { shelf(suggestion) } label: {
-                    StoryDestination(title: "中英文绘本馆", note: client.fullCatalogAccess ? "浏览经典故事，选一本听" : "免费试听 3 本经典故事", symbol: "books.vertical.fill",
-                                     color: .orange, surface: SproutTheme.day.cream)
+                    StoryGardenLink(books: books.filter { $0.isOriginalReadAlong },
+                                    trial: !client.fullCatalogAccess)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
                 fullRaceLink
                 HStack(spacing: 12) {
                     NavigationLink {
                         ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
                     } label: {
-                        Label("我的作品", systemImage: "book.closed.fill").frame(maxWidth: .infinity, minHeight: 48)
+                        Label("我的绘本", systemImage: "book.closed.fill").frame(maxWidth: .infinity, minHeight: 48)
                             .background(SproutTheme.day.sky, in: Capsule())
                     }
                     NavigationLink {
                         ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
                     } label: {
-                        Label("最近喜欢", systemImage: "heart.fill").frame(maxWidth: .infinity, minHeight: 48)
+                        Label("我的收藏", systemImage: "heart.fill").frame(maxWidth: .infinity, minHeight: 48)
                             .background(SproutTheme.hex(0xFFE4DE), in: Capsule())
                     }
                 }.buttonStyle(.plain).font(.subheadline.bold())
@@ -196,8 +196,8 @@ struct ReadAlongHome<Parent: View>: View {
         HStack(spacing: 10) {
             SproutMascot(pose: evening ? .sleep : .wave, size: 62)
             VStack(alignment: .leading, spacing: 3) {
-                Text(ProductScope.current.localPreview ? "小芽伴读 · 免登录体验" : "小芽伴读").font(SproutTheme.meta).foregroundStyle(accent)
-                Text(evening ? "晚安，听个故事" : "一起听故事")
+                Text("小芽伴读").font(SproutTheme.meta).foregroundStyle(accent)
+                Text(evening ? "晚安，今晚听什么？" : "一起听故事")
                     .font(.system(.title2, design: .rounded, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
             }
@@ -397,6 +397,50 @@ struct ReadAlongHome<Parent: View>: View {
     }
 }
 
+private struct StoryGardenLink: View {
+    let books: [LibraryBook]
+    let trial: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var covers: [LibraryBook] {
+        var seen = Set<String>()
+        return Array(books.filter { book in
+            guard let art = ReadAlongBook.title(book.versionID)?.pages.first?.art else { return false }
+            return seen.insert(art).inserted
+        }.prefix(3))
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("故事乐园").font(SproutTheme.bookTitle)
+                Text(trial ? "中英文经典绘本 · 试听 3 本" : "精选中英文经典绘本")
+                    .font(SproutTheme.meta).foregroundStyle(SproutTheme.day.secondary)
+            }
+            Spacer(minLength: 0)
+            if typeSize < .xxLarge {
+                HStack(spacing: -21) {
+                    ForEach(Array(covers.enumerated()), id: \.element.versionID) { index, book in
+                        ReadAlongCover(book: book, profile: nil, ratio: 4.0 / 3.0)
+                            .frame(width: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .padding(2).background(.white, in: RoundedRectangle(cornerRadius: 8))
+                            .shadow(color: .black.opacity(0.13), radius: 2, y: 2)
+                            .rotationEffect(.degrees(Double(index - 1) * 10))
+                            .offset(y: index == 1 ? -4 : 2)
+                            .zIndex(index == 1 ? 1 : 0)
+                    }
+                }.accessibilityHidden(true)
+            }
+            Image(systemName: "chevron.right").font(.subheadline.bold()).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 18)
+        .background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 22))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct StoryDestination: View {
     let title: String
     let note: String
@@ -434,51 +478,51 @@ private struct StoryCreationActions: View {
         let stacked = expanded || typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            ParentAccessLink("AI 生成绘本", systemImage: "paintbrush.fill", iconOnly: true) {
+            ParentAccessLink(StoryHomeAction.create.title, systemImage: "paintbrush.fill", iconOnly: true) {
                 ReadAlongStudioView(store: store)
             }
-            .buttonStyle(StoryActionStyle(story: true, wide: stacked))
-            .accessibilityLabel(ProductScope.current.localPreview ? "AI 生成绘本，故事与插画演示" : "AI 生成绘本，一句话生成图文故事").accessibilityHint("需要家长验证")
+            .buttonStyle(StoryActionStyle(action: .create, wide: stacked))
+            .accessibilityLabel(StoryHomeAction.create.spokenLabel(preview: ProductScope.current.localPreview))
+            .accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.createBook")
-            ParentAccessLink("AI 声音克隆", systemImage: "mic.fill", iconOnly: true) {
+            ParentAccessLink(StoryHomeAction.family.title, systemImage: "mic.fill", iconOnly: true) {
                 if expanded && client.canManageVoices { VoiceEnrollmentView() }
                 else { FamilyVoiceView() }
             }
-            .buttonStyle(StoryActionStyle(story: false, wide: stacked))
-            .accessibilityLabel(ProductScope.current.localPreview ? "AI 声音克隆，家人旁白模拟试听" : "AI 声音克隆，用家人的声音讲故事").accessibilityHint("需要家长验证")
+            .buttonStyle(StoryActionStyle(action: .family, wide: stacked))
+            .accessibilityLabel(StoryHomeAction.family.spokenLabel(preview: ProductScope.current.localPreview))
+            .accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.familyVoice")
         }
     }
 }
 
 private struct StoryActionStyle: ButtonStyle {
-    let story: Bool
+    let action: StoryHomeAction
     let wide: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var story: Bool { action == .create }
     private var color: Color { SproutTheme.hex(story ? 0x63419E : 0x17644F) }
-    private var note: String {
-        if ProductScope.current.localPreview { return story ? "故事与插画演示" : "家人旁白模拟试听" }
-        if story { return wide ? "写下一个想法，让 AI 画成绘本" : "一句话生成图文故事" }
-        return wide ? "录一段声音，试听家人旁白" : "用家人的声音讲故事"
-    }
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 23)
         let row = wide && !typeSize.isAccessibilitySize
         let layout = row ? AnyLayout(HStackLayout(spacing: 15)) : AnyLayout(VStackLayout(spacing: 6))
         return layout {
-            SproutMascot(pose: story ? .holdBook : .listen, size: wide ? 86 : 62)
-                .overlay(alignment: .bottomTrailing) {
-                    configuration.label.font(.subheadline.bold()).foregroundStyle(color)
-                        .background(Circle().fill(.white).padding(7))
-                        .offset(x: 13, y: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    configuration.label
+                    Text(action.badge)
                 }
-                .overlay(alignment: .topLeading) {
-                    Image(systemName: "sparkle").foregroundStyle(color.opacity(0.55)).offset(x: -8, y: 4)
-                }
+                .font(.caption.bold()).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(color, in: Capsule())
+                SproutMascot(pose: story ? .paint : .moon, size: row ? 74 : 86)
+                    .frame(maxWidth: row ? 90 : .infinity)
+            }
             VStack(alignment: row ? .leading : .center, spacing: 4) {
-                Text(story ? "AI 生成绘本" : "AI 声音克隆").font(SproutTheme.bookTitle)
-                Text(note).font(SproutTheme.meta)
+                Text(action.title).font(SproutTheme.bookTitle)
+                Text(action.subtitle(preview: ProductScope.current.localPreview)).font(SproutTheme.meta)
             }
             .multilineTextAlignment(row ? .leading : .center)
             .fixedSize(horizontal: false, vertical: true)
@@ -487,8 +531,8 @@ private struct StoryActionStyle: ButtonStyle {
                 Image(systemName: "chevron.right").font(.subheadline.bold())
             }
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, wide ? 16 : 7)
+        .padding(.top, 10).padding(.bottom, 14)
+        .padding(.horizontal, wide ? 16 : 10)
         .frame(maxWidth: .infinity)
         .foregroundStyle(color)
         .background(story ? SproutTheme.day.lavender : SproutTheme.day.mint, in: shape)
@@ -593,7 +637,7 @@ struct ReadAlongCreationHub: View {
                 NavigationLink {
                     ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
                 } label: {
-                    StoryDestination(title: "我的作品", note: ProductScope.current.localPreview ? "查看本机体验作品" : "看绘本、找回作品或继续创作", symbol: "books.vertical.fill",
+                    StoryDestination(title: "我的绘本", note: ProductScope.current.localPreview ? "查看本机体验作品" : "看绘本、找回作品或继续创作", symbol: "books.vertical.fill",
                                      color: .orange, surface: SproutTheme.day.cream)
                 }.buttonStyle(.plain)
                 ParentAccessLink("声音管理", systemImage: "waveform", featureDetail: ProductScope.current.localPreview ? "管理本机示例音色" : "试听和管理已授权的声音") {

@@ -9,6 +9,22 @@ enum ReadAlongLanguage: String, CaseIterable, Identifiable, Codable {
     init(locale: String) { self = locale.hasPrefix("zh") ? .chinese : .english }
 }
 
+enum StoryHomeAction {
+    case create, family
+
+    var title: String { self == .create ? "宝贝当主角" : "爸妈的声音" }
+    var badge: String { self == .create ? "AI 创作" : "AI 复刻" }
+
+    func subtitle(preview: Bool) -> String {
+        if preview { return self == .create ? "专属绘本演示" : "睡前故事模拟试听" }
+        return self == .create ? "定制专属绘本" : "录一次，夜夜听"
+    }
+
+    func spokenLabel(preview: Bool) -> String {
+        [title, badge, subtitle(preview: preview)].joined(separator: "，")
+    }
+}
+
 enum ReadAlongCatalogAccess {
     static let previewMessage = "试听 3 本 · 登录后解锁全部 \(ReadAlongBook.shelf.count) 本"
     static let previewRevisions: Set<UUID> = Set([

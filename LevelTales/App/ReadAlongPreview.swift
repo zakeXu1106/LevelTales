@@ -236,8 +236,8 @@ struct PreviewStoryStudio: View {
     }
 
     private var stepTitle: String {
-        if published != nil { return "我的作品" }
-        if story == nil { return "AI 生成绘本" }
+        if published != nil { return "我的绘本" }
+        if story == nil { return "宝贝当主角" }
         return reviewing ? "成品审核" : "审核大纲"
     }
 
@@ -354,7 +354,7 @@ struct PreviewStoryStudio: View {
             Button {
                 if reviewing { publish(draft) } else { reviewing = true }
             } label: {
-                Text(reviewing ? "确认加入我的作品" : "查看插画和全文").frame(maxWidth: .infinity)
+                Text(reviewing ? "确认加入我的绘本" : "查看插画和全文").frame(maxWidth: .infinity)
             }.buttonStyle(ReadAlongJelly(tone: .honey))
         }
     }
@@ -375,7 +375,7 @@ struct PreviewStoryStudio: View {
     private func finished(_ book: LibraryBook) -> some View {
         VStack(spacing: 18) {
             SproutMascot(pose: .cheer, size: 96)
-            Text("已加入我的作品").font(SproutTheme.heading)
+            Text("已加入我的绘本").font(SproutTheme.heading)
             ReadAlongCover(book: book, profile: store.family?.profileID)
                 .clipShape(RoundedRectangle(cornerRadius: 22))
             Text(book.title).font(SproutTheme.bookTitle)

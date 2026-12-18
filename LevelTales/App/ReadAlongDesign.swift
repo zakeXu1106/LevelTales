@@ -128,7 +128,7 @@ struct ReadAlongChip: View {
 }
 
 enum SproutPose: String, CaseIterable {
-    case wave, holdBook = "hold_book", listen, cheer, sleep, point
+    case wave, holdBook = "hold_book", listen, cheer, sleep, point, paint, moon
 }
 
 struct SproutMascot: View {
