@@ -164,7 +164,7 @@ extension LibraryStoreTests {
 
 extension LibraryStoreTests {
     @MainActor
-    func testRaceResumesEachLengthSeparately() throws {
+    func testRaceDefaultsToFullEvenAfterQuickVisitAndKeepsSeparateProgress() throws {
         let store = LibraryStore(inMemory: true)
         let quick = try XCTUnwrap(store.books.first { $0.versionID == ReadAlongBook.trialVersion })
         let full = try XCTUnwrap(store.books.first { $0.versionID == ReadAlongBook.fullRaceVersion })
@@ -176,9 +176,7 @@ extension LibraryStoreTests {
         XCTAssertEqual(visibleRace(), [full.versionID])
         let first = try XCTUnwrap(store.open(quick))
         store.checkpoint(first, page: 3, position: 1, elapsed: 1)
-        XCTAssertEqual(visibleRace(), [quick.versionID])
-        XCTAssertEqual(store.raceBook(fullLength: true, signedIn: false)?.versionID, full.versionID)
-        XCTAssertEqual(visibleRace(), [quick.versionID])
+        XCTAssertEqual(visibleRace(), [full.versionID])
         let second = try XCTUnwrap(store.open(full))
         store.checkpoint(second, page: 14, position: 1, elapsed: 1)
         XCTAssertEqual(visibleRace(), [full.versionID])

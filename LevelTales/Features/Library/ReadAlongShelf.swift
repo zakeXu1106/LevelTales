@@ -543,11 +543,6 @@ struct ReadAlongShelf<Creation: View>: View {
         }
     }
 
-    private struct ShelfSlot: Identifiable {
-        let id: UUID
-        let version: UUID
-    }
-
     private var bookGrid: some View {
         let candidates = filtered
         let matches = isExistingCatalog
@@ -559,15 +554,11 @@ struct ReadAlongShelf<Creation: View>: View {
         }
         let plan = ReadAlongShelfPlan(visible: matches.map(\.versionID), unfinished: visits.map(\.versionID),
                                       daily: isExistingCatalog ? recommendation : nil)
-        // Keep the NavigationLink alive while opening the other length changes the latest visit.
-        let slots = plan.order.map { version in
-            ShelfSlot(id: favoritesOnly ? version : ReadAlongBook.shelfVersion(for: version), version: version)
-        }
         let size: GridItem.Size = typeSize >= .xxLarge ? .flexible() : .adaptive(minimum: 142)
         return LazyVGrid(columns: [GridItem(size, spacing: 12, alignment: .top)], spacing: 16) {
-            ForEach(slots) { slot in
-                if let book = matches.first(where: { $0.versionID == slot.version }) {
-                    tile(book, badge: plan.badges[slot.version])
+            ForEach(plan.order, id: \.self) { version in
+                if let book = matches.first(where: { $0.versionID == version }) {
+                    tile(book, badge: plan.badges[version])
                 }
             }
         }

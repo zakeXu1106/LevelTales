@@ -20,7 +20,7 @@ final class ReadAlongTests: XCTestCase {
         for edition in editions {
             XCTAssertEqual(edition.tracks.count, 16)
             let seconds = edition.tracks.reduce(0.0) { $0 + $1.1.seconds }
-            XCTAssertTrue((180.0...240.0).contains(seconds))
+            XCTAssertTrue((337.0...341.0).contains(seconds))
         }
     }
 
