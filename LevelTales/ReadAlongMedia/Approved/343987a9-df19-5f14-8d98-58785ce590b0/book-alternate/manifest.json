@@ -1,0 +1,68 @@
+{
+  "versionId": "343987a9-df19-5f14-8d98-58785ce590b0",
+  "locale": "zh-CN",
+  "provider": "cosyvoice",
+  "variant": "book-default",
+  "displayName": "龙杰力豆 · 童声",
+  "textSHA256": "510c66649b6ed51e8b623b312b8dbb19c6ba5bb9b8defaf3e400e07a6d006c0f",
+  "model": "cosyvoice-v3-flash",
+  "voice": "longjielidou_v3",
+  "speed": 1.0,
+  "pages": [
+    {
+      "number": 1,
+      "sha256": "dc697c53de222adc2819c2c00ccf192612b11d7bab16ca1d185a2c208a587a25",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.639625
+    },
+    {
+      "number": 2,
+      "sha256": "95be0adbbbdb4f5c68b7668508348e7b6bf7e0dc20694541fc988d7484d27591",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.754208333333333
+    },
+    {
+      "number": 3,
+      "sha256": "bd85870696695612ea6abcab97a69f478c186f43fef91bf8c201692fd9c40671",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.785791666666666
+    },
+    {
+      "number": 4,
+      "sha256": "cad3717f99cbf101c2fb13941e9644ff012305e869fc397332d228735b0e2a7d",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.82275
+    },
+    {
+      "number": 5,
+      "sha256": "99f75e797bf9cf857c47619b78e86eec297740563399a3f2f5e1f3f766f19fa7",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.8514583333333334
+    },
+    {
+      "number": 6,
+      "sha256": "56483f69074d9de0c60e108d38421c19749d562e78be2b696ad73452bf2862dc",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 5.4623333333333335
+    }
+  ],
+  "releaseId": "829c6bfe31fc22d8297fe30ad126a7699d1c938bdb2987e355449357b848011f"
+}

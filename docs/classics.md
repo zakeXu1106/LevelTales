@@ -1,8 +1,27 @@
 # 小芽伴读 · 经典绘本馆
 
-中文与英文各 6 本，共 90 页。中文《龟兔赛跑》已有龙呼呼和龙杰力豆两套完整录音。其余各书没有随包提供这两套童声。
+中文与英文各 6 本，共 90 页。每本均已内置龙呼呼和龙杰力豆两套百炼系统童声，共 24 条整书音轨、180 个分页文件。未满 24 月龄时不显示童声。
 
 以下是经典故事的幼儿简写，插画由 AI 生成。新增版本根据传统故事情节重新叙述，未使用现代出版社的插图或逐字翻译。故事来源说明不能代替商业发行授权审查。
+
+## 整本试听
+
+点击音色名称试听。App 内按页播放，整书文件仅供审听。
+
+| 绘本 | 女童 | 男童 |
+| --- | --- | --- |
+| 龟兔赛跑 | [龙呼呼](audio/tortoise-huhu.m4a) | [龙杰力豆](audio/tortoise-jielidou.m4a) |
+| The Tortoise and the Hare | [龙呼呼](audio/classics/919efede-huhu.m4a) | [龙杰力豆](audio/classics/919efede-jielidou.m4a) |
+| 乌鸦喝水 | [龙呼呼](audio/classics/edd55ccf-huhu.m4a) | [龙杰力豆](audio/classics/edd55ccf-jielidou.m4a) |
+| 猴子捞月 | [龙呼呼](audio/classics/343987a9-huhu.m4a) | [龙杰力豆](audio/classics/343987a9-jielidou.m4a) |
+| 三只小猪 | [龙呼呼](audio/classics/30264c1b-huhu.m4a) | [龙杰力豆](audio/classics/30264c1b-jielidou.m4a) |
+| 狐假虎威 | [龙呼呼](audio/classics/870ebe41-huhu.m4a) | [龙杰力豆](audio/classics/870ebe41-jielidou.m4a) |
+| 画龙点睛 | [龙呼呼](audio/classics/2da13cb9-huhu.m4a) | [龙杰力豆](audio/classics/2da13cb9-jielidou.m4a) |
+| The Three Little Pigs | [龙呼呼](audio/three-pigs-huhu.m4a) | [龙杰力豆](audio/three-pigs-jielidou.m4a) |
+| The Little Red Hen | [龙呼呼](audio/classics/7a58f4f2-huhu.m4a) | [龙杰力豆](audio/classics/7a58f4f2-jielidou.m4a) |
+| The Lion and the Mouse | [龙呼呼](audio/classics/1520c903-huhu.m4a) | [龙杰力豆](audio/classics/1520c903-jielidou.m4a) |
+| The Ugly Duckling | [龙呼呼](audio/classics/33657e49-huhu.m4a) | [龙杰力豆](audio/classics/33657e49-jielidou.m4a) |
+| The North Wind and the Sun | [龙呼呼](audio/classics/493e0b4b-huhu.m4a) | [龙杰力豆](audio/classics/493e0b4b-jielidou.m4a) |
 
 ## 中文
 
@@ -184,6 +203,6 @@ Aesop · 经典复述
 
 ## 童声音轨制作
 
-在项目根目录执行 `python3 -m server.classic_tracks` 只列出缺失的书和音色，不联网。当前缺 22 条整书音轨，共 156 页次。
+在项目根目录执行 `python3 -m server.classic_tracks` 只列出缺失的书和音色，不联网。当前预期结果为缺少 0 条整书音轨。
 
 仅在授权付费后，在有 ffmpeg、websocket-client 和服务端环境变量 `DASHSCOPE_API_KEY` 的环境运行 `python3 -m server.classic_tracks --confirm-paid-synthesis`。复用既有 CosyVoice 设置，按语言、版本、音色、页码及文字缓存。输出在 `LevelTales/ReadAlongMedia/Approved`，整书试听在忽略目录 `.leveltales-local/classic-audio`。遇到未确认的请求时先核对账单，确认后才追加 `--retry-uncertain`。先试听英文发音和逐页衔接，确认后重新构建。

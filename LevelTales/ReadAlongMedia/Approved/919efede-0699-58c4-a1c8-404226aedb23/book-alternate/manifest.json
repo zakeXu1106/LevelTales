@@ -1,0 +1,122 @@
+{
+  "versionId": "919efede-0699-58c4-a1c8-404226aedb23",
+  "locale": "en-US",
+  "provider": "cosyvoice",
+  "variant": "book-default",
+  "displayName": "龙杰力豆 · 童声",
+  "textSHA256": "f06c5343a503f08ffcc707bb9cca506d36d0fb70386a99479946410ef66ed585",
+  "model": "cosyvoice-v3-flash",
+  "voice": "longjielidou_v3",
+  "speed": 1.0,
+  "pages": [
+    {
+      "number": 1,
+      "sha256": "9c8a246973206a8dcb780e2808afc2c1a868f3a7c2cb6cdc7689ec23302bcdb1",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.535083333333334
+    },
+    {
+      "number": 2,
+      "sha256": "37f7ffa55ea49fe14e930e9724611879f2384f3b1672c5042ddc17e066617d8b",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.959
+    },
+    {
+      "number": 3,
+      "sha256": "9572ccd9184a4a8bca810b7ac09d9470c296fa956ba5a6c132745e364ee05239",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.6845
+    },
+    {
+      "number": 4,
+      "sha256": "a5c44270d0aa3702d4c7299776c316f3cdca86d0b62d661b3eac81a4944c362d",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 1.532125
+    },
+    {
+      "number": 5,
+      "sha256": "c0b597c3dcf3f430e0a74f00286f89d3c2f9af8d37df18f6eb8ddaf8a6bfd137",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.1049583333333333
+    },
+    {
+      "number": 6,
+      "sha256": "eb986a522d6e9a80978ff32a7f12aad3c91f2da094a3cc112bd169cb92db3cfa",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.8257083333333335
+    },
+    {
+      "number": 7,
+      "sha256": "289839e45dd2fbfd3b48e75ab64a57085a999df0c7810a2e6c3b0fde3c95e180",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.7757916666666667
+    },
+    {
+      "number": 8,
+      "sha256": "159c754d460829a126255a1d23a6d0d31360adab25c6453e3085904f363d4242",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.2769583333333334
+    },
+    {
+      "number": 9,
+      "sha256": "b2d4525bc20f0f4fd1da2125da45fc2a0d7d6d3077dca7cf8156587b55aa2757",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.9872083333333332
+    },
+    {
+      "number": 10,
+      "sha256": "6494b4512ec04765604835e86264d48345196bea5ce2c3ee43720c7ce2d25388",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 2.4659583333333335
+    },
+    {
+      "number": 11,
+      "sha256": "113a40fc62a3b5a627ee03ec4175f67e50ac17089e58bf7a3ef836e3d512c710",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.2716666666666665
+    },
+    {
+      "number": 12,
+      "sha256": "06c52bee984e3ea18857ec9e8abac4dea862a37a82a7bc055c00d1dc2498f0ac",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.143916666666667
+    }
+  ],
+  "releaseId": "d1fe8694422548133769fa2679a3c2e57a7af9b1db9de19814f5261f8498fb9e"
+}

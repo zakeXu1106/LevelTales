@@ -10,6 +10,17 @@ final class ReadAlongTests: XCTestCase {
         XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 0), .seconds(2.0 / 60))
     }
 
+    func testAllShelfBooksLoadBothBundledChildVoices() {
+        XCTAssertEqual(ReadAlongBook.shelf.count, 12)
+        for book in ReadAlongBook.shelf {
+            let versions = ReadAlongApprovedAudio.BookDefault.editions(version: book.versionID, months: 24)
+            XCTAssertEqual(versions.map(\.voice), ["longhuhu_v3", "longjielidou_v3"], book.title)
+            for version in versions {
+                XCTAssertEqual(version.tracks.count, book.pages.count, book.title)
+            }
+        }
+    }
+
     func testBailianTracksAreScopedToTheBookAndRespectAge() throws {
         let id = try XCTUnwrap(ReadAlongBook.trialVersion)
         let tracks = ReadAlongApprovedAudio.BookDefault.editions(version: id, months: 36)

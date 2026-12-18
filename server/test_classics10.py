@@ -42,3 +42,26 @@ class BatchTest(TestCase):
             with ZipFile(archive) as bundle:
                 self.assertEqual(len(bundle.namelist()), 164)
                 self.assertTrue(all(n.startswith("LevelTales/ReadAlongMedia/Approved/") for n in bundle.namelist()))
+
+    def test_bundled_classics_have_both_child_tracks(self):
+        import json
+        from .classic_tracks import pending
+
+        self.assertEqual(list(pending()), [])
+        for book in catalogue():
+            for slot in ("book-default", "book-alternate"):
+                folder = race.DEST.parent.parent / book["versionID"] / slot
+                manifest = json.loads((folder / "manifest.json").read_text())
+                with self.subTest(book=book["title"], slot=slot):
+                    self.assertEqual(manifest["locale"], book["language"])
+                    self.assertEqual(manifest["variant"], "book-default")
+                    self.assertEqual(manifest["provider"], "cosyvoice")
+                    release = manifest.pop("releaseId")
+                    self.assertEqual(release, race.sha(json.dumps(manifest, sort_keys=True).encode()))
+                    for index, page in enumerate(manifest["pages"], 1):
+                        self.assertEqual(page["starts"], [0])
+                        self.assertEqual(page["format"], "aac")
+                        self.assertTrue(0 < page["seconds"] <= 62)
+                        audio = (folder / f"{index}.m4a").read_bytes()
+                        self.assertEqual(audio[4:8], b"ftyp")
+                        self.assertLessEqual(len(audio), 3 * 1024 * 1024)

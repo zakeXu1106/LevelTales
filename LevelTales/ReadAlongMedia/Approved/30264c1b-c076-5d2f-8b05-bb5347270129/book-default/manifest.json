@@ -1,0 +1,68 @@
+{
+  "versionId": "30264c1b-c076-5d2f-8b05-bb5347270129",
+  "locale": "zh-CN",
+  "provider": "cosyvoice",
+  "variant": "book-default",
+  "displayName": "龙呼呼 · 童声",
+  "textSHA256": "301cecdbd307a07e1219ec5c7e3db2dc465f7ccd18517807287b077cd5e92c0a",
+  "model": "cosyvoice-v3-flash",
+  "voice": "longhuhu_v3",
+  "speed": 1.0,
+  "pages": [
+    {
+      "number": 1,
+      "sha256": "2b7b17cf0f85e7ef047e6c8fcc9a8f7a135161f293719e69a59d9a567d368037",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.5305416666666667
+    },
+    {
+      "number": 2,
+      "sha256": "61d9284a56721bc37c838d8bc38166a579f9df30af2b7606efb6725f9bda7dff",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.6017916666666667
+    },
+    {
+      "number": 3,
+      "sha256": "9a5a9e141c161fe905d518064ba47cd2f54b4b6396407f6e889a67478143c10d",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 3.153
+    },
+    {
+      "number": 4,
+      "sha256": "2cc85e38f0a681f496dcff60d924298df90c0f7185e914dfacb0d06223d54acd",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 7.082125
+    },
+    {
+      "number": 5,
+      "sha256": "4920f7d22690edab5d5ec08f3bb93cf0b67c0eb11df51eb456ddcc13c617a560",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 4.399875
+    },
+    {
+      "number": 6,
+      "sha256": "5cce9068dd0f8a47ce919266a6504f5265c519a35e8a7f3e79be80ee76636cb8",
+      "format": "aac",
+      "starts": [
+        0
+      ],
+      "seconds": 6.2050833333333335
+    }
+  ],
+  "releaseId": "c71071ca1899b23e54510f665e22a3162d2e1b72876fafeef236694e70a01204"
+}
