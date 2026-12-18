@@ -93,7 +93,7 @@ struct ReadAlongHome<Parent: View>: View {
 
     private func recommendation(on date: Date) -> UUID? {
         let candidates = books.compactMap { book -> ReadAlongEditorial.Candidate? in
-            guard ReadAlongBook.shelfVersions.contains(book.versionID) else { return nil }
+            guard ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: book.versionID)) else { return nil }
             let age: ReadAlongAgeFilter = book.maxAgeMonths < 36 ? .younger : book.minAgeMonths >= 36 ? .older : .all
             return .init(id: book.id, revision: book.versionID, language: .init(locale: book.language), age: age)
         }
@@ -116,7 +116,6 @@ struct ReadAlongHome<Parent: View>: View {
         let daily = books.first { $0.versionID == suggestion }
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 17) {
-                header(evening: evening)
                 if let featured = books.first(where: { $0.versionID == revision }) {
                     listeningCard(featured, resume: resume, evening: evening)
                 } else {
@@ -124,7 +123,7 @@ struct ReadAlongHome<Parent: View>: View {
                 }
                 StoryCreationActions(store: store)
                 NavigationLink { shelf(suggestion) } label: {
-                    StoryDestination(title: "选一本绘本", note: client.fullCatalogAccess ? "经典寓言 · 真人原声" : "中文和英文故事", symbol: "books.vertical.fill",
+                    StoryDestination(title: "中英文绘本馆", note: client.fullCatalogAccess ? "浏览经典故事，选一本听" : "免费试听 3 本经典故事", symbol: "books.vertical.fill",
                                      color: .orange, surface: SproutTheme.day.cream)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
                 HStack(spacing: 12) {
@@ -155,6 +154,12 @@ struct ReadAlongHome<Parent: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.always, axes: .vertical)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            header(evening: evening)
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .frame(maxWidth: 620).frame(maxWidth: .infinity)
+                .background(paper)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             navigationBar(suggestion)
         }
@@ -404,18 +409,18 @@ private struct StoryCreationActions: View {
         let stacked = expanded || typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            ParentAccessLink("给孩子编故事", systemImage: "paintbrush.fill", iconOnly: true) {
+            ParentAccessLink("AI 生成绘本", systemImage: "paintbrush.fill", iconOnly: true) {
                 ReadAlongStudioView(store: store)
             }
             .buttonStyle(StoryActionStyle(story: true, wide: stacked))
-            .accessibilityLabel(ProductScope.current.localPreview ? "给孩子编故事，体验大纲与上架" : "给孩子编故事，AI 故事与插画").accessibilityHint("需要家长验证")
+            .accessibilityLabel(ProductScope.current.localPreview ? "AI 生成绘本，故事与插画演示" : "AI 生成绘本，一句话生成图文故事").accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.createBook")
-            ParentAccessLink("用我的声音讲", systemImage: "mic.fill", iconOnly: true) {
+            ParentAccessLink("AI 声音克隆", systemImage: "mic.fill", iconOnly: true) {
                 if expanded && client.canManageVoices { VoiceEnrollmentView() }
                 else { FamilyVoiceView() }
             }
             .buttonStyle(StoryActionStyle(story: false, wide: stacked))
-            .accessibilityLabel(ProductScope.current.localPreview ? "用我的声音讲，试听本机示例" : "用我的声音讲，录音与试听").accessibilityHint("需要家长验证")
+            .accessibilityLabel(ProductScope.current.localPreview ? "AI 声音克隆，家人旁白模拟试听" : "AI 声音克隆，用家人的声音讲故事").accessibilityHint("需要家长验证")
             .accessibilityIdentifier("readAlong.familyVoice")
         }
     }
@@ -427,9 +432,9 @@ private struct StoryActionStyle: ButtonStyle {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var color: Color { SproutTheme.hex(story ? 0x63419E : 0x17644F) }
     private var note: String {
-        if ProductScope.current.localPreview { return story ? "体验大纲与上架" : "试听本机示例" }
-        if story { return wide ? "写下一个想法，让 AI 画成绘本" : "AI 故事与插画" }
-        return wide ? "录一段声音，试听家人旁白" : "录音与试听"
+        if ProductScope.current.localPreview { return story ? "故事与插画演示" : "家人旁白模拟试听" }
+        if story { return wide ? "写下一个想法，让 AI 画成绘本" : "一句话生成图文故事" }
+        return wide ? "录一段声音，试听家人旁白" : "用家人的声音讲故事"
     }
 
     func makeBody(configuration: Configuration) -> some View {
@@ -447,7 +452,7 @@ private struct StoryActionStyle: ButtonStyle {
                     Image(systemName: "sparkle").foregroundStyle(color.opacity(0.55)).offset(x: -8, y: 4)
                 }
             VStack(alignment: row ? .leading : .center, spacing: 4) {
-                Text(story ? "给孩子编故事" : "用我的声音讲").font(SproutTheme.bookTitle)
+                Text(story ? "AI 生成绘本" : "AI 声音克隆").font(SproutTheme.bookTitle)
                 Text(note).font(SproutTheme.meta)
             }
             .multilineTextAlignment(row ? .leading : .center)
@@ -484,7 +489,16 @@ extension LibraryStore {
     }
 
     func playableReadAlongBooks(signedIn: Bool) -> [LibraryBook] {
-        readAlongBooks.filter {
+        let latestRace = visits.first {
+            $0.profileID == family?.profileID && $0.remoteScope == nil &&
+                ReadAlongBook.shelfVersion(for: $0.versionID) == ReadAlongBook.trialVersion
+        }
+        return readAlongBooks.map { book in
+            guard book.versionID == ReadAlongBook.trialVersion,
+                  latestRace?.versionID != book.versionID,
+                  let full = books.first(where: { $0.versionID == ReadAlongBook.fullRaceVersion }) else { return book }
+            return full
+        }.filter {
             ReadAlongCatalogAccess.permits($0.versionID, bundled: $0.isOriginalReadAlong, signedIn: signedIn)
         }
     }

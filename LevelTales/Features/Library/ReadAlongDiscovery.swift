@@ -18,7 +18,7 @@ enum ReadAlongCatalogAccess {
     ].compactMap(UUID.init(uuidString:)))
 
     static func permits(_ version: UUID, bundled: Bool, signedIn: Bool) -> Bool {
-        !bundled || signedIn || previewRevisions.contains(version)
+        !bundled || signedIn || previewRevisions.contains(ReadAlongBook.shelfVersion(for: version))
     }
 }
 

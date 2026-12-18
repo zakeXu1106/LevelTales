@@ -26,6 +26,7 @@ struct ReadAlongBook: Decodable {
     let pages: [Page]
     let cover: String?
     let onShelf: Bool?
+    let quickVersionID: UUID?
 
     var coverURL: URL? {
         if let cover, let url = Self.media(cover) { return url }
@@ -53,9 +54,18 @@ struct ReadAlongBook: Decodable {
     }
 
     static let classics = collection("Classics")
+    static let extended = collection("Extended")
+    static let fullRaceVersion = extended.first { $0.quickVersionID == trialVersion }?.versionID
+
+    // Group only for browsing. Progress, licenses and tracks stay keyed by the exact revision.
+    static func shelfVersion(for version: UUID) -> UUID {
+        if version == fullRaceVersion, let trialVersion { return trialVersion }
+        return version
+    }
+
     static let recordings = collection("Storybooks")
     // Keep all old revisions addressable for favorites, prior listens and existing family audio.
-    static let inventory = bundled + classics + recordings
+    static let inventory = bundled + classics + recordings + extended
     static let shelf = classics.filter { $0.onShelf != false }
     static let shelfVersions = Set(shelf.map(\.versionID))
     static func title(_ version: UUID) -> Self? { inventory.first { $0.versionID == version } }

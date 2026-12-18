@@ -237,7 +237,7 @@ struct PreviewStoryStudio: View {
 
     private var stepTitle: String {
         if published != nil { return "我的作品" }
-        if story == nil { return "给孩子编故事" }
+        if story == nil { return "AI 生成绘本" }
         return reviewing ? "成品审核" : "审核大纲"
     }
 

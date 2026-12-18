@@ -74,7 +74,7 @@ enum ReadAlongApprovedAudio {
 
         private static let bundled: [UUID: [Self]] = {
             var result: [UUID: [Self]] = [:]
-            for entry in ReadAlongBook.classics {
+            for entry in ReadAlongBook.classics + ReadAlongBook.extended {
                 let base = "Approved/" + entry.versionID.uuidString.lowercased() + "/"
                 result[entry.versionID] = ["book-default", "book-alternate"].compactMap { directory in
                     guard let folder = ReadAlongBook.media(base + directory) else { return nil }

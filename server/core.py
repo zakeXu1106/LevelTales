@@ -379,14 +379,14 @@ def _normalize_book(body, *, bundled=False):
     checked_title = "The Duckling" if bundled and title == "The Ugly Duckling" else title
     _safety(checked_title)
     pages = body.get("pages")
-    if not isinstance(pages, list) or not 1 <= len(pages) <= 12:
+    if not isinstance(pages, list) or not 1 <= len(pages) <= (16 if bundled else 12):
         raise APIError(422, "invalid_pages")
     safe_pages = []
     for index, page in enumerate(pages, 1):
         if not isinstance(page, dict) or ("pageNo" in page and page["pageNo"] != index):
             raise APIError(422, "invalid_page_order")
         page_text = _string(page, "text", max_chars)
-        if not re.search(r"[.!?。！？][\"'”’」』)]*$", page_text):
+        if not (bundled and page_text.endswith("……")) and not re.search(r"[.!?。！？][\"'”’」』)]*$", page_text):
             raise APIError(422, "incomplete_sentence")
         if any(len(chunk.strip()) > max_sentence for chunk in re.split(r"[.!?。！？]+", page_text)):
             raise APIError(422, "content_exceeds_age_band")
@@ -879,7 +879,8 @@ def read_along_books():
     root = Path(__file__).resolve().parents[1]
     media = root / "LevelTales" / "ReadAlongMedia"
     # Older versions must remain available for saved editions and permissions.
-    sources = [root / "seed/read_along.json", media / "Classics/stories.json", media / "Storybooks/stories.json"]
+    sources = [root / "seed/read_along.json", media / "Classics/stories.json", media / "Extended/stories.json",
+               media / "Storybooks/stories.json"]
     return [dict(entry, onShelf=(path.parent.name == "Classics" and entry.get("onShelf", True)))
             for path in sources for entry in json.loads(path.read_text(encoding="utf-8"))]
 

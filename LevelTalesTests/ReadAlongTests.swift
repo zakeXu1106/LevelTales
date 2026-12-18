@@ -4,6 +4,26 @@ import XCTest
 @testable import LevelTales
 
 final class ReadAlongTests: XCTestCase {
+    func testFullRaceSharesOneTileButHasIndependentPagesAndTracks() throws {
+        let version = try XCTUnwrap(ReadAlongBook.fullRaceVersion)
+        let story = try XCTUnwrap(ReadAlongBook.title(version))
+        let quick = try XCTUnwrap(ReadAlongBook.trialVersion)
+        XCTAssertNotEqual(version, quick)
+        XCTAssertEqual(ReadAlongBook.shelfVersion(for: version), quick)
+        XCTAssertTrue(ReadAlongCatalogAccess.permits(version, bundled: true, signedIn: false))
+        XCTAssertEqual(ReadAlongBook.title(quick)?.pages.count, 12)
+        XCTAssertEqual(story.pages.count, 16)
+        XCTAssertEqual(Set(story.pages.map(\.art)).count, 16)
+        for page in story.pages { XCTAssertNotNil(ReadAlongBook.media(page.art)) }
+        let editions = ReadAlongApprovedAudio.BookDefault.editions(version: version, months: 36)
+        XCTAssertEqual(editions.map(\.voice), ["longhuhu_v3", "longjielidou_v3"])
+        for edition in editions {
+            XCTAssertEqual(edition.tracks.count, 16)
+            let seconds = edition.tracks.reduce(0.0) { $0 + $1.1.seconds }
+            XCTAssertTrue((180.0...240.0).contains(seconds))
+        }
+    }
+
     func testPageLeadScalesWithRefreshRate() {
         XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 60), .seconds(2.0 / 60))
         XCTAssertEqual(ReadAlongTimeline.pageLead(framesPerSecond: 120), .seconds(2.0 / 120))
@@ -162,7 +182,7 @@ extension ReadAlongTests {
 extension ReadAlongTests {
     func testCuratedShelfShowsOnlySelectedClassics() {
         XCTAssertEqual(ReadAlongBook.shelfVersions.count, 12)
-        XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 28)
+        XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 29)
         XCTAssertTrue(ReadAlongCatalogAccess.previewRevisions.isSubset(of: ReadAlongBook.shelfVersions))
         for locale in ["en-US", "zh-CN"] {
             let books = ReadAlongBook.shelf.filter { $0.language == locale }

@@ -319,9 +319,14 @@ struct ReadAlongShelf<Creation: View>: View {
     private var isCreatedShelf: Bool { creationsOnly || (isSourceChooser && source == .created) }
 
     private var shelfBooks: [LibraryBook] {
-        store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).filter { book in
+        var visible = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess)
+        if favoritesOnly, let race = visible.first(where: { ReadAlongBook.shelfVersion(for: $0.versionID) == ReadAlongBook.trialVersion }),
+           let other = store.books.first(where: { $0.versionID != race.versionID && ReadAlongBook.shelfVersion(for: $0.versionID) == ReadAlongBook.trialVersion }) {
+            visible.append(other)
+        }
+        return visible.filter { book in
             if isExistingCatalog {
-                return ReadAlongBook.shelfVersions.contains(book.versionID) && language.includes(.init(locale: book.language))
+                return ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: book.versionID)) && language.includes(.init(locale: book.language))
             }
             if isCreatedShelf {
                 // Keep precisely the publication boundary of the existing My Works route.
@@ -330,7 +335,7 @@ struct ReadAlongShelf<Creation: View>: View {
                     (!isSourceChooser || language.includes(.init(locale: book.language)))
             }
             if favoritesOnly { return book.shelvedAt != nil }
-            if book.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains(book.versionID) { return false }
+            if book.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: book.versionID)) { return false }
             return topic.map { ReadAlongTopic(category: book.category) == $0 } ?? true
         }
     }
@@ -349,7 +354,7 @@ struct ReadAlongShelf<Creation: View>: View {
         if creationsOnly { return "我的作品" }
         if favoritesOnly { return "我的书架" }
         if let topic { return topic.title }
-        return "选一本绘本"
+        return "中英文绘本馆"
     }
 
     var body: some View {
@@ -519,10 +524,15 @@ struct ReadAlongShelf<Creation: View>: View {
         }
     }
 
+    private struct ShelfSlot: Identifiable {
+        let id: UUID
+        let version: UUID
+    }
+
     private var bookGrid: some View {
         let candidates = filtered
         let matches = isExistingCatalog
-            ? ReadAlongBook.shelf.compactMap { entry in candidates.first { $0.versionID == entry.versionID } }
+            ? ReadAlongBook.shelf.compactMap { entry in candidates.first { ReadAlongBook.shelfVersion(for: $0.versionID) == entry.versionID } }
             : candidates
         let visits = store.visits.filter {
             $0.profileID == store.family?.profileID && $0.remoteScope == nil && $0.finishedAt == nil &&
@@ -530,11 +540,15 @@ struct ReadAlongShelf<Creation: View>: View {
         }
         let plan = ReadAlongShelfPlan(visible: matches.map(\.versionID), unfinished: visits.map(\.versionID),
                                       daily: isExistingCatalog ? recommendation : nil)
+        // Keep the NavigationLink alive while opening the other length changes the latest visit.
+        let slots = plan.order.map { version in
+            ShelfSlot(id: favoritesOnly ? version : ReadAlongBook.shelfVersion(for: version), version: version)
+        }
         let size: GridItem.Size = typeSize >= .xxLarge ? .flexible() : .adaptive(minimum: 142)
         return LazyVGrid(columns: [GridItem(size, spacing: 12, alignment: .top)], spacing: 16) {
-            ForEach(plan.order, id: \.self) { version in
-                if let book = matches.first(where: { $0.versionID == version }) {
-                    tile(book, badge: plan.badges[version])
+            ForEach(slots) { slot in
+                if let book = matches.first(where: { $0.versionID == slot.version }) {
+                    tile(book, badge: plan.badges[slot.version])
                 }
             }
         }
@@ -586,6 +600,32 @@ struct ReadAlongBookDetails: View {
     let book: LibraryBook
     var initialEdition: String? = nil
     var deviceOnly = false
+    @State private var picked: UUID?
+
+    private var versions: [LibraryBook] {
+        guard ReadAlongBook.shelfVersion(for: book.versionID) == ReadAlongBook.trialVersion else { return [] }
+        return [ReadAlongBook.fullRaceVersion, ReadAlongBook.trialVersion].compactMap { version in
+            store.books.first { $0.versionID == version }
+        }
+    }
+
+    var body: some View {
+        let options = versions
+        let active = options.first { $0.versionID == picked } ?? book
+        return ReadAlongDetailsContent(store: store, book: active,
+            initialEdition: active.versionID == book.versionID ? initialEdition : nil,
+            deviceOnly: deviceOnly, versions: options, picked: $picked)
+            .id(active.versionID)
+    }
+}
+
+private struct ReadAlongDetailsContent: View {
+    @ObservedObject var store: LibraryStore
+    let book: LibraryBook
+    var initialEdition: String? = nil
+    var deviceOnly = false
+    let versions: [LibraryBook]
+    @Binding var picked: UUID?
     @Environment(\.sproutTheme) private var theme
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var narrations: [FamilyVoiceClient.Narration] = []
@@ -614,13 +654,25 @@ struct ReadAlongBookDetails: View {
         let action = book.listeningAction(store: store, explicit: preferred, device: useDevice, items: narrations)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if versions.count == 2 {
+                    HStack(spacing: 8) {
+                        ForEach(versions, id: \.versionID) { item in
+                            let full = item.versionID == ReadAlongBook.fullRaceVersion
+                            ReadAlongChip(title: full ? "完整版 · 16 页" : "快速版 · 12 页",
+                                          icon: full ? "book.fill" : "bolt.fill",
+                                          selected: item.versionID == book.versionID) {
+                                picked = item.versionID
+                            }
+                        }
+                    }
+                }
                 ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 4.0 / 3.0)
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                 Text(book.title).font(SproutTheme.heading)
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths, edition: preferred)) · \(book.pages.count) 页")
                     .font(SproutTheme.meta).foregroundStyle(theme.secondary)
                 if let first = book.pages.first {
-                    Text(ReadAlongTimeline.sentences(first).first ?? first).font(.subheadline).foregroundStyle(theme.secondary)
+                    Text(ReadAlongTimeline.sentences(first).first ?? first).font(.subheadline).foregroundStyle(theme.secondary).lineLimit(3)
                 }
                 narrationControls
                 if !action.play { Text(action.note).font(.footnote) }

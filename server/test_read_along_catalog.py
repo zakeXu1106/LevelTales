@@ -145,6 +145,15 @@ class ClayCatalogTests(TestCase):
         with self.assertRaises(core.APIError):
             core._normalize_book(dict(book, pages=[{"text": "You are ugly."}]), bundled=True)
 
+    def test_full_length_is_reserved_for_bundled_books(self):
+        from . import core
+        body = dict(title="故事", ageBand="48-71", language="zh-Hans", pages=[{"text": "小兔出发了。"}] * 16)
+        with self.assertRaisesRegex(core.APIError, "invalid_pages"):
+            core._normalize_book(body)
+        self.assertEqual(len(core._normalize_book(body, bundled=True)["pages"]), 16)
+        with self.assertRaisesRegex(core.APIError, "invalid_pages"):
+            core._normalize_book(dict(body, pages=body["pages"] * 2), bundled=True)
+
     def test_only_twelve_classics_visible_but_all_revisions_retained(self):
         from contextlib import closing
         from server import app, core, classic_tracks
@@ -154,4 +163,4 @@ class ClayCatalogTests(TestCase):
             _, catalog = core._item_list(db, {"role": "parent", "family": None}, "catalog", {"limit": "50"})
             self.assertEqual({b["versionId"] for b in catalog["items"]},
                              {b["versionID"] for b in classic_tracks.catalogue()})
-            self.assertEqual(len(core.read_along_books()), 28)
+            self.assertEqual(len(core.read_along_books()), 29)

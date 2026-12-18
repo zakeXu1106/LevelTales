@@ -47,7 +47,7 @@ class VoiceV17Tests(TestCase):
 
     def test_bundled_clone_has_exact_sentence_timing_and_is_invalidated_on_revoke(self):
         with self.db:
-            self.assertEqual(core.seed_read_along(self.db)["installed"], 28)
+            self.assertEqual(core.seed_read_along(self.db)["installed"], 29)
             self.assertEqual(self.db.execute("SELECT count(*) FROM read_along_timed_version "
                                              "WHERE version_id LIKE '63b8939c-%'").fetchone()[0], 11)
             core.seed_read_along(self.db)

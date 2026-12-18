@@ -164,10 +164,31 @@ extension LibraryStoreTests {
 
 extension LibraryStoreTests {
     @MainActor
+    func testRaceResumesEachLengthSeparately() throws {
+        let store = LibraryStore(inMemory: true)
+        let quick = try XCTUnwrap(store.books.first { $0.versionID == ReadAlongBook.trialVersion })
+        let full = try XCTUnwrap(store.books.first { $0.versionID == ReadAlongBook.fullRaceVersion })
+        func visibleRace() -> [UUID] {
+            store.playableReadAlongBooks(signedIn: false).map(\.versionID).filter {
+                ReadAlongBook.shelfVersion(for: $0) == quick.versionID
+            }
+        }
+        XCTAssertEqual(visibleRace(), [full.versionID])
+        let first = try XCTUnwrap(store.open(quick))
+        store.checkpoint(first, page: 3, position: 1, elapsed: 1)
+        XCTAssertEqual(visibleRace(), [quick.versionID])
+        let second = try XCTUnwrap(store.open(full))
+        store.checkpoint(second, page: 14, position: 1, elapsed: 1)
+        XCTAssertEqual(visibleRace(), [full.versionID])
+        XCTAssertEqual(store.open(quick)?.page, 3)
+        XCTAssertEqual(store.open(full)?.page, 14)
+    }
+
+    @MainActor
     func testEarlierFavoriteSurvivesWithoutExpandingCuratedShelf() throws {
         let store = LibraryStore(inMemory: true)
         let old = try XCTUnwrap(store.books.first {
-            $0.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains($0.versionID)
+            $0.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: $0.versionID))
         })
         XCTAssertEqual(store.playableReadAlongBooks(signedIn: true).filter(\.isOriginalReadAlong).count, 12)
         XCTAssertEqual(store.playableReadAlongBooks(signedIn: false).filter(\.isOriginalReadAlong).count, 3)
@@ -175,7 +196,7 @@ extension LibraryStoreTests {
         let visible = store.playableReadAlongBooks(signedIn: true)
         XCTAssertFalse(visible.contains { $0.versionID == old.versionID })
         XCTAssertNotNil(old.shelvedAt)
-        XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains($0.versionID) }.count, 12)
+        XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: $0.versionID)) }.count, 12)
         XCTAssertFalse(store.playableReadAlongBooks(signedIn: false).contains { $0.versionID == old.versionID })
     }
 }
