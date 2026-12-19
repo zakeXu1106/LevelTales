@@ -89,6 +89,7 @@ struct FamilyHome: View {
             NavigationLink("声音管理") { FamilyVoiceView() }
             NavigationLink("管理绘本") { LibraryView(store: store) }
             NavigationLink(productScope.localPreview ? "绘本创作体验" : "AI 创作与记录") { ReadAlongStudioView(store: store) }
+            NavigationLink("陪伴记录") { ReadAlongListeningHistory(store: store) }
             NavigationLink("收听设置") { ReadAlongListeningSettings() }
             NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
             NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }

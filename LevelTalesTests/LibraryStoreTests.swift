@@ -164,6 +164,31 @@ extension LibraryStoreTests {
 
 extension LibraryStoreTests {
     @MainActor
+    func testRecentListeningRequiresPlaybackAndPreservesCompletedVisit() throws {
+        let store = LibraryStore(inMemory: true)
+        let catalog = store.historyBooks(signedIn: false)
+        let book = try XCTUnwrap(catalog.first)
+        let visit = try XCTUnwrap(store.open(book))
+        store.checkpoint(visit, page: 1, position: 0, elapsed: 30)
+        XCTAssertTrue(store.recentListening(in: catalog).isEmpty)
+        visit.listeningSeconds = 3
+        visit.heardWholePage = true
+        visit.lastHeardAt = .now
+        visit.heardEdition = "device"
+        store.checkpoint(visit, page: book.pages.count - 1, position: 0, elapsed: 0, finish: true)
+        XCTAssertEqual(store.recentListening(in: catalog).first?.id, visit.id)
+        XCTAssertTrue(store.recentListening(in: []).isEmpty)
+        let replay = try XCTUnwrap(store.open(book))
+        XCTAssertEqual(replay.page, 0)
+        XCTAssertEqual(store.recentListening(in: catalog).first?.heardEdition, "device")
+        replay.listeningSeconds = 11
+        replay.lastHeardAt = Date().addingTimeInterval(1)
+        XCTAssertEqual(store.recentListening(in: catalog).first?.id, replay.id)
+        try store.resetFamilyData()
+        XCTAssertTrue(store.recentListening(in: catalog).isEmpty)
+    }
+
+    @MainActor
     func testRaceDefaultsToFullEvenAfterQuickVisitAndKeepsSeparateProgress() throws {
         let store = LibraryStore(inMemory: true)
         let quick = try XCTUnwrap(store.books.first { $0.versionID == ReadAlongBook.trialVersion })

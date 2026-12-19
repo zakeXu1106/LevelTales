@@ -179,12 +179,23 @@ enum ReadAlongHomePresentation {
     // Zero means no time limit. The home shortcut always passes an empty queue.
     static func bedtimeMinutes(evening: Bool) -> Int? { evening ? 0 : nil }
 
-    // Visits arrive newest first. Show all unfinished books, then fill up to
-    // three slots so a first-time listener can also swipe to discover stories.
-    static func bannerOrder(visible: [UUID], unfinished: [UUID], tonight: [UUID],
+    static func qualifies(seconds: Double, completedPage: Bool, finishedAudio: Bool) -> Bool {
+        completedPage || finishedAudio || (seconds.isFinite && seconds >= 10)
+    }
+
+    // Only an empty listening history falls back to recommendations.
+    static func bannerOrder(visible: [UUID], recent: [UUID], tonight: [UUID],
                             daily: UUID?, evening: Bool) -> [UUID] {
         var remaining = Set(visible)
-        var result = unfinished.filter { remaining.remove($0) != nil }
+        var titles = Set<UUID>()
+        var result = [UUID]()
+        for version in recent where remaining.contains(version) {
+            if titles.insert(ReadAlongBook.shelfVersion(for: version)).inserted {
+                result.append(version)
+                if result.count == 5 { break }
+            }
+        }
+        if !result.isEmpty { return result }
         let suggestions = (evening ? tonight : []) + [daily].compactMap { $0 } + visible
         for version in suggestions {
             if result.count >= 3 { break }
@@ -195,7 +206,7 @@ enum ReadAlongHomePresentation {
 
     static func featured(visible: [UUID], unfinished: UUID?, tonight: [UUID], daily: UUID?,
                          evening: Bool) -> UUID? {
-        bannerOrder(visible: visible, unfinished: [unfinished].compactMap { $0 },
+        bannerOrder(visible: visible, recent: [unfinished].compactMap { $0 },
                     tonight: tonight, daily: daily, evening: evening).first
     }
 }

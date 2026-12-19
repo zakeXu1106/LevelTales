@@ -14,6 +14,7 @@ struct LibraryReaderView: View {
     let autoplay: Bool
     let following: [UUID]
     let initialEdition: String?
+    let restartStory: Bool
     let deviceOnly: Bool
     let bedtimeMinutes: Int?
     let quietBedtime: Bool
@@ -58,7 +59,7 @@ struct LibraryReaderView: View {
     init(store: LibraryStore, book: LibraryBook, scope: String? = nil, canNarrate: Bool = true,
          autoplay: Bool = false, following: [UUID] = [],
          initialEdition: String? = nil, deviceOnly: Bool = false, bedtimeMinutes: Int? = nil,
-         quietBedtime: Bool = false, consentToTemporary: Bool = false) {
+         quietBedtime: Bool = false, consentToTemporary: Bool = false, restartStory: Bool = false) {
         self.store = store
         self.initialBook = book
         self.scope = scope
@@ -66,6 +67,7 @@ struct LibraryReaderView: View {
         self.autoplay = autoplay
         self.following = following
         self.initialEdition = initialEdition
+        self.restartStory = restartStory
         self.deviceOnly = deviceOnly
         self.bedtimeMinutes = bedtimeMinutes
         self.quietBedtime = quietBedtime
@@ -159,11 +161,17 @@ struct LibraryReaderView: View {
         .onAppear {
             if readAlong, route == nil { lockVoice(book.routedVoice(months: store.ageMonths)) }
             visit = store.open(book, scope: scope)
-            page = min(max(visit?.page ?? 0, 0), max(0, book.pages.count - 1))
-            if let visit, let edition = visit.narrationEdition, visit.position > 0 {
-                savedAudio = (edition, page, visit.position)
+            if restartStory && !hasChosenNarration {
+                page = 0
+                position = 0
+                savedAudio = nil
+            } else {
+                page = min(max(visit?.page ?? 0, 0), max(0, book.pages.count - 1))
+                if let visit, let edition = visit.narrationEdition, visit.position > 0 {
+                    savedAudio = (edition, page, visit.position)
+                }
+                position = visit?.narrationEdition == nil ? (visit?.position ?? 0) : 0
             }
-            position = visit?.narrationEdition == nil ? (visit?.position ?? 0) : 0
             if readAlong && !hasChosenNarration {
                 let candidate = requestedNarration
                 selectedEdition = deviceOnly || candidate == "device" ? nil : candidate
@@ -1131,7 +1139,13 @@ struct LibraryReaderView: View {
         let now = ContinuousClock.now
         let elapsed = from.duration(to: now).components
         listeningStarted = ending ? nil : now
-        return listeningBudget.allowed(seconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        if seconds > 0, scope == nil, let visit, visit.finishedAt == nil, visit.versionID == book.versionID {
+            visit.listeningSeconds = (visit.listeningSeconds ?? 0) + seconds
+            visit.lastHeardAt = .now
+            visit.heardEdition = selectedEdition ?? "device"
+        }
+        return listeningBudget.allowed(seconds: seconds)
     }
 
     private func startAudio() {
@@ -1239,6 +1253,9 @@ struct LibraryReaderView: View {
                     if edition == nil {
                         try await playDevice(playingPage: playingPage, playbackID: id)
                     }
+                    try Task.checkCancellation()
+                    guard playbackID == id, page == playingPage else { return }
+                    let playedFromStart = coverageStart.map { $0 <= 0.001 } ?? false
                     saveAudioCoverage(completed: true)
                     let hasTime = recordListening(ending: true)
                     try Task.checkCancellation()
@@ -1247,7 +1264,7 @@ struct LibraryReaderView: View {
                         return
                     }
                     switch sleepPlayback.pageEnd(completed: playingPage, current: page, pageCount: book.pages.count,
-                                                 advances: sleepMode || autoFlip || !queue.editions.isEmpty) {
+                                                 advances: sleepMode || autoFlip || !queue.editions.isEmpty || (readAlong && playingPage == book.pages.count - 1)) {
                     case .ignore:
                         return
                     case .stop:
@@ -1255,6 +1272,7 @@ struct LibraryReaderView: View {
                         speechIndex = 0
                         return
                     case .finish:
+                        if readAlong, scope == nil { visit?.audioFinished = true }
                         position = 0
                         speechIndex = 0
                         save(finish: true)
@@ -1317,6 +1335,7 @@ struct LibraryReaderView: View {
                         }
                         return
                     case let .advance(next):
+                        if readAlong, scope == nil, playedFromStart { visit?.heardWholePage = true }
                         turn(to: next)
                         if selectedEdition == nil { edition = nil }
                     }
@@ -1651,7 +1670,7 @@ struct LibraryReaderView: View {
         audioDuration = nil
         speechIndex = 0
         updateLockScreen(force: true)
-        if let visit { store.checkpoint(visit, page: next, position: 0, elapsed: 0) }
+        if let visit { store.checkpoint(visit, page: next, position: 0, elapsed: 0, narrationEdition: selectedEdition) }
     }
 
     private func connectLockScreen() {

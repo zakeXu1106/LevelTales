@@ -6,16 +6,34 @@ final class ReadAlongDiscoveryTests: XCTestCase {
     func testBannerPrioritizesRecentAccessibleProgressAndDeduplicates() {
         let a = UUID(), b = UUID(), c = UUID(), d = UUID(), hidden = UUID()
         let books = [a, b, c, d]
-        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [hidden, b, b, d],
-            tonight: [hidden, b, c], daily: a, evening: true), [b, d, c])
-        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [],
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, recent: [hidden, b, b, d],
+            tonight: [hidden, b, c], daily: a, evening: true), [b, d])
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, recent: [],
             tonight: [b], daily: d, evening: false), [d, a, b])
-        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, unfinished: [d, c, b, a],
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: books, recent: [d, c, b, a],
             tonight: [], daily: nil, evening: true), [d, c, b, a])
-        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: [a], unfinished: [hidden],
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: [a], recent: [hidden],
             tonight: [], daily: hidden, evening: true), [a])
-        XCTAssertTrue(ReadAlongHomePresentation.bannerOrder(visible: [], unfinished: [hidden],
+        XCTAssertTrue(ReadAlongHomePresentation.bannerOrder(visible: [], recent: [hidden],
             tonight: [hidden], daily: hidden, evening: true).isEmpty)
+    }
+
+    func testRecentListeningThresholdAndWholePages() {
+        XCTAssertFalse(ReadAlongHomePresentation.qualifies(seconds: 9.99, completedPage: false, finishedAudio: false))
+        XCTAssertTrue(ReadAlongHomePresentation.qualifies(seconds: 10, completedPage: false, finishedAudio: false))
+        XCTAssertTrue(ReadAlongHomePresentation.qualifies(seconds: 3, completedPage: true, finishedAudio: false))
+        XCTAssertTrue(ReadAlongHomePresentation.qualifies(seconds: 4, completedPage: false, finishedAudio: true))
+    }
+
+    func testRecentCapsFiveAndDoesNotMixRecommendationsOrLengths() throws {
+        let full = try XCTUnwrap(ReadAlongBook.fullRaceVersion)
+        let quick = try XCTUnwrap(ReadAlongBook.trialVersion)
+        let more = (0..<6).map { _ in UUID() }
+        let all = [quick, full] + more
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: all, recent: all, tonight: [],
+            daily: nil, evening: false), [quick] + Array(more.prefix(4)))
+        XCTAssertEqual(ReadAlongHomePresentation.bannerOrder(visible: all, recent: [full, quick],
+            tonight: more, daily: more.first, evening: true), [full])
     }
 
     func testHomeCardsDescribePreviewAndBundleBothMascots() {

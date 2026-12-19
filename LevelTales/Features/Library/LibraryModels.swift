@@ -82,6 +82,12 @@ final class ReadingVisit {
     var narrationEdition: String?
     var growthDailySecondsData: Data?
     var activeSeconds: Double
+    // Optional for stores created before audio and screen time were distinguished.
+    var listeningSeconds: Double?
+    var lastHeardAt: Date?
+    var heardWholePage: Bool?
+    var audioFinished: Bool?
+    var heardEdition: String?
     var startedAt: Date
     var updatedAt: Date
     var finishedAt: Date?
@@ -92,6 +98,7 @@ final class ReadingVisit {
         self.versionID = versionID
         page = 0
         position = 0
+        listeningSeconds = 0
         activeSeconds = 0
         startedAt = date
         updatedAt = date
