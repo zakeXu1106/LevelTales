@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 
 struct ReadAlongAllowance: Decodable {
     let familyId: UUID
@@ -12,6 +13,10 @@ struct ReadAlongAllowance: Decodable {
     let voicesUsed: Int
     let bundledVoice: Bool
     let trialState: String?
+    var packRemaining: Int? = nil
+    var monthlyStories: Int? = nil
+    var offerMonthly: Int? = nil
+    var nextSource: String? = nil
     var trialLabel: String? {
         guard !bundledVoice else { return nil }
         return switch trialState {
@@ -31,6 +36,8 @@ struct ReadAlongPurchaseView: View {
     @State private var allowance: ReadAlongAllowance?
     @State private var status: String?
     @State private var loading = false
+    @State private var packs: [Product] = []
+    private let packIDs = ["leveltales.story.1", "leveltales.story.5"]
 
     var body: some View {
         #if DEBUG
@@ -48,7 +55,13 @@ struct ReadAlongPurchaseView: View {
         Form {
             Section("家庭额度") {
                 if let allowance {
-                    LabeledContent("已上架绘本", value: "\(allowance.storiesUsed) / \(allowance.storyLimit)")
+                    LabeledContent("可制作绘本", value: "\(allowance.availableStories) 本")
+                    if let n = allowance.monthlyStories {
+                        Text("每月含 \(n) 本，当月有效。优先使用月赠名额。")
+                    }
+                    if let n = allowance.packRemaining {
+                        LabeledContent("其中加购余额", value: "\(n) 本")
+                    }
                     if let reserved = allowance.storiesReserved, reserved > 0 {
                         LabeledContent("暂占名额", value: "\(reserved)")
                     }
@@ -64,10 +77,21 @@ struct ReadAlongPurchaseView: View {
                     NavigationLink("连接家庭账号") { FamilyVoiceView() }
                 }
             }
+            if let allowance, allowance.paid, allowance.availableStories == 0, allowance.packRemaining != nil {
+                Section("加购绘本 · 不随月份清零") {
+                    if packs.isEmpty { Text("暂时没有可用的次数包") }
+                    ForEach(packs, id: \.id) { pack in
+                        Button("\(pack.displayName) · \(pack.displayPrice)") {
+                            Task { await perform { await buy(pack, family: allowance.familyId) } }
+                        }.disabled(loading)
+                    }
+                }
+            }
             Section("买断解锁") {
                 if allowance?.paid == true {
                     Label("已解锁更多绘本和家庭音色", systemImage: "checkmark.circle")
                 } else if let product = purchase.product, let allowance, !purchase.isUnlocked {
+                    if let count = allowance.offerMonthly { Text("每月含 \(count) 本绘本，当月有效。") }
                     Button("一次购买 · \(product.displayPrice)") {
                         Task { await perform { await purchase.purchase(appAccountToken: allowance.familyId) } }
                     }.disabled(loading)
@@ -87,10 +111,39 @@ struct ReadAlongPurchaseView: View {
             allowance = nil
             status = nil
             await refresh(sync: true)
+            if let family = allowance?.familyId, allowance?.packRemaining != nil {
+                packs = (try? await Product.products(for: packIDs)) ?? []
+                for await result in StoreKit.Transaction.unfinished {
+                    await deliver(result, family: family)
+                }
+            }
         }
         .onChange(of: purchase.isUnlocked) { _, _ in
             if !loading { Task { await refresh(sync: true) } }
         }
+    }
+
+    private func buy(_ pack: Product, family: UUID) async {
+        do {
+            switch try await pack.purchase(options: [.appAccountToken(family)]) {
+            case .success(let result): await deliver(result, family: family)
+            case .pending: status = "正在等待购买批准。"
+            case .userCancelled: break
+            @unknown default: status = "请稍后查看购买结果。"
+            }
+        } catch { status = "购买暂未完成，请稍后再试。" }
+    }
+
+    private func deliver(_ result: VerificationResult<StoreKit.Transaction>, family: UUID) async {
+        guard case .verified(let tx) = result, packIDs.contains(tx.productID),
+              tx.appAccountToken == family, allowance?.familyId == family, client.isParentSession else { return }
+        do {
+            let response = try await client.object("/read-along/storekit", "POST", ["transaction": result.jwsRepresentation])
+            let updated = try JSONDecoder().decode(ReadAlongAllowance.self, from: JSONSerialization.data(withJSONObject: response))
+            guard updated.familyId == family, updated.packRemaining != nil else { return }
+            await tx.finish()
+            if allowance?.familyId == family { allowance = updated }
+        } catch { status = "名额尚未到账，请稍后重新打开本页同步，无需再次购买。" }
     }
 
     private func perform(_ action: @MainActor () async -> Void) async {

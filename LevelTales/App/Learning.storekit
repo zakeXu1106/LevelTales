@@ -1,37 +1,77 @@
 {
-  "identifier" : "AC780834-51C9-4A86-B4F7-624D59E2ECA7",
-  "nonRenewingSubscriptions" : [],
-  "products" : [
+  "identifier": "AC780834-51C9-4A86-B4F7-624D59E2ECA7",
+  "nonRenewingSubscriptions": [],
+  "products": [
     {
-      "displayPrice" : "29.99",
-      "familyShareable" : false,
-      "internalID" : "A529B846-EA44-4DE6-83D2-2F6B65010E35",
-      "localizations" : [
+      "displayPrice": "19.99",
+      "familyShareable": false,
+      "internalID": "A529B846-EA44-4DE6-83D2-2F6B65010E35",
+      "localizations": [
         {
-          "description" : "Generate unlimited stories in LevelTales Learning.",
-          "displayName" : "Unlimited Story Generation",
-          "locale" : "en_US"
+          "description": "Unlock family voices and a monthly story allowance.",
+          "displayName": "Family Stories",
+          "locale": "en_US"
         },
         {
-          "description" : "解锁不限次数的故事生成。",
-          "displayName" : "不限次数生成故事",
-          "locale" : "zh_CN"
+          "description": "解锁家庭声音和每月绘本名额。",
+          "displayName": "家庭伴读买断",
+          "locale": "zh_CN"
         }
       ],
-      "productID" : "leveltales.fullaccess",
-      "referenceName" : "LevelTales Full Access",
-      "type" : "NonConsumable"
+      "productID": "leveltales.fullaccess",
+      "referenceName": "LevelTales Full Access",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "3297EFB3-8D52-4010-84EC-70F39A827509",
+      "localizations": [
+        {
+          "description": "Extra illustrated stories",
+          "displayName": "1 story credits",
+          "locale": "en_US"
+        },
+        {
+          "description": "加购名额不随月份清零",
+          "displayName": "加购 1 本绘本",
+          "locale": "zh_CN"
+        }
+      ],
+      "productID": "leveltales.story.1",
+      "referenceName": "Stories 1",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "7.99",
+      "familyShareable": false,
+      "internalID": "D17DA8D2-7BCB-4A5E-A2F9-490558CD26F6",
+      "localizations": [
+        {
+          "description": "Extra illustrated stories",
+          "displayName": "5 story credits",
+          "locale": "en_US"
+        },
+        {
+          "description": "加购名额不随月份清零",
+          "displayName": "加购 5 本绘本",
+          "locale": "zh_CN"
+        }
+      ],
+      "productID": "leveltales.story.5",
+      "referenceName": "Stories 5",
+      "type": "Consumable"
     }
   ],
-  "settings" : {
-    "_failTransactionsEnabled" : false,
-    "_locale" : "en_US",
-    "_storefront" : "USA",
-    "_storeKitErrors" : []
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
   },
-  "subscriptionGroups" : [],
-  "version" : {
-    "major" : 3,
-    "minor" : 0
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
   }
 }
