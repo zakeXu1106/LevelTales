@@ -2,6 +2,7 @@ import Combine
 import AVFoundation
 import SwiftUI
 import UIKit
+import PhotosUI
 
 private struct ReadAlongArchiveEntry: Decodable, Identifiable {
     let id: String
@@ -54,6 +55,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let audioJobId: String?
     let systemNarration: Bool?
     let restartsRemaining: Int?
+    let canRedraw: Bool?
     let segmentProgress: SegmentProgress?
     let segmentClips: [SegmentClip]?
 
@@ -111,7 +113,8 @@ struct ReadAlongStudioView: View {
     @State private var restartRequest = UUID()
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
-    private let prompts = ["睡前", "动物", "日常习惯", "想象冒险", "节日", "哄睡安抚"]
+    @State private var portrait = 0
+    @State private var portraitID: String?
     private static let route = "/read-along/stories"
     private static let planRoute = "/read-along/plans"
 
@@ -134,6 +137,7 @@ struct ReadAlongStudioView: View {
         .privacySensitive()
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
+            portrait = UserDefaults.standard.integer(forKey: portraitKey)
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
@@ -194,6 +198,7 @@ struct ReadAlongStudioView: View {
             allowance = nil
             edited = []
             theme = ""
+            portraitID = nil
             character = ""
             request = UUID()
             providerDisclosure = false
@@ -263,7 +268,7 @@ struct ReadAlongStudioView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
                 if entry.state == "draft" {
-                    Text("大纲免费，可反复重生。确认生成先暂占 1 个名额，上架才扣除，失败会释放。")
+                    Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架扣 1 本，失败释放名额。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if entry.running { ProgressView("正在准备每页情节") }
@@ -276,7 +281,7 @@ struct ReadAlongStudioView: View {
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if entry.state == "draft" {
-                    Button("重生大纲 · 免费") {
+                    Button("恢复模板大纲 · 免费") {
                         run { showOutline(try await sendPlan("/" + entry.id + "/regenerate")) }
                     }.disabled(operation != nil)
                     Button("归档并返回参数") {
@@ -294,6 +299,7 @@ struct ReadAlongStudioView: View {
             }.padding(20)
         }
         .safeAreaInset(edge: .bottom) { outlineConfirmation(entry) }
+        .task { await loadAllowance() }
     }
 
     private func outlineCard(_ entry: ReadAlongOutline, index: Int) -> some View {
@@ -323,8 +329,14 @@ struct ReadAlongStudioView: View {
 
     @ViewBuilder private func outlineConfirmation(_ entry: ReadAlongOutline) -> some View {
         if entry.state == "draft" || entry.state == "confirmed" {
-            let title = entry.state == "confirmed" ? "打开生成进度" : "就按这个生成 · 暂占 1 个名额"
-            Button(title) { run { try await confirmOutline(entry) } }
+            let unit = allowance?.nextSource == "pack" && (allowance?.packRemaining ?? 0) > 0 ? "加购名额" : "名额"
+            let title = entry.state == "confirmed" ? "打开生成进度" : "先画第 1 页 · 暂占 1 个" + unit
+            Button(title) {
+                run {
+                    do { try await confirmOutline(entry) }
+                    catch { await loadAllowance(); throw error }
+                }
+            }
             .disabled(operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
             .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             .padding(18).background(.regularMaterial)
@@ -336,7 +348,7 @@ struct ReadAlongStudioView: View {
         if entry.state == "confirmed" {
             confirmed = entry
         } else {
-            confirmed = try await sendPlan("/" + entry.id + "/confirm", ["pages": outlinePages])
+            confirmed = try await sendPlan("/" + entry.id + "/confirm", ["pages": outlinePages, "usePack": allowance?.nextSource == "pack" && (allowance?.packRemaining ?? 0) > 0])
         }
         guard let story = confirmed.storyId else { throw LibraryError.invalidBook }
         showOutline(confirmed)
@@ -456,12 +468,15 @@ struct ReadAlongStudioView: View {
         ReadAlongHomePresentation.ageBand(months: store.ageMonths)
     }
 
+    private var portraitKey: String { "story.portrait.v1." + (client.narrationCacheScope ?? "guest") }
+
     private var creationForm: some View {
-        Section("给孩子编故事") {
-            TextField("用一句话描述故事", text: $theme)
-            Menu("主题灵感", systemImage: "sparkles") {
-                ForEach(prompts, id: \.self) { topic in Button(topic) { theme = topic; request = UUID() } }
-            }
+        Section("今天，宝贝遇到了什么？") {
+            FamilyChoices(selection: $theme, portrait: Binding(
+                get: { portraitID == nil ? portrait : -1 },
+                set: { portraitID = nil; portrait = $0 }))
+            FamilyPortraitEditor(client: client, selected: $portraitID)
+            TextField("虚构主角名字（选填）", text: $character)
             DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
                 Picker("语言", selection: $language) {
                     Text("中文").tag("zh-Hans")
@@ -471,10 +486,6 @@ struct ReadAlongStudioView: View {
                     let prefs = NarratorSettings.load(owner: client.narrationCacheScope)
                     if language == "en" && !prefs.englishFamily { narrator = "" }
                 }
-                Picker("页数", selection: $pageCount) {
-                    ForEach([6, 8, 12], id: \.self) { count in Text("\(count) 页").tag(count) }
-                }
-                TextField("虚构主角名字（选填）", text: $character)
                 Picker("旁白", selection: $narrator) {
                     Text("系统旁白").tag("")
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
@@ -484,7 +495,7 @@ struct ReadAlongStudioView: View {
                 Text("计划用\(selected.label)讲故事，可在更多设置中换声。").font(.footnote)
             }
             Toggle("同意发送主题、年龄段与虚构角色名用于创作", isOn: $providerDisclosure)
-            Text("配置了百炼的服务会使用云端模型生成文字和插图。请勿输入孩子的真实姓名或个人信息。")
+            Text("国内服务使用千问，海外服务使用 GPT。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
             if let allowance {
                 Text(allowance.availableStories == 0
@@ -495,14 +506,23 @@ struct ReadAlongStudioView: View {
             Button("先看故事大纲") {
                 run {
                     var input: [String: Any] = [
-                        "theme": theme, "character": character, "language": language,
+                        "theme": theme, "template": theme, "portrait": portrait, "language": language,
                         "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
+                    let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !nickname.isEmpty { input["character"] = nickname }
+                    if let portraitID { input["portraitID"] = portraitID }
                     if !narrator.isEmpty { input["voiceRevisionId"] = narrator }
                     showOutline(try await sendPlan("", input))
                 }
             }
             .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
+        }
+        .onChange(of: portraitID) { request = UUID() }
+        .onChange(of: portrait) {
+            portraitID = nil
+            request = UUID()
+            UserDefaults.standard.set(portrait, forKey: portraitKey)
         }
         .onChange(of: theme) { request = UUID() }
         .onChange(of: character) { request = UUID() }
@@ -514,6 +534,20 @@ struct ReadAlongStudioView: View {
     private func workflow(_ story: ReadAlongStoryJob) -> some View {
         Group {
             storyProgress(story)
+            if story.state == "sample" {
+                Text("先看看主角和画风。满意后再画剩下的页面。")
+                ReadAlongIllustrationPreview(path: path(story) + "/art/1", number: 1) { reviewedArt.insert(artKey(story, 1)) }
+                Button("喜欢这个样子，继续画") { run { select(try await update(story, "approve")) } }
+                .disabled(!reviewedArt.contains(artKey(story, 1)) || operation != nil)
+                Button("放弃制作，释放名额", role: .destructive) {
+                    run {
+                        _ = try await update(story, "discard")
+                        job = nil
+                        await loadJobs()
+                        await loadAllowance()
+                    }
+                }
+            }
             if story.state == "review_art" {
                 Button("刷新最新稿件") {
                     run { select(try await client.decode(ReadAlongStoryJob.self, path(story))) }
@@ -591,7 +625,7 @@ struct ReadAlongStudioView: View {
                 .disabled(operation != nil || !reviewedArt.contains(key + "|new"))
             Button("保留原图") { run { select(try await update(story, "keep/\(page)")) } }
                 .disabled(operation != nil)
-        } else if story.candidatePage == nil {
+        } else if story.candidatePage == nil && story.canRedraw != false {
             Button("重绘第 \(page) 页 · 不另扣") { run { select(try await update(story, "redraw/\(page)")) } }
                 .disabled(operation != nil)
         }
@@ -672,7 +706,7 @@ struct ReadAlongStudioView: View {
     }
 
     @ViewBuilder private func storyAudioAndSave(_ story: ReadAlongStoryJob) -> some View {
-        if story.state == "failed" {
+        if story.state == "failed" && story.error != "art_budget" {
             Button("从失败步骤重试") { run { select(try await update(story, "retry")) } }.disabled(operation != nil)
         }
         if (story.state == "audio" || story.state == "audio_failed"), let audio = story.audioJobId {
@@ -945,6 +979,7 @@ struct ReadAlongStudioView: View {
         case "queued_text", "writing": "正在写故事"
         case "review_text": "等待审核文字"
         case "queued_art", "drawing": "正在画插图"
+        case "sample": "确认首张插画"
         case "review_art": "等待审核插图"
         case "preparing_audio", "audio": "正在合成声音"
         case "audio_failed": "合成暂未完成"
@@ -957,6 +992,9 @@ struct ReadAlongStudioView: View {
         switch error {
         case "content_safety_rejected", "content_exceeds_age_band":
             "故事未通过内容或适龄检查，无法进入儿童书架。"
+        case "art_budget": "本书已达到插画制作上限，请放弃本次制作或联系家长支持。"
+        case "art_check": "画面和故事不一致，请重试这一页。"
+        case "art_unsafe": "画面未通过安全检查，已拦截。"
         case "redraw_failed": "新插图生成失败，原图已保留。可以继续使用或重新绘制。"
         case "story_segment_preparation_failed":
             "部分旁白未合成。可以重读相应片段，或用设备朗读。"
@@ -1023,5 +1061,168 @@ private struct ReadAlongIllustrationPreview: View {
         guard let data = Data(base64Encoded: payload.image), data.count <= 2 * 1024 * 1024,
               UIImage(data: data) != nil else { throw VoiceFailure("插图无法读取。") }
         return data
+    }
+}
+
+struct FamilyChoices: View {
+    @Binding var selection: String
+    @Binding var portrait: Int
+    private let palette = SproutTheme.day
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if FamilyScenario.all.isEmpty { Text("故事模板未安装，请更新应用。") }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 134))], spacing: 10) {
+                ForEach(FamilyScenario.all) { item in
+                    Button { selection = item.id } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Image(systemName: item.id == selection ? "checkmark.circle.fill" : item.icon)
+                            Text(item.title).font(.headline)
+                            Text(item.zh).font(.caption).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12).frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
+                        .foregroundStyle(item.id == selection ? Color.white : palette.ink)
+                        .background(item.id == selection ? palette.accent : palette.lavender,
+                                    in: RoundedRectangle(cornerRadius: 18))
+                    }.buttonStyle(.plain).accessibilityAddTraits(item.id == selection ? .isSelected : [])
+                }
+            }
+            Text("选一个小主角").font(.headline)
+            HStack {
+                ForEach(0..<3, id: \.self) { i in
+                    if let url = ReadAlongBook.media("Family/kid\(i)-0.jpg"),
+                       let image = UIImage(contentsOfFile: url.path) {
+                        Button { portrait = i } label: {
+                            Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
+                        }.buttonStyle(.plain).accessibilityLabel(["橙衣短发","绿衣双髻","紫衣卷发"][i])
+                            .accessibilityAddTraits(i == portrait ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct PortraitShelf: Decodable {
+    struct Item: Decodable, Identifiable {
+        let id: String
+        let image: Data
+    }
+    let items: [Item]
+    let provider: String
+}
+
+@MainActor
+private struct FamilyPortraitEditor: View {
+    @ObservedObject var client: FamilyVoiceClient
+    @Binding var selected: String?
+    @State private var shelf: PortraitShelf?
+    @State private var choice: PhotosPickerItem?
+    @State private var candidate: Data?
+    @State private var revoke: String?
+    @State private var processing = false
+    @State private var message: String?
+    private let route = "/read-along/portraits"
+
+    var body: some View {
+        DisclosureGroup(selected == nil ? "用照片做卡通主角（可选）" : "已选专属卡通主角") {
+            if let shelf {
+                saved(shelf)
+                if shelf.items.count < 3 {
+                    PhotosPicker(selection: $choice, matching: .images) {
+                        Label("在本机生成卡通形象", systemImage: "photo")
+                    }
+                    Text("请选择一张单人照片。原照仅在设备处理，需支持 Apple 智能的设备。")
+                        .font(.footnote)
+                    if let candidate, let picture = UIImage(data: candidate) {
+                        Image(uiImage: picture).resizable().scaledToFit().frame(height: 140)
+                        Text("我确认是孩子的监护人，同意把此卡通图保存到家庭服务，并在绘制和检查插画时交给\(providerName(shelf.provider))处理，直至我撤回。")
+                            .font(.footnote)
+                        Button("同意并保存卡通图") {
+                            Task { await submit(["provider": shelf.provider, "guardianConsent": "cartoon-v1",
+                                                 "cartoon": candidate.base64EncodedString()]) }
+                        }
+                        Button("取消") { self.candidate = nil; choice = nil }
+                    }
+                }
+            }
+            if processing { ProgressView() }
+            if let message { Text(message).font(.footnote) }
+        }
+        .disabled(processing)
+        .task(id: client.generation) {
+            selected = nil
+            candidate = nil
+            shelf = nil
+            choice = nil
+            do { shelf = try await client.decode(PortraitShelf.self, route) }
+            catch { message = "专属形象暂不可用，可选上方预设主角。" }
+        }
+        .task(id: choice) {
+            guard let choice else { return }
+            processing = true
+            defer { processing = false }
+            candidate = nil
+            message = nil
+            do {
+                guard let data = try await choice.loadTransferable(type: Data.self) else { throw LibraryError.invalidBook }
+                let face = try AdventurePortraitImage.prepare(data)
+                let result = try await AdventurePortraitImage.aiPortrait(from: face)
+                try Task.checkCancellation()
+                guard let jpg = UIImage(data: result)?.jpegData(compressionQuality: 0.65),
+                      jpg.count < 81000 else { throw LibraryError.invalidBook }
+                candidate = jpg
+            } catch is CancellationError {} catch {
+                message = "未生成卡通形象。请换一张照片或选择预设主角。"
+                self.choice = nil
+            }
+        }
+        .alert("撤回卡通图授权？", isPresented: Binding(get: { revoke != nil }, set: { if !$0 { revoke = nil } })) {
+            Button("撤回并删除参考图", role: .destructive) {
+                if let id = revoke { Task { await submit(["revoke": id]) } }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { Text("相关未上架绘本将停止绘制。已上架作品保留，可在我的绘本中另行删除。") }
+    }
+
+    private func providerName(_ code: String) -> String {
+        switch code {
+        case "dashscope": "阿里云百炼千问"
+        case "openai": "OpenAI GPT"
+        default: "本地模拟服务"
+        }
+    }
+
+    @ViewBuilder private func saved(_ shelf: PortraitShelf) -> some View {
+        ForEach(shelf.items) { item in
+            HStack {
+                if let image = UIImage(data: item.image) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: 60)
+                }
+                Button(selected == item.id ? "已选 · 改用预设" : "选择") {
+                    selected = selected == item.id ? nil : item.id
+                }
+                Spacer()
+                Button("撤回", role: .destructive) { revoke = item.id }
+            }.buttonStyle(.borderless)
+        }
+    }
+
+    private func submit(_ body: [String: Any]) async {
+        guard !processing, client.isParentSession else { return }
+        let generation = client.generation
+        processing = true
+        defer { processing = false }
+        do {
+            let response = try await client.object(route, "POST", body)
+            guard generation == client.generation else { return }
+            let updated = try JSONDecoder().decode(PortraitShelf.self, from: JSONSerialization.data(withJSONObject: response))
+            shelf = updated
+            selected = body["revoke"] == nil ? updated.items.first?.id : nil
+            candidate = nil
+            choice = nil
+            message = nil
+        } catch { message = "操作未完成，请检查连接后再试。" }
     }
 }

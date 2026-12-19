@@ -6,7 +6,7 @@ import os
 import re
 from collections import Counter
 
-from . import core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
+from . import family_story, core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
 from .provider import ProviderError, quality_check
 from .story_provider import MAX_IMAGE, configured_provider
 
@@ -18,6 +18,20 @@ CREATE TABLE IF NOT EXISTS read_along_story (
     title TEXT, anchor TEXT, pages TEXT, lease TEXT, due INTEGER, error TEXT, failed_stage TEXT,
     book TEXT, version TEXT, hash TEXT, edition TEXT, audio_job TEXT,
     UNIQUE(member,request)
+);
+CREATE TABLE IF NOT EXISTS family_portrait (
+    id TEXT PRIMARY KEY, member TEXT NOT NULL REFERENCES member(id), family TEXT NOT NULL REFERENCES family(id),
+    provider TEXT NOT NULL, declaration TEXT NOT NULL, created INTEGER NOT NULL, image BLOB, revoked INTEGER
+);
+CREATE TABLE IF NOT EXISTS story_cost (
+    story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL, stage TEXT NOT NULL, page INTEGER NOT NULL,
+    estimate INTEGER NOT NULL, created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cost_by_story ON story_cost(story);
+CREATE TABLE IF NOT EXISTS family_art_attempt (
+    story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS read_along_redraw (
     story TEXT PRIMARY KEY REFERENCES read_along_story(id) ON DELETE CASCADE,
@@ -76,7 +90,8 @@ def _brief(body):
     age_band = body.get("ageBand", "24-47")
     if not isinstance(age_band, str) or age_band not in core.AGE_BANDS:
         raise core.APIError(422, "invalid_story_format")
-    return {"ageBand": age_band, "theme": theme, "character": name, "pageCount": pages, "language": language}
+    return family_story.configure({"ageBand": age_band, "theme": theme, "character": name,
+                                   "pageCount": pages, "language": language}, body)
 
 
 def _validate_text(rows, brief, title):
@@ -139,8 +154,12 @@ def _status(db, row):
     art = [item["page"] for item in db.execute("SELECT page FROM read_along_art WHERE story=? ORDER BY page", (row["id"],))]
     pending = db.execute("SELECT page FROM read_along_redraw WHERE story=? AND image IS NOT NULL", (row["id"],)).fetchone()
     brief = json.loads(row["brief"])
+    attempts = Counter(item[0] for item in db.execute(
+        "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
+    art_attempts = sum(attempts.values()) - attempts["text"]
     scene, emotion = voice_roles.theme_metadata(brief["theme"])
     return {"scene": brief.get("scene", scene), "emotion": emotion,
+            "canRedraw": not attempts["manual"] and art_attempts < brief.get("pageCount", 8) + 3,
             "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
             "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": json.loads(row["brief"]),
             "pages": json.loads(row["pages"]) if row["pages"] else [], "art": art, "error": error,
@@ -157,18 +176,18 @@ def _publish(db, actor, row, body):
         if job["state"] != "failed":
             return
         if body.get("useTemporarySpeech") is True:
-            read_along_entitlements.require_story_slot(db, actor["family"])
+            read_along_entitlements.require_story_slot(db, actor["family"], row["id"])
             db.execute("UPDATE read_along_story SET state='ready' WHERE id=?", (row["id"],))
         elif body.get("retry") is True:
             if job["attempts"] >= 3:
                 raise core.APIError(429, "story_system_retry_limit")
-            read_along_entitlements.require_story_slot(db, actor["family"])
+            read_along_entitlements.require_story_slot(db, actor["family"], row["id"])
             db.execute("UPDATE story_system_job SET state='queued',error=NULL,due=NULL,attempts=attempts+1 WHERE story=?", (row["id"],))
         return
     if row["state"] == "audio":
         status = _status(db, row)
         if status["state"] == "audio_failed" and body.get("useTemporarySpeech") is True:
-            read_along_entitlements.require_story_slot(db, actor["family"])
+            read_along_entitlements.require_story_slot(db, actor["family"], row["id"])
             db.execute("UPDATE read_along_story SET state='ready',edition=NULL,audio_job=NULL WHERE id=?", (row["id"],))
             return
         if status["state"] == "audio_failed" and body.get("voiceRevisionId") is not None:
@@ -255,6 +274,9 @@ def _plan_route(db, actor, method, match, body):
         if not isinstance(request, str) or not SUBMIT.fullmatch(request):
             raise core.APIError(422, "invalid_request_id")
         options = _brief(body)
+        if "portraitID" in body and "template" in options:
+            record = family_story.portrait(db, actor, core._string(body, "portraitID", 36))
+            options["portraitID"] = record["id"]
         requested_voice = body.get("voiceRevisionId")
         if requested_voice is not None:
             if not isinstance(requested_voice, str):
@@ -293,10 +315,21 @@ def _plan_route(db, actor, method, match, body):
             if json.loads(row["pages"]) != pages:
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _plan_json(row)
+        if brief.get("portraitID"):
+            family_story.portrait(db, actor, brief["portraitID"])
         if brief.get("voiceRevisionId"):
             voice.active_revision(db, brief["voiceRevisionId"], actor["family"])
-        read_along_entitlements.require_story_slot(db, actor["family"])
         story = core.new_id()
+        if "template" in brief:
+            info = read_along_entitlements.snapshot(db, actor["family"])
+            if info["nextSource"] == "pack" and info["packRemaining"] and body.get("usePack") is not True:
+                raise core.APIError(409, "pack_confirmation_required")
+            if row["provider"] != "fixture":
+                starts = db.execute("""SELECT COUNT(*) FROM read_along_story WHERE family=?
+                                       AND created>=?""", (actor["family"], core.now() - 86400)).fetchone()[0]
+                if starts >= 10:
+                    raise core.APIError(429, "story_daily_limit")
+        read_along_entitlements.require_story_slot(db, actor["family"], story)
         brief["outline"] = pages
         db.execute("""INSERT INTO read_along_story(id,family,member,request,brief,provider,state,created)
             VALUES (?,?,?,?,?,?,'queued_text',?)""", (story, actor["family"], actor["member"],
@@ -332,7 +365,8 @@ def plan_worker(db, provider=None):
             raise core.APIError(409, "story_provider_mode_changed")
         engine = provider if provider is not None else configured_provider()
         brief = json.loads(row["brief"])
-        pages = json.dumps(_plan_pages({"pages": engine.outline(brief)}, brief), ensure_ascii=False)
+        lines = family_story.outline(brief) if "template" in brief else engine.outline(brief)
+        pages = json.dumps(_plan_pages({"pages": lines}, brief), ensure_ascii=False)
         with voice.write_transaction(db):
             db.execute("""UPDATE read_along_plan SET state='draft',pages=?,original_pages=?,lease=NULL,due=NULL
                           WHERE id=? AND lease=?""", (pages, pages, row["id"], lease))
@@ -356,13 +390,14 @@ def restart_story(db, actor, row, body):
     if db.execute("SELECT COUNT(*) FROM read_along_story_restart WHERE story=?", (identifier,)).fetchone()[0] >= 3:
         raise core.APIError(409, "story_restart_limit")
     if row["state"] == "failed":
-        read_along_entitlements.require_story_slot(db, actor["family"])
+        read_along_entitlements.require_story_slot(db, actor["family"], row["id"])
     for clip in db.execute("SELECT asset FROM read_along_revoice WHERE story=? AND asset IS NOT NULL",
                            (identifier,)).fetchall():
         voice_store.deletion_queued(db, actor, clip["asset"], [("media", clip["asset"], None)])
     db.execute("DELETE FROM read_along_revoice WHERE story=?", (identifier,))
     db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
     db.execute("DELETE FROM read_along_art WHERE story=?", (identifier,))
+    db.execute("DELETE FROM family_art_attempt WHERE story=?", (identifier,))
     db.execute("INSERT INTO read_along_story_restart VALUES (?,?)", (identifier, request))
     db.execute("""UPDATE read_along_story SET state='queued_text',title=NULL,anchor=NULL,pages=NULL,
                   error=NULL,failed_stage=NULL,lease=NULL,due=NULL WHERE id=?""", (identifier,))
@@ -374,6 +409,11 @@ def handle(db, actor, method, path, body):
     regen = re.fullmatch(r"/read-along/segments/([a-f0-9-]+)(?:/(listen|retry))?", path)
     archive = re.fullmatch(r"/read-along/archive/(summary/)?([0-9]{1,18})", path)
     removals = path == "/read-along/removed"
+    if path == "/read-along/portraits":
+        core._parent(actor)
+        if not actor["adult"]:
+            raise core.APIError(403, "adult_verification_required")
+        return family_story.portraits(db, actor, method, body)
     if not match and not plan and not regen and not archive and not removals:
         return None
     core._parent(actor)
@@ -426,6 +466,8 @@ def handle(db, actor, method, path, body):
             return 200, {"items": [_status(db, item) for item in items]}
         if method != "POST":
             raise core.APIError(404, "not_found")
+        if "template" in body or os.getenv("LEVELTALES_STORY_PROVIDER", "fixture") != "fixture":
+            raise core.APIError(409, "outline_required")
         brief = json.dumps(_brief(body), ensure_ascii=False, sort_keys=True)
         request = body.get("requestId")
         if not isinstance(request, str) or not SUBMIT.fullmatch(request):
@@ -436,8 +478,8 @@ def handle(db, actor, method, path, body):
             if existing["brief"] != brief:
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _status(db, existing)
-        read_along_entitlements.require_story_slot(db, actor["family"])
         identifier = core.new_id()
+        read_along_entitlements.require_story_slot(db, actor["family"], identifier)
         mode = os.environ.get("LEVELTALES_STORY_PROVIDER", "fixture")
         db.execute("""INSERT INTO read_along_story(id,family,member,request,brief,provider,state,created)
                        VALUES (?,?,?,?,?,?,'queued_text',?)""",
@@ -489,7 +531,10 @@ def handle(db, actor, method, path, body):
                        (candidate["image"], identifier, candidate["page"]))
         db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
         _change_review(db, identifier)
-    elif action == "discard" and row["book"] is None and state in {"review_text", "review_art", "failed"}:
+    elif action == "approve" and state == "sample":
+        _check_review(row, body)
+        db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
+    elif action == "discard" and row["book"] is None and state in {"sample", "review_text", "review_art", "failed"}:
         db.execute("UPDATE read_along_story SET state='discarded' WHERE id=?", (identifier,))
     elif action == "restart":
         restart_story(db, actor, row, body)
@@ -505,8 +550,16 @@ def handle(db, actor, method, path, body):
         _change_review(db, identifier)
         original = json.loads(row["pages"])
         title, pages = _validate_text(body.get("pages"), json.loads(row["brief"]), body.get("title", row["title"]))
-        keep_art = state == "review_art" and body.get("keepArt") is True
+        template = "template" in json.loads(row["brief"])
+        keep_art = state == "review_art" and body.get("keepArt") is True and not template
         if not keep_art:
+            if template:
+                changed = {n for n, (before, after) in enumerate(zip(original, pages), 1) if before != after}
+                existing = {r[0] for r in db.execute("SELECT page FROM read_along_art WHERE story=?", (identifier,))}
+                attempts = db.execute("SELECT COUNT(*) FROM family_art_attempt WHERE story=? AND reason!='text'",
+                                      (identifier,)).fetchone()[0]
+                if attempts + len(pages) - len(existing - changed) > len(pages) + 3:
+                    raise core.APIError(429, "art_budget")
             for index, (before, after) in enumerate(zip(original, pages), 1):
                 if before != after:
                     db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, index))
@@ -517,11 +570,14 @@ def handle(db, actor, method, path, body):
     elif action == "redraw" and state == "review_art" and page and 1 <= int(page) <= len(json.loads(row["pages"])):
         if db.execute("SELECT 1 FROM read_along_redraw WHERE story=?", (identifier,)).fetchone():
             raise core.APIError(409, "story_choose_art")
+        if "template" in json.loads(row["brief"]) and db.execute(
+                "SELECT 1 FROM family_art_attempt WHERE story=? AND reason='manual'", (identifier,)).fetchone():
+            raise core.APIError(429, "art_budget")
         db.execute("INSERT INTO read_along_redraw(story,page) VALUES (?,?)", (identifier, int(page)))
         _change_review(db, identifier)
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
     elif action == "retry" and state == "failed":
-        read_along_entitlements.require_story_slot(db, actor["family"])
+        read_along_entitlements.require_story_slot(db, actor["family"], row["id"])
         db.execute("UPDATE read_along_story SET state=?,error=NULL,failed_stage=NULL WHERE id=?",
                    (row["failed_stage"], identifier))
     elif action == "publish":
@@ -676,10 +732,62 @@ def erase_member(db, member):
         voice_store.deletion_queued(db, {"family": row["family"], "member": member},
                                     row["asset"], [("media", row["asset"], None)])
     db.execute("DELETE FROM read_along_revoice WHERE member=?", (member,))
+    db.execute("DELETE FROM family_portrait WHERE member=?", (member,))
     db.execute("DELETE FROM read_along_plan WHERE member=?", (member,))
     db.execute("DELETE FROM read_along_story WHERE member=?", (member,))
     db.execute("DELETE FROM story_system_clip WHERE member=?", (member,))
     db.execute("DELETE FROM story_system_claim WHERE member=?", (member,))
+
+
+def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
+    def reference():
+        if brief.get("portraitID"):
+            return family_story.portrait(db, row, brief["portraitID"])["image"]
+        return family_story.reference(brief)
+    scene = family_story.scene(brief, index, pages)
+    correction = "identity and action"
+    for attempt in range(2):
+        with voice.write_transaction(db):
+            if not db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?",
+                              (row["id"], lease)).fetchone():
+                raise core.APIError(409, "story_review_changed")
+            counts = Counter(r[0] for r in db.execute(
+                "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
+            reason = "repair" if attempt else ("manual" if redraw else "initial")
+            if (sum(counts.values()) - counts["text"] >= len(pages) + 3 or (attempt and counts["repair"] >= 2)
+                    or (reason == "manual" and counts["manual"])):
+                raise core.APIError(429, "art_budget")
+            db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)", (row["id"], index, reason, core.now()))
+            family_story.reserve_estimate(db, row, "illustration", index)
+        image = engine.illustrate(reference(), scene, correction)
+        if not valid_image(image):
+            raise core.APIError(502, "invalid_story_image")
+        family_story.checked(image)
+        with voice.write_transaction(db):
+            family_story.reserve_estimate(db, row, "inspection", index)
+        result = engine.inspect(reference(), image, scene)
+        if result == "unsafe":
+            raise core.APIError(422, "art_unsafe")
+        if result == "pass" and not db.execute(
+                "SELECT 1 FROM read_along_art WHERE story=? AND page!=? AND image=?",
+                (row["id"], index, image)).fetchone():
+            batch = dict(db.execute("SELECT page,image FROM read_along_art WHERE story=?", (row["id"],)))
+            batch[index] = image
+            if len(batch) == len(pages):
+                sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
+                criteria = ("Review eight panels left to right in two rows. Check the same child throughout, "
+                            "scene continuity, no repeated panels, no text, and safety. " +
+                            json.dumps(pages, ensure_ascii=False))
+                with voice.write_transaction(db):
+                    family_story.reserve_estimate(db, row, "inspection", 0)
+                result = engine.inspect(reference(), sheet, criteria)
+                if result == "unsafe":
+                    raise core.APIError(422, "art_unsafe")
+                if result != "pass":
+                    raise core.APIError(422, "art_check")
+            return image
+        correction = result if result in ("style", "scene", "identity") else "distinct page composition"
+    raise core.APIError(422, "art_check")
 
 
 def worker(db, provider=None):
@@ -695,7 +803,7 @@ def worker(db, provider=None):
         state = "writing" if writing else "drawing"
         identifier = row["id"]
         db.execute("UPDATE read_along_story SET state=?,lease=?,due=? WHERE id=?",
-                   (state, lease, now + 180, identifier))
+                   (state, lease, now + 1200, identifier))
         redraw = db.execute("SELECT page FROM read_along_redraw WHERE story=?", (identifier,)).fetchone()
         if not writing:
             pages = json.loads(row["pages"])
@@ -705,8 +813,15 @@ def worker(db, provider=None):
         if row["provider"] != os.environ.get("LEVELTALES_STORY_PROVIDER", "fixture"):
             raise core.APIError(409, "story_provider_mode_changed")
         engine = provider if provider is not None else configured_provider()
+        brief = json.loads(row["brief"])
         if writing:
-            brief = json.loads(row["brief"])
+            if "template" in brief:
+                with voice.write_transaction(db):
+                    if db.execute("SELECT COUNT(*) FROM family_art_attempt WHERE story=? AND reason='text'",
+                                  (identifier,)).fetchone()[0] >= 4:
+                        raise core.APIError(429, "art_budget")
+                    db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)", (identifier, 0, "text", core.now()))
+                    family_story.reserve_estimate(db, row, "writing", 0)
             raw = engine.write(brief)
             if not isinstance(raw, dict):
                 raise core.APIError(422, "invalid_story_format")
@@ -714,7 +829,10 @@ def worker(db, provider=None):
             anchor = core._string(raw, "anchor", 280)
             core._safety(anchor)
         elif index is not None:
-            image = engine.draw(row["anchor"], pages[index - 1])
+            if "template" in brief:
+                image = _illustrate(db, row, engine, brief, pages, index, redraw, lease)
+            else:
+                image = engine.draw(row["anchor"], pages[index - 1])
             if not valid_image(image):
                 raise core.APIError(502, "invalid_story_image", retryable=True)
 
@@ -736,7 +854,8 @@ def worker(db, provider=None):
                     db.execute("INSERT INTO read_along_art VALUES (?,?,?)", (identifier, index, image))
                     complete = db.execute("SELECT COUNT(*) FROM read_along_art WHERE story=?", (identifier,)).fetchone()[0]
                     db.execute("UPDATE read_along_story SET state=?,lease=NULL,due=NULL WHERE id=?",
-                               ("review_art" if complete == len(pages) else "queued_art", identifier))
+                               ("sample" if complete == 1 and "template" in brief else
+                                "review_art" if complete == len(pages) else "queued_art", identifier))
     except core.APIError as error:
         with voice.write_transaction(db):
             if redraw:

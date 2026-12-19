@@ -1,4 +1,5 @@
 """Server-owned quota and StoreKit grant verification."""
+import datetime
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +10,20 @@ PRODUCT = "leveltales.fullaccess"
 BUNDLE = "app.leveltales"
 TRIAL_BOOK = "8a42dc0e-23af-57af-ad78-8a7570b3fab2"
 TRIAL_VERSIONS = {TRIAL_BOOK, "63b8939c-185b-44d5-8c1e-8b8479630001"}  # Old clients share the same one-time grant.
+PACKS = {"leveltales.story.1": 1, "leveltales.story.5": 5}
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS family_monthly (
+    family TEXT PRIMARY KEY REFERENCES family(id), offset_hours INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS story_funding (
+    story TEXT PRIMARY KEY REFERENCES read_along_story(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    source TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS family_pack (
+    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES family(id),
+    units INTEGER NOT NULL, revoked INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS narration_trial (
     family TEXT NOT NULL REFERENCES family(id), kind TEXT NOT NULL,
     edition TEXT UNIQUE NOT NULL, spent INTEGER NOT NULL DEFAULT 0,
@@ -52,17 +66,42 @@ def _limit(key, default, floor):
         raise core.APIError(503, "quota_configuration_invalid") from None
 
 
+def monthly_offer():
+    # An explicitly configured legacy lifetime total must never become a monthly grant.
+    if "LEVELTALES_PAID_STORIES" in os.environ and "LEVELTALES_MONTHLY_STORIES" not in os.environ:
+        return None
+    return _limit("LEVELTALES_MONTHLY_STORIES", 1, 1)
+
+
 def snapshot(db, family):
     paid = active(db, family)
-    usage = db.execute("""
-        SELECT
+    monthly = db.execute("SELECT offset_hours FROM family_monthly WHERE family=?", (family,)).fetchone()
+    period = datetime.datetime.fromtimestamp(core.now() + (monthly[0] if monthly else 0)*3600,
+                                             datetime.timezone.utc).strftime("%Y-%m")
+    rows = db.execute("""
+        SELECT COALESCE(f.source,'legacy') AS source,
           COALESCE(SUM(s.state IN ('ready','removed') OR (s.state='audio' AND j.status='succeeded') OR (s.state='system_audio' AND a.state='succeeded')),0) AS spent,
-          COALESCE(SUM(s.state IN ('queued_text','writing','review_text','queued_art','drawing','review_art')
+          COALESCE(SUM(s.state IN ('queued_text','writing','review_text','queued_art','drawing','sample','review_art')
            OR (s.state='audio' AND j.status IN ('queued','running','retry_wait')) OR (s.state='system_audio' AND a.state IN ('queued','running'))),0) AS reserved
         FROM read_along_story s LEFT JOIN voice_job j ON j.id=s.audio_job
         LEFT JOIN story_system_job a ON a.story=s.id
-        WHERE s.family=?
-    """, (family,)).fetchone()
+        LEFT JOIN story_funding f ON f.story=s.id
+        WHERE s.family=? GROUP BY COALESCE(f.source,'legacy')
+    """, (family,)).fetchall()
+    granted = db.execute("SELECT COALESCE(SUM(units),0) FROM family_pack WHERE family=? AND revoked=0",
+                         (family,)).fetchone()[0]
+    included = (_limit("LEVELTALES_MONTHLY_STORIES", 1, 1)
+                if monthly else _limit("LEVELTALES_PAID_STORIES", 100, 2)) if paid else 1
+    source = period if paid and monthly else "legacy"
+    counted = [r for r in rows if not paid or not monthly or r["source"] in (period, "pack")]
+    usage = {key: sum(r[key] for r in counted) for key in ("spent", "reserved")}
+    pack_used = sum(r["spent"] + r["reserved"] for r in rows if r["source"] == "pack")
+    regular = usage["spent"] + usage["reserved"] - pack_used
+    remaining = max(0, granted - pack_used)
+    limit = max(included, regular) + pack_used + remaining
+    if not paid and not granted:
+        limit = 1
+
     voices = db.execute("""
         SELECT COUNT(*) FROM voice_revision r JOIN voice v ON r.voice_id=v.id
         JOIN voice_consent c ON r.consent_id=c.id
@@ -73,15 +112,20 @@ def snapshot(db, family):
     trial = db.execute("SELECT spent FROM narration_trial WHERE family=? AND kind='bundled'", (family,)).fetchone()
     return {"trialBook": TRIAL_BOOK, "trialState": ("spent" if trial[0] else "reserved") if trial else "available",
             "paid": paid, "storiesUsed": usage["spent"], "storiesReserved": usage["reserved"], "voicesUsed": voices,
-            "storyLimit": _limit("LEVELTALES_PAID_STORIES", 100, 2) if paid else 1,
+            "storyLimit": limit, "packRemaining": remaining, "nextSource": source if regular < included else "pack",
+            "monthlyStories": included if paid and monthly else None,
+            "offerMonthly": monthly_offer(),
             "voiceLimit": _limit("LEVELTALES_PAID_VOICES", 8, 2) if paid else 1,
             "bundledVoice": paid}
 
 
-def require_story_slot(db, family):
+def require_story_slot(db, family, story=None):
     info = snapshot(db, family)
     if info["storiesUsed"] + info["storiesReserved"] >= info["storyLimit"]:
         raise core.APIError(403, "read_along_story_limit")
+    if story:
+        db.execute("""INSERT INTO story_funding VALUES (?,?) ON CONFLICT(story)
+                      DO UPDATE SET source=excluded.source""", (story, info["nextSource"]))
 
 
 def charge_audio_redo(db, family, story, request):
@@ -185,12 +229,35 @@ def _fields(transaction):
     return hashlib.sha256(identifier.encode()).hexdigest(), transaction.signedDate, transaction.revocationDate is not None
 
 
+def _pack(db, transaction, family=None, *, refund=False):
+    token = str(transaction.appAccountToken).lower()
+    identifier = transaction.transactionId
+    if (transaction.bundleId != BUNDLE or _value(transaction.type) != "Consumable"
+            or _value(transaction.inAppOwnershipType) != "PURCHASED"
+            or not isinstance(identifier, str) or not identifier.isascii() or not identifier.isdigit()
+            or getattr(transaction, "quantity", 1) != 1):
+        raise core.APIError(422, "invalid_storekit_receipt")
+    if family is not None and family != token:
+        raise core.APIError(409, "storekit_different_family")
+    key = hashlib.sha256(identifier.encode()).hexdigest()
+    if not db.execute("SELECT 1 FROM family WHERE id=?", (token,)).fetchone():
+        raise core.APIError(409, "storekit_different_family")
+    db.execute("""INSERT INTO family_pack VALUES (?,?,?,?) ON CONFLICT(id)
+                  DO UPDATE SET revoked=MAX(revoked,excluded.revoked)""",
+               (key, token, PACKS[transaction.productId], int(refund or transaction.revocationDate is not None)))
+
+
 def _apply(db, family, transaction):
+    if transaction.productId in PACKS:
+        return _pack(db, transaction, family)
     key, signed_at, revoked = _fields(transaction)
     token = transaction.appAccountToken
     current = db.execute("SELECT family FROM read_along_storekit WHERE id=?", (key,)).fetchone()
     if (current and current["family"] != family) or (token and str(token).lower() != family):
         raise core.APIError(409, "storekit_different_family")
+    if not current and not active(db, family) and monthly_offer() is not None:
+        offset = 8 if os.getenv("LEVELTALES_STORY_REGION", "cn") == "cn" else 0
+        db.execute("INSERT OR IGNORE INTO family_monthly VALUES (?,?)", (family, offset))
     db.execute("""INSERT INTO read_along_storekit VALUES (?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET signed_at=MAX(signed_at,excluded.signed_at),
         revoked=MAX(revoked,excluded.revoked)""", (key, family, signed_at, int(revoked)))
@@ -203,6 +270,9 @@ def notification(db, body):
     if not notice.data:
         raise core.APIError(422, "invalid_storekit_receipt")
     tx = verify_transaction(notice.data.signedTransactionInfo)
+    if tx.productId in PACKS:
+        _pack(db, tx, refund=True)
+        return 200, {"received": True}
     key, signed_at, _ = _fields(tx)
     db.execute("UPDATE read_along_storekit SET revoked=1,signed_at=MAX(signed_at,?) WHERE id=?", (signed_at, key))
     return 200, {"received": True}

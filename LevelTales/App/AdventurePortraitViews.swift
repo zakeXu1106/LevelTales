@@ -64,7 +64,7 @@ private enum PortraitIssue: LocalizedError {
     }
 }
 
-private enum AdventurePortraitImage {
+enum AdventurePortraitImage {
     static let maximumResult = 2_000_000
 
     // Normalize orientation and crop the selected face entirely in memory.

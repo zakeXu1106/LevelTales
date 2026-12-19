@@ -1,0 +1,218 @@
+[
+  {
+    "id": "school",
+    "title": "第一次上幼儿园",
+    "icon": "backpack.fill",
+    "zh": "口袋里的抱抱",
+    "en": "A Hug in My Pocket",
+    "chinese": [
+      "@抓紧了妈妈的手。",
+      "幼儿园的门好大呀。",
+      "“我想带一个抱抱进去。”",
+      "妈妈把抱抱吹进小口袋。",
+      "“午睡后，外婆来接你。”",
+      "@摸了摸口袋，挥挥手。",
+      "积木咔嗒一响，小桥搭好了。",
+      "外婆来了，口袋里还剩一个抱抱。"
+    ],
+    "english": [
+      "@ held on tight to Mom.",
+      "The school gate looked so big.",
+      "“Can I take a hug inside?”",
+      "Mom blew a hug into a little pocket.",
+      "“Grandma will come after your nap.”",
+      "@ patted the pocket and waved.",
+      "Click! The blocks made a bridge.",
+      "Grandma came. One hug was left for her!"
+    ]
+  },
+  {
+    "id": "brush",
+    "title": "爱上刷牙",
+    "icon": "sparkles",
+    "zh": "泡泡小火车",
+    "en": "The Bubble Train",
+    "chinese": [
+      "@把小嘴闭得紧紧的。",
+      "牙刷在门口等着出发。",
+      "“今天想从哪边开始？”",
+      "@指了指左边。",
+      "小火车开过白白的山丘。",
+      "噗噗，右边也到了！",
+      "爸爸接过牙刷，把角落也刷干净。",
+      "@咧嘴一笑，小火车回站啦。"
+    ],
+    "english": [
+      "@ shut those little lips tight.",
+      "A toothbrush waited at the gate.",
+      "“Which side shall we start on?”",
+      "@ pointed to the left.",
+      "A tiny train rolled over white hills.",
+      "Choo choo! Now the right side!",
+      "Dad helped brush every last corner.",
+      "@ grinned. The train was home!"
+    ]
+  },
+  {
+    "id": "sleep",
+    "title": "自己睡觉",
+    "icon": "moon.stars.fill",
+    "zh": "小夜灯守着一颗星",
+    "en": "The Little Night Light",
+    "chinese": [
+      "@听见窗帘沙沙响。",
+      "“我还想让你陪一会儿。”",
+      "妈妈坐下，打开一盏小灯。",
+      "@把灯放在床边的小桌上。",
+      "一颗小星星亮在墙上。",
+      "“我去洗杯子，洗完就来看你。”",
+      "@抱着小熊，听见杯子叮的一声。",
+      "妈妈轻轻推开门，星星还亮着。"
+    ],
+    "english": [
+      "@ heard the curtains rustle.",
+      "“Please stay a little longer.”",
+      "Mom sat down and turned on a little lamp.",
+      "@ set it on the bedside table.",
+      "A tiny star shone on the wall.",
+      "“I’ll come back after I wash my cup.”",
+      "@ hugged a bear. Clink went the cup.",
+      "Mom peeked in. The star still glowed."
+    ]
+  },
+  {
+    "id": "shot",
+    "title": "勇敢打针",
+    "icon": "heart.fill",
+    "zh": "小熊也能哭一会儿",
+    "en": "Bears Can Cry Too",
+    "chinese": [
+      "@和小熊坐在诊室里。",
+      "小熊的爪子有点抖。",
+      "“其实我也有点怕。”",
+      "爸爸伸出一只大手。",
+      "“可能会疼一下，我陪你。”",
+      "@握住他的手，慢慢呼气。",
+      "一滴眼泪落在小熊耳朵上。",
+      "打完了，@给了小熊一个拥抱。"
+    ],
+    "english": [
+      "@ sat with Bear at the clinic.",
+      "Bear’s paws were shaking.",
+      "“I feel scared too.”",
+      "Dad held out his hand.",
+      "“It may sting. I’m here.”",
+      "@ held his hand and breathed out slowly.",
+      "A tear fell on Bear’s ear.",
+      "All done. @ gave Bear a hug."
+    ]
+  },
+  {
+    "id": "trip",
+    "title": "爸爸出差",
+    "icon": "suitcase.fill",
+    "zh": "爸爸把晚安藏在了月亮里",
+    "en": "Good Night in the Moon",
+    "chinese": [
+      "爸爸拉上行李箱，@藏起一只拖鞋。",
+      "“少一只鞋，你就走不了啦。”",
+      "爸爸蹲下来，“你想让我留下来呀。”",
+      "两人对着月亮说了句悄悄话，爸爸出发了。",
+      "夜里，云遮住月亮，@又想爸爸了。",
+      "@把手放在耳边，想起那句悄悄话。",
+      "“晚安，小月亮。”这句晚安也留给爸爸。",
+      "云散了，两只拖鞋挨在一起睡着了。"
+    ],
+    "english": [
+      "Dad zipped his bag. @ hid a slipper.",
+      "“You can’t go with one shoe!”",
+      "Dad knelt down. “You wish I could stay.”",
+      "They whispered to the moon. Dad set off.",
+      "Clouds hid the moon. @ missed Dad.",
+      "@ cupped an ear and remembered the whisper.",
+      "“Good night, little moon.” One for Dad too.",
+      "The clouds parted. Two slippers slept side by side."
+    ]
+  },
+  {
+    "id": "share",
+    "title": "学会分享",
+    "icon": "tram.fill",
+    "zh": "小火车下一站轮到谁",
+    "en": "Whose Turn Is Next?",
+    "chinese": [
+      "@刚把小火车放上轨道。",
+      "朋友伸出手，“可以给我玩吗？”",
+      "@摇摇头，“我还没开到站呢。”",
+      "两个人画了一张小车票。",
+      "“到站了，就轮到拿票的人。”",
+      "小火车慢慢开过隧道。",
+      "叮！@把火车交给朋友。",
+      "现在，车票又回到@手里啦。"
+    ],
+    "english": [
+      "@ put a train on the track.",
+      "“Can I play?” asked a friend.",
+      "“Not yet,” said @. “One more stop.”",
+      "Together they drew a ticket.",
+      "“At the station, the ticket holder goes next.”",
+      "The train rolled through a tunnel.",
+      "Ding! @ passed the train to the friend.",
+      "Now @ had the ticket again."
+    ]
+  },
+  {
+    "id": "pacifier",
+    "title": "戒掉奶嘴",
+    "icon": "bed.double.fill",
+    "zh": "奶嘴的小床",
+    "en": "A Bed for Binky",
+    "chinese": [
+      "@困了，奶嘴也困了。",
+      "小盒子像一张床。",
+      "@把奶嘴轻轻放进去。",
+      "小手有点空，心里有点想。",
+      "“我们先抱一抱，好吗？”",
+      "@抱着妈妈，听了一首短短的歌。",
+      "歌唱完了，奶嘴还在小床里。",
+      "“明天，再唱一首吧。”"
+    ],
+    "english": [
+      "@ was sleepy. So was Binky.",
+      "A little box looked like a bed.",
+      "@ gently tucked Binky in.",
+      "Those little hands felt empty.",
+      "“Shall we have a cuddle?”",
+      "@ cuddled Mom for one little song.",
+      "The song ended. Binky was still in bed.",
+      "“Another song tomorrow, please.”"
+    ]
+  },
+  {
+    "id": "baby",
+    "title": "迎接弟弟妹妹",
+    "icon": "figure.2.and.child.holdinghands",
+    "zh": "只属于我们的十分钟",
+    "en": "Ten Minutes Just for Us",
+    "chinese": [
+      "小宝宝哭了，妈妈又忙起来了。",
+      "@收起了刚打开的书。",
+      "“我也想坐在你身边。”",
+      "妈妈伸出手，挪出一个小位置。",
+      "爸爸抱起宝宝去看窗外的树。",
+      "“这十分钟，我们做什么？”",
+      "@打开书，指着一条小鲸鱼。",
+      "两个人一起潜进了蓝蓝的大海。"
+    ],
+    "english": [
+      "The baby cried. Mom was busy again.",
+      "@ closed the book.",
+      "“I want to sit with you too.”",
+      "Mom made room and reached out.",
+      "Dad took the baby to see a tree.",
+      "“What shall we do with our ten minutes?”",
+      "@ opened the book and pointed to a whale.",
+      "Together they dived into a bright blue sea."
+    ]
+  }
+]

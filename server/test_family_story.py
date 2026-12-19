@@ -1,0 +1,185 @@
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from . import core, family_story, story_provider, read_along_story as stories
+from . import read_along_entitlements as credits, test_read_along_entitlements as fixtures
+
+
+class Check(story_provider.MockStoryProvider):
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.references = []
+
+    def inspect(self, reference, image, scene):
+        self.references.append(reference)
+        return self.outcomes.pop(0) if self.outcomes else "pass"
+
+
+class FamilyTests(TestCase):
+    call = fixtures.EntitlementTests.call
+    proof = fixtures.EntitlementTests.proof
+
+    def setUp(self):
+        fixtures.EntitlementTests.setUp(self)
+        self.enterContext(patch.dict("os.environ", {"LEVELTALES_STORY_PROVIDER": "fixture",
+                                                  "LEVELTALES_MONTHLY_STORIES": "1"}))
+        self.family = self.parent["familyId"]
+
+    def create(self, **extra):
+        path = "/read-along/plans"
+        plan = self.call("POST", path, dict(template="trip", portrait=1, theme="trip", language="zh-Hans",
+                                            pageCount=8, requestId=core.new_id(), **extra))
+        stories.plan_worker(self.db)
+        path += "/" + plan["id"]
+        draft = self.call("GET", path)
+        self.assertEqual(draft["state"], "draft")
+        confirmed = self.call("POST", path + "/confirm", {"pages": draft["pages"], "usePack": True})
+        return "/read-along/stories/" + confirmed["storyId"]
+
+    def drain(self, engine):
+        for _ in range(15):
+            if not stories.worker(self.db, engine):
+                return
+        self.fail("job did not settle")
+
+    def test_templates(self):
+        self.assertEqual(len(family_story.SCENES), 8)
+        for key in family_story.SCENES:
+            for lang in ("en", "zh-Hans"):
+                brief = dict(template=key, language=lang, pageCount=8, portrait=2)
+                raw = Check().write(brief)
+                stories._validate_text(raw["pages"], brief, raw["title"])
+                self.assertNotIn("@", str(raw))
+
+    def test_sample_repair_approval_and_publication(self):
+        path = self.create()
+        engine = Check("identity")
+        self.drain(engine)
+        sample = self.call("GET", path)
+        self.assertEqual((sample["state"], sample["art"]), ("sample", [1]))
+        with self.assertRaises(core.APIError):
+            self.call("POST", path + "/publish", {"confirm": True})
+        self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+        self.drain(engine)
+        draft = self.call("GET", path)
+        self.assertEqual(draft["art"], list(range(1, 9)))
+        self.assertEqual(len(engine.references), 10)
+        self.assertEqual(len(set(engine.references)), 1)
+        self.assertEqual(self.call("POST", path + "/publish",
+                                  {"reviewKey": draft["reviewKey"], "confirm": True})["state"], "ready")
+
+    def test_unsafe_blocks_and_releases(self):
+        path = self.create()
+        self.drain(Check("unsafe"))
+        status = self.call("GET", path)
+        self.assertEqual((status["state"], status["art"]), ("failed", []))
+        self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 0)
+        self.create()
+
+    def test_monthly_first_plus_nonexpiring_packs(self):
+        purchase = self.proof(productId="leveltales.story.5", type="Consumable", transactionId="999")
+        with self.db:
+            credits._apply(self.db, self.family, self.proof())
+            for _ in range(2):
+                credits._apply(self.db, self.family, purchase)
+        self.create()
+        self.assertEqual(credits.snapshot(self.db, self.family)["packRemaining"], 5)
+        second = self.create()
+        self.assertEqual(credits.snapshot(self.db, self.family)["packRemaining"], 4)
+        with patch.object(core, "now", return_value=core.now()+32*86400):
+            info = credits.snapshot(self.db, self.family)
+            self.assertEqual((info["storiesReserved"], info["storyLimit"]), (1, 6))
+        self.drain(Check())
+        self.call("POST", second + "/discard")
+        self.assertEqual(credits.snapshot(self.db, self.family)["packRemaining"], 5)
+        with self.db:
+            credits._pack(self.db, purchase, refund=True)
+            credits._apply(self.db, self.family, purchase)
+        self.assertEqual(credits.snapshot(self.db, self.family)["packRemaining"], 0)
+
+    def test_region_and_malformed_checks(self):
+        with patch.dict("os.environ", {"LEVELTALES_STORY_PROVIDER": "openai", "LEVELTALES_STORY_REGION": "cn"}):
+            with self.assertRaises(core.APIError):
+                story_provider.configured_provider()
+        for cls in [story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider]:
+            engine = cls("unused")
+            response = json.dumps({"choices": [{"message": {"content": '{"safe":"true"}'}}]})
+            with patch.object(engine, "_request", return_value=response):
+                self.assertEqual(engine.inspect(b"", b"", "scene"), "unsafe")
+
+    def test_portrait_requires_consent_and_revocation_discards_work(self):
+        import base64
+        route = "/read-along/portraits"
+        data = family_story.reference(dict(referenceVersion=1, portrait=1))
+        upload = {"provider": "fixture", "cartoon": base64.b64encode(data).decode()}
+        with self.assertRaisesRegex(core.APIError, "portrait_consent_required"):
+            self.call("POST", route, upload)
+        saved = self.call("POST", route, {**upload, "guardianConsent": "cartoon-v1"})
+        identifier = saved["items"][0]["id"]
+        self.assertEqual(self.call("GET", route, actor=self.other)["items"], [])
+        path = self.create(portraitID=identifier)
+        self.drain(Check())
+        self.assertEqual(self.call("GET", path)["state"], "sample")
+        self.assertFalse(self.call("POST", route, {"revoke": identifier})["items"])
+        self.assertEqual(self.call("GET", path)["state"], "discarded")
+        self.assertEqual(self.call("GET", path)["art"], [])
+        with self.assertRaisesRegex(core.APIError, "portrait_unavailable"):
+            self.create(portraitID=identifier)
+
+    def test_regional_image_requests_contain_reference(self):
+        import base64
+        data = family_story.reference(dict(referenceVersion=1, portrait=0))
+        payload = base64.b64encode(data).decode()
+        gpt = story_provider.GPTStoryProvider("unused")
+        with patch.object(gpt, "_request", return_value=json.dumps({"data": [{"b64_json": payload}]})) as post:
+            self.assertEqual(gpt.illustrate(data, "scene", "identity"), data)
+            self.assertEqual(post.call_args.args, ("api.openai.com", "/v1/images/edits"))
+            self.assertIn(data, post.call_args.kwargs["body"])
+        qwen = story_provider.DashScopeStoryProvider("unused")
+        result = {"output": {"choices": [{"message": {"content": [{"image": "https://a.aliyuncs.com/img"}]}}]}}
+        with patch.object(qwen, "_request", side_effect=[json.dumps(result), data]) as post:
+            self.assertEqual(qwen.illustrate(data, "scene", "identity"), data)
+            first = post.call_args_list[0]
+            self.assertEqual(first.args[0], "dashscope.aliyuncs.com")
+            self.assertIn(payload, json.dumps(first.kwargs["body"]))
+
+    def test_sheet_rejection_does_not_publish_or_redraw_accepted_pages(self):
+        path = self.create()
+        engine = Check(*(["pass"]*8 + ["identity"]))
+        self.drain(engine)
+        sample = self.call("GET", path)
+        self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+        self.drain(engine)
+        failed = self.call("GET", path)
+        self.assertEqual(failed["art"], list(range(1, 8)))
+        self.assertEqual(failed["state"], "failed")
+        self.call("POST", path + "/retry")
+        self.drain(engine)
+        self.assertEqual(self.call("GET", path)["state"], "review_art")
+        self.assertEqual(len(engine.references), 11)
+
+    def test_manual_redraw_limit(self):
+        path = self.create()
+        self.drain(Check())
+        def post(suffix):
+            return self.call("POST", path + suffix, {"reviewKey": self.call("GET", path)["reviewKey"]})
+        post("/approve")
+        self.drain(Check())
+        post("/redraw/2")
+        self.drain(Check())
+        post("/keep/2")
+        with self.assertRaisesRegex(core.APIError, "art_budget"):
+            post("/redraw/4")
+
+    def test_cost_cap_blocks_call_before_sending(self):
+        path = self.create()
+        engine = Check()
+        with patch.dict("os.environ", {"LEVELTALES_BOOK_BUDGET_MICROS": "100",
+                                      "LEVELTALES_WRITING_MICROS": "10",
+                                      "LEVELTALES_ILLUSTRATION_MICROS": "95"}):
+            self.drain(engine)
+        self.assertFalse(engine.references)
+        self.assertEqual(self.call("GET", path)["error"], "art_budget")
+        self.assertEqual(self.db.execute("SELECT SUM(estimate) FROM story_cost").fetchone()[0], 10)
+        self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 0)

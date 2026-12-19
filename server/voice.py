@@ -910,7 +910,8 @@ def retry_job(db, actor, job, admin=False):
         if item:
             reserve_narration(db, job["family_id"], item["version_id"], job["target_id"])
     if job["kind"] == "edition" and one(db, "SELECT 1 FROM read_along_story WHERE audio_job=?", (job["id"],)):
-        read_along_entitlements.require_story_slot(db, job["family_id"])
+        story = one(db, "SELECT id FROM read_along_story WHERE audio_job=?", (job["id"],))
+        read_along_entitlements.require_story_slot(db, job["family_id"], story["id"])
     if not admin:
         if job["kind"] == "edition":
             require_adult(actor, ("parent",))

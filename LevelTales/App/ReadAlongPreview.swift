@@ -14,6 +14,18 @@ struct PreviewStory {
     let source: ReadAlongBook
     let pages: [Page]
 
+    init(scenario: FamilyScenario, english: Bool, portrait: Int) {
+        let art = "Family/kid\(portrait)-\((FamilyScenario.all.firstIndex { $0.id == scenario.id } ?? 0) + 1).jpg"
+        let lines = (english ? scenario.english : scenario.chinese).map {
+            $0.replacingOccurrences(of: "@", with: english ? "Sunny" : "小芽")
+        }
+        source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
+            language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
+            reader: nil, storyCode: nil, seriesId: nil, episodeNo: nil, voiceId: "preview",
+            pages: [], cover: nil, onShelf: false, quickVersionID: nil)
+        pages = lines.map { Page(outline: $0, text: $0, art: art) }
+    }
+
     init?(source: ReadAlongBook, count: Int) {
         let lines = source.pages.flatMap { page in page.sentences.map { ($0, page.art) } }
         guard [6, 8, 12].contains(count), count <= lines.count else { return nil }
@@ -201,7 +213,8 @@ struct PreviewStoryStudio: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var voices = PreviewVoicesStore.shared
     @State private var language = ReadAlongLanguage.chinese
-    @State private var count = 6
+    @State private var scenario = ""
+    @AppStorage("preview.family.portrait") private var portrait = 0
     @State private var story: PreviewStory?
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
@@ -246,8 +259,8 @@ struct PreviewStoryStudio: View {
             HStack(spacing: 12) {
                 SproutMascot(pose: .holdBook, size: typeSize.isAccessibilitySize ? 50 : 76)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("今天讲哪个故事？").font(SproutTheme.heading)
-                    Text("点封面看大纲，再做成自己的绘本。").font(SproutTheme.meta)
+                    Text("今天，宝贝遇到了什么？").font(SproutTheme.heading)
+                    Text("选一件小事，听一个暖暖的故事。").font(SproutTheme.meta)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -258,16 +271,15 @@ struct PreviewStoryStudio: View {
                     option("中文", selected: language == .chinese) { language = .chinese }
                     option("English", selected: language == .english) { language = .english }
                 }
-                optionRow("页数") {
-                    ForEach([6, 8, 12], id: \.self) { number in
-                        option("\(number) 页", selected: count == number) { count = number }
-                    }
-                }
             }.padding(12).modifier(SproutCard())
 
-            Label("本机体验 · 使用现有故事，不调用 AI 或扣额度", systemImage: "leaf.fill")
+            FamilyChoices(selection: $scenario, portrait: $portrait)
+            Label("本机体验 · 8 页模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
-            shelf("经典故事", icon: "star.fill", books: PreviewStory.classics)
+            Button("先看故事大纲") {
+                guard let choice = FamilyScenario.all.first(where: { $0.id == scenario }) else { return }
+                story = PreviewStory(scenario: choice, english: language == .english, portrait: portrait)
+            }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(scenario.isEmpty)
         }
     }
 
@@ -289,38 +301,8 @@ struct PreviewStoryStudio: View {
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    @ViewBuilder private func shelf(_ title: String, icon: String, books: [ReadAlongBook]) -> some View {
-        let titles = books.filter { $0.language == language.rawValue && $0.pages.count >= count }
-        if !titles.isEmpty {
-            Label(title, systemImage: icon).font(SproutTheme.bookTitle)
-                .accessibilityAddTraits(.isHeader)
-            let columns = [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 260 : 134), spacing: 14, alignment: .top)]
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(titles, id: \.versionID) { book in
-                    Button {
-                        story = PreviewStory(source: book, count: count)
-                        message = story == nil ? "这个故事暂时无法分页，请换一本。" : nil
-                    } label: {
-                        VStack(alignment: .leading, spacing: 9) {
-                            if let first = book.pages.first { illustration(book.cover ?? first.art, isCover: book.cover != nil) }
-                            HStack(spacing: 5) {
-                                Text(book.title).font(SproutTheme.bookTitle)
-                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(palette.accent)
-                            }.padding(.horizontal, 4).padding(.bottom, 5)
-                        }.padding(8).modifier(SproutCard(radius: 20)).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(book.title)
-                    .accessibilityHint("查看 \(count) 页大纲")
-                }
-            }
-        }
-    }
-
-    private func illustration(_ asset: String, isCover: Bool = false) -> some View {
-        Color.clear.aspectRatio(isCover ? 4.0 / 3.0 : 1.6, contentMode: .fit)
+    private func illustration(_ asset: String) -> some View {
+        Color.clear.aspectRatio(1.6, contentMode: .fit)
             .overlay {
                 if let url = ReadAlongBook.media(asset), let image = UIImage(contentsOfFile: url.path) {
                     Image(uiImage: image).resizable().scaledToFill()
@@ -338,7 +320,7 @@ struct PreviewStoryStudio: View {
                     if reviewing { reviewing = false } else { reset() }
                 }.frame(minHeight: 44).foregroundStyle(palette.accent)
             }
-            Text(reviewing ? "确认后会加入本机体验书架。" : "每页先看第一句，下一步查看插画和全文。")
+            Text(reviewing ? "确认后会加入本机体验书架。" : "一起看看这八页故事，下一步选择讲故事的声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             ForEach(draft.pages.indices, id: \.self) { index in
                 pageCard(draft.pages[index], index: index)
@@ -362,7 +344,7 @@ struct PreviewStoryStudio: View {
     private func pageCard(_ page: PreviewStory.Page, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("第 \(index + 1) 页").font(SproutTheme.meta).foregroundStyle(palette.accent)
-            if reviewing { illustration(page.art) }
+            if reviewing && index == 0 { illustration(page.art) }
             Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
             if reviewing && page.text != page.outline {
                 Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {

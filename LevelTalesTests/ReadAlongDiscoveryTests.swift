@@ -291,3 +291,23 @@ final class ReadAlongDiscoveryTests: XCTestCase {
         XCTAssertTrue(first.tonight.isEmpty)
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testFamilyTemplateBundleAndPreview() throws {
+        XCTAssertEqual(Set(FamilyScenario.all.map(\.id)).count, 8)
+        for item in FamilyScenario.all {
+            XCTAssertEqual(item.chinese.count, 8)
+            XCTAssertEqual(item.english.count, 8)
+            #if DEBUG
+            for english in [true, false] {
+                for portrait in 0..<3 {
+                    let draft = PreviewStory(scenario: item, english: english, portrait: portrait)
+                    XCTAssertEqual(draft.pages.count, 8)
+                    XCTAssertFalse(draft.pages.contains { $0.text.contains("@") })
+                    XCTAssertNotNil(ReadAlongBook.media(try XCTUnwrap(draft.pages.first).art))
+                }
+            }
+            #endif
+        }
+    }
+}
