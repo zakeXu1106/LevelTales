@@ -145,7 +145,7 @@ struct ReadAlongStudioView: View {
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
             pageCount = FamilyLength.suggested(months: store.ageMonths)
-            interests = UserDefaults.standard.stringArray(forKey: portraitKey + ".tags") ?? []
+            interests = UserDefaults.standard.stringArray(forKey: interestKey) ?? []
             if let profile = store.family?.profileID {
                 storyLook = ReadAlongLocalPreferences(profile: profile).outfit
                 portrait = storyLook.portrait
@@ -496,6 +496,11 @@ struct ReadAlongStudioView: View {
         ReadAlongHomePresentation.ageBand(months: store.ageMonths)
     }
 
+    private var interestKey: String {
+        guard let profile = store.family?.profileID else { return portraitKey + ".tags" }
+        return ReadAlongLocalPreferences(profile: profile).activityKey + ".tags"
+    }
+
     private var portraitKey: String { "story.portrait.v1." + (client.narrationCacheScope ?? "guest") }
 
     @ViewBuilder private var seriesPicker: some View {
@@ -575,7 +580,7 @@ struct ReadAlongStudioView: View {
         }
         .onChange(of: interests) {
             request = UUID()
-            UserDefaults.standard.set(interests, forKey: portraitKey + ".tags")
+            UserDefaults.standard.set(interests, forKey: interestKey)
         }
         .onChange(of: portraitID) { request = UUID() }
         .onChange(of: portrait) {

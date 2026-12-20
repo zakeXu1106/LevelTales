@@ -157,6 +157,7 @@ struct ReadAlongAudioKey: Hashable {
 struct FamilyScenario: Decodable, Identifiable {
     let id, title, icon, zh, en: String
     let chinese, english: [String]
+    let extraChinese, extraEnglish: [String]
 
     static let all: [Self] = {
         guard let file = ReadAlongBook.media("Family/stories.json"),

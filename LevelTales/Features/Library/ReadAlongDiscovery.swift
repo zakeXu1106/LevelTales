@@ -261,6 +261,8 @@ struct ReadAlongLocalPreferences {
 
     func clear() {
         try? FileManager.default.removeItem(at: goodnightFile)
+        preferences.removeObject(forKey: "preview.interests." + profile.uuidString)
+        preferences.removeObject(forKey: activityKey + ".tags")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
         for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", coReadingKey] { preferences.removeObject(forKey: key) }

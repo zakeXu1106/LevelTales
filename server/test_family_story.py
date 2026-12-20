@@ -273,3 +273,23 @@ class FamilyTests(TestCase):
         draft = self.call("GET", path)
         self.assertEqual(draft["state"], "draft")
         self.assertEqual(draft["pages"], pages)
+
+    def test_bilingual_expansion_and_offline_illustrations(self):
+        for key in family_story.SCENES:
+            for language in ("zh-Hans", "en"):
+                for length in (8, 12, 16):
+                    brief = dict(language=language, template=key, pageCount=length, portrait=1,
+                                 interests=["太空"], motif=4)
+                    lines = family_story.outline(brief)
+                    self.assertEqual(len(lines), length)
+                    self.assertIn("space" if language == "en" else "太空", lines[0])
+                    stories._plan_pages({"pages": lines}, brief)
+        from PIL import Image
+        from hashlib import sha256
+        hashes = set()
+        for index in range(4):
+            for page in range(8):
+                with Image.open(family_story.ROOT.parent / "Cottage" / f"sample{index}-{page}.png") as art:
+                    self.assertEqual(art.size, (768, 512))
+                    hashes.add(sha256(art.tobytes()).digest())
+        self.assertEqual(len(hashes), 32)

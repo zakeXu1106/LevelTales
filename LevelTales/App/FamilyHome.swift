@@ -339,7 +339,11 @@ struct FamilyHome: View {
         try StoryIllustrationStore.removeAll(for: profile)
         try ReadAlongDeviceAudio.removeAll(profile: profile)
         ReadAlongListeningBudget(preferences: .standard).clear()
-        ReadAlongLocalPreferences(profile: profile).clear()
+        let local = ReadAlongLocalPreferences(profile: profile)
+        if FileManager.default.fileExists(atPath: local.goodnightFile.path) {
+            try FileManager.default.removeItem(at: local.goodnightFile)
+        }
+        local.clear()
         try AdventurePortraitDisk.delete(for: profile)
         guard learning.clearLearning() else { throw LocalCleanupError.unavailable }
         LearningReadingDefinition.clear()
@@ -477,7 +481,7 @@ private struct FamilyClosingSettings: View {
                     }
                 }
                 if !message.isEmpty { Text(message).font(.footnote) }
-            }.disabled(recorder != nil && !parent.isOpen)
+            }.disabled(!parent.isOpen)
             Section("看图共读") {
                 Toggle("播放轻风环境声", isOn: $breeze)
                 Text("仅跟随共读旁白播放，睡前模式自动关闭。").font(.caption)

@@ -23,18 +23,20 @@ struct PreviewStory {
         let pal = pals[variant % pals.count]
         let motif = interests.first ?? "森林"
         let subject = english ? ["恐龙":"dinosaurs","太空":"space","火车":"trains","动物":"animals","海洋":"oceans","魔法":"magic","森林":"forests","彩虹":"rainbows"][motif] ?? "forests" : motif
-        let details = english
-            ? ["A picture of " + subject + " fluttered.", pal + " caught the paper.", "A small paw waved.", "The little picture folded in two.", "A paper boat appeared.", pal + " drew a tiny sail.", "A star shone on the sail.", "The tiny boat was home."]
-            : ["一张画着" + subject + "的画儿飘了起来。", pal + "接住了画纸。", "一只小爪子挥了挥。", "画纸轻轻对折。", "一只小纸船出现了。", pal + "给它画上小帆。", "帆上亮起一颗星。", "小小的船也到家啦。"]
+        let details = english ? scenario.extraEnglish : scenario.extraChinese
+        if !interests.isEmpty {
+            lines[0] += english ? " A sticker showed " + subject + "." : "衣角贴着一张" + subject + "贴纸。"
+        }
         if variant > 0 {
-            lines[0] = (english ? pal + " brought a drawing. " : pal + "送来一张画。") + lines[0]
-            if count == 8 { lines[7] += english ? " A boat sailed across the drawing." : "画里的小船也到家了。" }
+            lines[0] = (english ? pal + " peeked from a picture book. " : pal + "从故事书里探出头。") + lines[0]
+            lines[4] += english ? " " + pal + " was listening." : pal + "也竖起耳朵听。"
+            lines[7] += english ? " " + pal + " slipped back into the book." : pal + "轻轻合上了书。"
         }
         if series != nil {
             lines[0] = (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") + lines[0]
         }
         lines = lines.enumerated().flatMap { i, line in
-            count == 16 || (count == 12 && i.isMultiple(of: 2)) ? [line, details[i]] : [line]
+            details.indices.contains(i) && (count == 16 || (count == 12 && i.isMultiple(of: 2))) ? [line, details[i]] : [line]
         }
         source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
             language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
@@ -425,7 +427,11 @@ struct PreviewStoryStudio: View {
     private func pageCard(_ page: PreviewStory.Page, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("第 \(index + 1) 页").font(SproutTheme.meta).foregroundStyle(palette.accent)
-            if reviewing && index == 0 { illustration(page.art) }
+            if reviewing && index == 0 {
+                illustration(page.art).overlay(alignment: .bottomLeading) {
+                    CottageAvatar(outfit: dressed).frame(width: 76).background(.white, in: Circle()).padding(8)
+                }
+            }
             Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
             if reviewing && page.text != page.outline {
                 Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {

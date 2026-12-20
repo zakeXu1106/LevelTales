@@ -49,16 +49,21 @@ def outline(brief):
     motif = brief.get("motif", 0)
     pal = (["Bear", "Fox", "Bunny", "Otter", "Dino", "Panda"] if english else
            ["小熊", "小狐狸", "小兔子", "海獭", "小恐龙", "熊猫"])[motif % 6]
-    bridges = (["A little bell rang.", "A small paw reached out.", "They took a slow breath.",
-                "A tiny light flickered.", "The room grew still.", "Two eyes blinked.",
-                "A soft giggle floated by.", "A warm hug felt just right."] if english else
-               ["铃铛叮了一声。", "一只小爪子伸了过来。", "他们一起慢慢呼吸。", "一点小光在闪。",
-                "四周静悄悄的。", "一双眼睛眨了眨。", "一阵笑声飘了过来。", "一个拥抱刚刚好。"])
+    bridges = SCENES[brief["template"]]["extraEnglish" if english else "extraChinese"]
+    tags = brief.get("interests", [])
+    topics = dict(zip(("恐龙", "太空", "火车", "动物", "海洋", "魔法", "森林", "彩虹"),
+                      ("dinosaurs", "space", "trains", "animals", "the ocean", "magic", "the forest", "a rainbow")))
     pages = []
     for i, line in enumerate(lines):
         text = line.replace("@", name)
+        if tags and i == 0:
+            text += " A sticker showed " + topics[tags[0]] + "." if english else "衣角贴着一张" + tags[0] + "贴纸。"
         if motif and i == 0:
-            text = (pal + " was there. " if english else pal + "也在这里。") + text
+            text = (pal + " peeked from a picture book. " if english else pal + "从故事书里探出头。") + text
+        if motif and i == 4:
+            text += " " + pal + " was listening." if english else pal + "也竖起耳朵听。"
+        if motif and i == 7:
+            text += " " + pal + " slipped back into the book." if english else pal + "轻轻合上了书。"
         if i == 0 and brief.get("previousStory"):
             text = ("The next morning, a new adventure began. " if english else "第二天，又有了新故事。") + text
         pages.append(text)
