@@ -6,7 +6,8 @@ from . import core
 
 ROOT = Path(__file__).resolve().parents[1] / "LevelTales/ReadAlongMedia/Family"
 SCENES = {item["id"]: item for item in json.loads((ROOT / "stories.json").read_text())}
-LOOKS = ("short dark hair, orange shirt", "brown twin buns, teal shirt", "dark curls, purple shirt")
+LOOKS = ("side-swept black hair, green sprout, jade jacket", "twin buns with flowers, red jacket", "black bob with hair clips, blue jacket")
+LEGACY_LOOKS = ("short dark hair, orange shirt", "brown twin buns, teal shirt", "dark curls, purple shirt")
 STYLE = ("Original warm matte 3D clay miniature picture book, soft tactile felt grain, rounded "
          "features, soft bounce lighting. Landscape composition, full bleed, no text, no collage. "
          "Keep identity, face, hair, skin tone and proportions of the reference child. "
@@ -37,7 +38,7 @@ def configure(options, body):
     if len(ordered) != len(layers) or any(sum(it in ordered for it in s.split()) > 1 for s in SLOTS):
         raise core.APIError(422, "invalid_outfit")
     options.update(interests=interests, layers=ordered, autoDress=auto)
-    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=1)
+    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=2)
     return options
 
 
@@ -73,18 +74,19 @@ def outline(brief):
 
 
 def reference(brief):
-    if brief["referenceVersion"] != 1:
+    if brief["referenceVersion"] not in (1, 2):
         raise core.APIError(409, "reference_version")
-    if brief.get("layers"):
+    if brief["referenceVersion"] == 2 or brief.get("layers"):
         from io import BytesIO
         from PIL import Image
         folder = ROOT.parent / "Cottage"
         child = brief["portrait"]
         if child not in (0, 1, 2):
             raise core.APIError(422, "invalid_outfit")
-        with Image.open(folder / f"kid{int(child)}.png") as base:
+        base_dir = folder if brief["referenceVersion"] == 2 else folder / "v1"
+        with Image.open(base_dir / f"kid{int(child)}.png") as base:
             image = base.convert("RGBA")
-        for key in brief["layers"]:
+        for key in brief.get("layers", []):
             if not any(key in s.split() for s in SLOTS):
                 raise core.APIError(422, "invalid_outfit")
             with Image.open(folder / (key + ".png")) as layer:
@@ -103,7 +105,7 @@ def scene(brief, page, pages):
         rule = "Father is away. Never show him in this room, even if mentioned."
     rule += (" Adapt clothing to setting, preserving identity and companion." if brief.get("autoDress")
              else " Retain the same outfit across pages.")
-    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else LOOKS[brief["portrait"]],
+    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else (LOOKS if brief.get("referenceVersion") == 2 else LEGACY_LOOKS)[brief["portrait"]],
                        "wardrobeAndCompanion": brief.get("layers", []), "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},
                       ensure_ascii=False)

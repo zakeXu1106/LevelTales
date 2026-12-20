@@ -378,3 +378,15 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(a.closingVoice, "off")
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testCottagePreviewDoesNotReplaceSavedOutfit() throws {
+        let original = CottageWardrobe(portrait: 2, worn: ["帽子": "dino", "伙伴": "bird"])
+        let crown = try XCTUnwrap(CottageItem.all.first { $0.id == "crown" })
+        let preview = original.previewing(crown)
+        XCTAssertEqual(preview.layers, ["crown", "bird"])
+        XCTAssertEqual(preview.portrait, 2)
+        XCTAssertEqual(original.previewing(nil).layers, ["dino", "bird"])
+        XCTAssertFalse(ReadAlongActivity().unlocked(crown, books: [:]))
+    }
+}

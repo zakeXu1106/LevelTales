@@ -1157,12 +1157,12 @@ struct FamilyChoices: View {
             Text("选一个小主角").font(.headline)
             HStack {
                 ForEach(0..<3, id: \.self) { i in
-                    if let url = ReadAlongBook.media("Family/kid\(i)-0.jpg"),
+                    if let url = ReadAlongBook.media("Cottage/kid\(i).png"),
                        let image = UIImage(contentsOfFile: url.path) {
                         Button { portrait = i } label: {
                             Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14))
                                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
-                        }.buttonStyle(.plain).accessibilityLabel(["橙衣短发","绿衣双髻","紫衣卷发"][i])
+                        }.buttonStyle(.plain).accessibilityLabel(["青芽短发","花朵双髻","蓝衣齐刘海"][i])
                             .accessibilityAddTraits(i == portrait ? .isSelected : [])
                     }
                 }

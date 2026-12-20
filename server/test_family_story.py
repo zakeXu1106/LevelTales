@@ -293,3 +293,15 @@ class FamilyTests(TestCase):
                     self.assertEqual(art.size, (768, 512))
                     hashes.add(sha256(art.tobytes()).digest())
         self.assertEqual(len(hashes), 32)
+
+    def test_cottage_reference_versions_and_wardrobe(self):
+        for kid in range(3):
+            brief = family_story.configure(dict(pageCount=8), dict(template="trip", portrait=kid))
+            self.assertEqual(brief["referenceVersion"], 2)
+            plain = family_story.reference(brief)
+            legacy = dict(brief, referenceVersion=1)
+            self.assertNotEqual(plain, family_story.reference(legacy))
+            dressed = dict(brief, layers=["raincoat", "tiger", "boots", "bird"])
+            self.assertNotEqual(plain, family_story.reference(dressed))
+            self.assertNotEqual(family_story.reference(dressed),
+                                family_story.reference(dict(dressed, referenceVersion=1)))

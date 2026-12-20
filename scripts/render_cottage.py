@@ -61,28 +61,56 @@ def render(name):
  for o in list(s.objects):
   if o.type=='MESH': b.data.objects.remove(o,do_unlink=True)
 def kid(n):
- skin=['ffbb83','d58958','975038'][n];hair=['562a22','713622','352035'][n];shirt=[gold,mint,purple][n]
- for sign in (-1,1):
-  ball(.32*sign,.72,.25,.51,blue)
-  ball(.34*sign,.38,.325,.23,red,-.13,.4)
-  ball(.78*sign,1.56,.21,.47,shirt,0,.28,-.42*sign)
-  ball(.93*sign,1.24,.21,.23,skin,-.04)
-  ball(1.06*sign,2.79,.22,.245,skin)
- ball(0,1.47,.72,.79,shirt,0,.53)
- star(0,1.46,-.54,.25,cream)
- ball(0,3.05,1.21,1.14,hair,.1,.98)
- ball(0,2.88,1.125,1.01,skin,-.1,1)
+ skin=['ffcd9e','ffceaa','e8a36e'][n]
+ hair=['29202a','351e24','261d26'][n]
+ shirt=['229486','e45045','4372a1'][n]
+ trim=['ffc858','ffdf91','a6e3cb'][n]
  for t in (-1,1):
-  if n==1:ball(1.02*t,3.82,.44,.47,hair,.16)
-  ball(t*.67,2.64,.195,.118,pink,-.875,.055)
-  eye(t*.438,2.91,-1.04,.104)
-  ball(t*.46,3.2,.116,.036,hair,-.998,.035,t*.2)
- for i in range(7):
-  a=(i-3)*.41
-  ball(.96*sin(a),3.05+.81*cos(a),.275,.325 if n==2 else .265,hair,-.59,.29,a+.42)
- ball(0,2.72,.074,.059,skin,-1.105)
- smile(0,2.537,-1.05,.165)
+  ball(.32*t,.72,.25,.48,'263952')
+  ball(.34*t,.34,.332,.17,cream,-.14,.41)
+  ball(.34*t,.43,.32,.19,shirt,-.15,.4)
+  ball(.34*t,.48,.16,.038,trim,-.54,.04)
+  ball(.8*t,1.49,.24,.432,shirt,0,.28,-.47*t)
+  ball(.94*t,1.16,.194,.201,skin,-.04)
+  ball(.91*t,1.31,.23,.085,trim,-.03,.29,-.46*t)
+  ball(1.08*t,2.69,.209,.24,skin)
+  ball(1.13*t,2.68,.091,.12,'f49475',-.188,.03)
+ ball(0,1.43,.74,.76,shirt,0,.55)
+ for t in [-1,1]:
+  ball(.194*t,1.82,.125,.349,trim,-.477,.089,t*.94)
+ for z in [1.42,1.18]:
+  ball(0,z,.174,.026,trim,-.567,.04)
+  for t in [-1,1]:ball(t*.116,z,.05,.05,cream,-.59)
+ ball(0,3.09,1.237,1.12,hair,.12,1.03)
+ ball(0,2.86,1.156,1.03,skin,-.18,1)
+ for t in (-1,1):
+  if n==1:
+   ball(t*.984,3.914,.4,.415,hair,.12)
+   ball(t*.96,3.734,.375,.105,shirt,-.07,.37,t*.4)
+   for j in range(5):
+    a=2*pi*j/5
+    ball(t*.984+.104*cos(a),3.72+.104*sin(a),.082,.084,cream,-.54)
+   ball(t*.984,3.72,.081,.081,gold,-.66)
+  if n==2:ball(t*.976,2.94,.34,.657,hair,.04,.46,-t*.15)
+  ball(t*.704,2.586,.19,.099,'ff8b7b',-.982,.055)
+  ball(t*.454,2.799,.13,.152,hair,-1.117,.099)
+  ball(t*.454-.042,2.851,.04,.04,white,-1.21)
+  ball(t*.454+.05,2.751,.022,.022,cream,-1.209)
+  ball(t*.489,3.073,.125,.028,hair,-1.103,.03,t*.11)
+  ball(t*1.023,3.24,.124,.344,hair,-.739,.176,t*.144)
+ if n==0:
+  for i in range(4):ball(-.64+i*.392,3.662+.045*i,.322,.52,hair,-.831,.236,.74)
+  ball(.83,3.6,.219,.456,hair,-.712,.218,-.45)
+  for t in [-1,1]:ball(.17*t,4.27,.083,.231,mint,0,.07,.95*t)
+ elif n==1:
+  for t in [-1,1]:ball(t*.547,3.673,.629,.343,hair,-.832,.229,t*.424)
+ else:
+  for i in range(-3,4):ball(i*.261,3.622-.021*i*i,.236,.383,hair,-.845,.224,.065*i)
+  for i in range(2):ball(.823,3.425+.138*i,.162,.043,[red,gold][i],-1.11,.052,.3)
+ ball(0,2.637,.059,.038,'f39873',-1.161)
+ smile(0,2.52,-1.153,.142)
 for i in range(3):kid(i);render('kid'+str(i))
+if '--avatars-only' in __import__('sys').argv: raise SystemExit(0)
 for name,c in [('pajamas',blue),('cape',purple),('spacesuit',white),('raincoat',gold)]:
  ball(0,1.46,.765,.79,c,0,.56)
  for t in (-1,1):

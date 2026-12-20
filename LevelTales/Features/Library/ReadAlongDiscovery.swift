@@ -526,6 +526,13 @@ struct CottageWardrobe: Codable {
     var layers: [String] {
         ["衣服","帽子","鞋子","伙伴"].compactMap { worn[$0] }
     }
+    func previewing(_ item: CottageItem?) -> Self {
+        guard let item else { return self }
+        var copy = self
+        copy.worn[item.slot] = item.id
+        return copy
+    }
+
     mutating func toggle(_ item: CottageItem) {
         worn[item.slot] = worn[item.slot] == item.id ? nil : item.id
     }
