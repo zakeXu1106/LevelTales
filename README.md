@@ -1,5 +1,7 @@
 # 小芽伴读 · LevelTales
 
+[Q1–Q20 功能复核与下一步](docs/14-功能复核与体验改进.md) · 本轮改版发现、故事小屋与三款公仔，服务端 135 项、Linux Swift 131 项通过。付费模型和真机仍待验收。
+
 ## 家庭创作与故事小屋
 
 [分阶段功能与真机清单](docs/13-家庭创作与故事小屋.md) · 首页头像可换装，宝贝当主角可选兴趣、长度、样书和续集。家长空间可保存一句自己的晚安。
@@ -22,7 +24,7 @@
 - `story_cost` 记录按次估算，包含失败尝试。按区统一币种，单位为百万分之一货币单位。设置正数 `LEVELTALES_BOOK_BUDGET_MICROS` 时须同时配置 `LEVELTALES_WRITING_MICROS`、`LEVELTALES_ILLUSTRATION_MICROS`、`LEVELTALES_INSPECTION_MICROS` 的单次估算。默认仅限次数，不启用金额上限。估算不包含语音、存储与流量，不能替代账单。
 - 首个名额免费，新买断默认每月 1 个名额。8/12 页用 1 个，16 页用 2 个，国内按 UTC+8，海外按 UTC。上线显式设置 `LEVELTALES_MONTHLY_STORIES=1`。若只保留旧配置 `LEVELTALES_PAID_STORIES`，则沿用原总量方案。数据库已有的有效买断仍使用旧总量。新月额度先于加购使用，加购不随月份清零。StoreKit 测试商品为 `leveltales.story.1` 与 `leveltales.story.5`。本地美元试价仅用于调试，正式商品与价格须在 App Store Connect 配置。
 
-本轮通过 Python 服务端 134 项、Linux 可移植 Swift 130 项和改动 Swift 文件的 Debug 与常规语法检查。未执行 Xcode 原生构建、付费模型调用或真机购买。
+本轮通过 Python 服务端 135 项、Linux 可移植 Swift 131 项和改动 Swift 文件的 Debug 与常规语法检查。未执行 Xcode 原生构建、付费模型调用或真机购买。
 
 ### 待真机与服务验收
 
