@@ -368,7 +368,7 @@ def _safety(text):
         raise APIError(422, "content_safety_rejected")
 
 
-def _normalize_book(body, *, bundled=False):
+def _normalize_book(body, *, bundled=False, long_story=False):
     title = _string(body, "title", 100)
     language = _string(body, "language", 12)
     age_band = _string(body, "ageBand", 12)
@@ -379,7 +379,7 @@ def _normalize_book(body, *, bundled=False):
     checked_title = "The Duckling" if bundled and title == "The Ugly Duckling" else title
     _safety(checked_title)
     pages = body.get("pages")
-    if not isinstance(pages, list) or not 1 <= len(pages) <= 16:
+    if not isinstance(pages, list) or not 1 <= len(pages) <= (16 if bundled or long_story else 12):
         raise APIError(422, "invalid_pages")
     safe_pages = []
     for index, page in enumerate(pages, 1):
@@ -439,7 +439,7 @@ def _version_payload(db, actor, row):
     return payload
 
 
-def _create_book(db, actor, body, *, public=False):
+def _create_book(db, actor, body, *, public=False, long_story=False):
     category_id = _string(body, "categoryId", 36, optional=True)
     if category_id:
         _by_id(db, "category", category_id)
@@ -462,7 +462,7 @@ def _create_book(db, actor, body, *, public=False):
                 raise APIError(403, "adaptation_not_licensed")
             license_id = template["license_id"]
             source_version_id = template["current_version_id"]
-    content = _normalize_book(body)
+    content = _normalize_book(body, long_story=long_story)
     book_id = new_id()
     db.execute(
         """INSERT INTO book(id, family_id, origin, license_id, category_id, template_id, source_version_id)

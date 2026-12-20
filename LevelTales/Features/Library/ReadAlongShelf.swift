@@ -630,6 +630,24 @@ struct ReadAlongBookDetails: View {
 }
 
 private struct ReadAlongDetailsContent: View {
+    @ViewBuilder private var seriesLinks: some View {
+        let related = store.readAlongBooks.filter {
+            !$0.featured && ($0.seriesId ?? $0.id) == (book.seriesId ?? book.id)
+        }.sorted { ($0.episodeNo ?? 1) < ($1.episodeNo ?? 1) }
+        if !book.featured && (related.count > 1 || book.episodeNo != nil) {
+            DisclosureGroup("同系列故事 · 当前第 " + String(book.episodeNo ?? 1) + " 集") {
+                ForEach(related.filter { $0.id != book.id }, id: \.versionID) { item in
+                    NavigationLink {
+                        LibraryReaderView(store: store, book: item)
+                    } label: {
+                        Text("第 " + String(item.episodeNo ?? 1) + " 集 · " + item.title)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                }
+            }
+        }
+    }
+
     @ObservedObject var store: LibraryStore
     let book: LibraryBook
     var initialEdition: String? = nil
@@ -679,6 +697,7 @@ private struct ReadAlongDetailsContent: View {
                 ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 4.0 / 3.0)
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                 Text(book.title).font(SproutTheme.heading)
+                seriesLinks
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths, edition: preferred)) · \(book.pages.count) 页")
                     .font(SproutTheme.meta).foregroundStyle(theme.secondary)
                 if let first = book.pages.first {

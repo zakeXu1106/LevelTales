@@ -54,13 +54,14 @@ struct ReadAlongPurchaseView: View {
     private var serviceView: some View {
         Form {
             Section("家庭额度") {
+                Text("8 页或 12 页用 1 个名额，16 页用 2 个名额。大纲免费。").font(.footnote)
                 if let allowance {
-                    LabeledContent("可制作绘本", value: "\(allowance.availableStories) 本")
+                    LabeledContent("可用绘本名额", value: "\(allowance.availableStories) 个")
                     if let n = allowance.monthlyStories {
-                        Text("每月含 \(n) 本，当月有效。优先使用月赠名额。")
+                        Text("每月含 \(n) 个名额，当月有效。优先使用月赠名额。")
                     }
                     if let n = allowance.packRemaining {
-                        LabeledContent("其中加购余额", value: "\(n) 本")
+                        LabeledContent("其中加购余额", value: "\(n) 个")
                     }
                     if let reserved = allowance.storiesReserved, reserved > 0 {
                         LabeledContent("暂占名额", value: "\(reserved)")
@@ -71,7 +72,7 @@ struct ReadAlongPurchaseView: View {
                         LabeledContent("《龟兔赛跑》家庭版", value: label)
                     }
                 } else {
-                    Text("免费克隆 1 位家人，同一人可免费重录 2 次。首本 AI 绘本包含一次家庭配音，和指定内置书分开计算。")
+                    Text("免费克隆 1 位家人，同一人可免费重录 2 次。首个免费名额可制作 8 或 12 页绘本，含一次家庭配音，和指定内置书分开计算。")
                 }
                 if !client.isParentSession {
                     NavigationLink("连接家庭账号") { FamilyVoiceView() }
@@ -91,7 +92,7 @@ struct ReadAlongPurchaseView: View {
                 if allowance?.paid == true {
                     Label("已解锁更多绘本和家庭音色", systemImage: "checkmark.circle")
                 } else if let product = purchase.product, let allowance, !purchase.isUnlocked {
-                    if let count = allowance.offerMonthly { Text("每月含 \(count) 本绘本，当月有效。") }
+                    if let count = allowance.offerMonthly { Text("每月含 \(count) 个名额，当月有效。") }
                     Button("一次购买 · \(product.displayPrice)") {
                         Task { await perform { await purchase.purchase(appAccountToken: allowance.familyId) } }
                     }.disabled(loading)

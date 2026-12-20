@@ -132,7 +132,8 @@ final class LibraryStore: ObservableObject {
     }
 
     func publishApproved(bookID: UUID, versionID: UUID, title: String, language: String,
-                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil, topic: ReadAlongTopic? = nil, cloudOwner: String? = nil) throws {
+                         minAgeMonths: Int, maxAgeMonths: Int, pages: [String], preferredVoiceID: String? = nil, topic: ReadAlongTopic? = nil, cloudOwner: String? = nil,
+                         seriesId: UUID? = nil, episodeNo: Int? = nil) throws {
         guard let context else { throw LibraryError.unavailable }
         guard ["en-US", "zh-CN"].contains(language), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               minAgeMonths >= 0, maxAgeMonths >= minAgeMonths, !pages.isEmpty,
@@ -152,6 +153,8 @@ final class LibraryStore: ObservableObject {
             }
             for book in books where book.id == bookID && book.versionID != versionID { book.shelvedAt = nil }
             existing.shelvedAt = existing.shelvedAt ?? Date()
+            existing.seriesId = seriesId ?? existing.seriesId
+            existing.episodeNo = episodeNo ?? existing.episodeNo
             existing.cloudOwner = cloudOwner
             existing.preferredVoiceID = preferredVoiceID
             if let topic { existing.category = topic.rawValue }
@@ -162,6 +165,8 @@ final class LibraryStore: ObservableObject {
             let book = LibraryBook(id: bookID, versionID: versionID, title: title, language: language,
                 minAgeMonths: minAgeMonths, maxAgeMonths: maxAgeMonths, pages: pages, category: topic?.rawValue ?? "家庭创作",
                 art: "storybook", source: "本机家庭创作 · 家长已确认此版本", featured: false, shelvedAt: previousPosition ?? Date())
+            book.seriesId = seriesId
+            book.episodeNo = episodeNo
             book.cloudOwner = cloudOwner
             book.preferredVoiceID = preferredVoiceID
             context.insert(book)

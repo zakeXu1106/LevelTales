@@ -236,3 +236,40 @@ class FamilyTests(TestCase):
         for invalid in (["../kid0"], ["cape", "raincoat"], ["bear", "bear"]):
             with self.assertRaises(core.APIError):
                 family_story.configure(dict(pageCount=8), dict(body, layers=invalid))
+
+    def test_series_requires_an_approved_prequel(self):
+        path = self.create()
+        body = dict(template="brush", portrait=0, theme="brush", language="zh-Hans",
+                    pageCount=8, requestId=core.new_id(), previousStory=path.split("/")[-1])
+        with self.assertRaises(core.APIError):
+            self.call("POST", "/read-along/plans", body)
+        self.drain(Check())
+        self.call("POST", path + "/approve", {"reviewKey": self.call("GET", path)["reviewKey"]})
+        self.drain(Check())
+        book = self.call("POST", path + "/publish", {"reviewKey": self.call("GET", path)["reviewKey"], "confirm": True})
+        plan = self.call("POST", "/read-along/plans", body)
+        self.assertEqual(plan["brief"]["seriesId"], book["bookId"])
+        self.assertEqual(plan["brief"]["episodeNo"], 2)
+        stories.plan_worker(self.db)
+        self.assertIn("第二天", self.call("GET", "/read-along/plans/" + plan["id"])["pages"][0])
+
+    def test_long_story_cannot_bypass_plan_or_safety(self):
+        with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
+            stories._brief(dict(language="en", theme="test", pageCount=16))
+        with self.assertRaises(core.APIError):
+            stories._validate_text(["You are ugly."] * 16, dict(template="trip", language="en", pageCount=16), "Test")
+
+    def test_regeneration_restores_edited_outline_on_provider_failure(self):
+        base = "/read-along/plans"
+        plan = self.call("POST", base, dict(template="trip", portrait=0, theme="trip", language="zh-Hans",
+                                           pageCount=8, requestId=core.new_id()))
+        stories.plan_worker(self.db)
+        path = base + "/" + plan["id"]
+        pages = self.call("GET", path)["pages"]
+        pages[0] = "爸爸拖着一个蓝箱子。"
+        self.call("POST", path + "/regenerate", {"pages": pages})
+        with patch.object(Check, "outline", side_effect=core.APIError(502, "outline_failed")):
+            stories.plan_worker(self.db, Check())
+        draft = self.call("GET", path)
+        self.assertEqual(draft["state"], "draft")
+        self.assertEqual(draft["pages"], pages)

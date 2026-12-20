@@ -59,6 +59,8 @@ def outline(brief):
         text = line.replace("@", name)
         if motif and i == 0:
             text = (pal + " was there. " if english else pal + "也在这里。") + text
+        if i == 0 and brief.get("previousStory"):
+            text = ("The next morning, a new adventure began. " if english else "第二天，又有了新故事。") + text
         pages.append(text)
         if n == 16 or (n == 12 and i % 2 == 0):
             pages.append(bridges[i])

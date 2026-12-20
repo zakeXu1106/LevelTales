@@ -14,7 +14,7 @@ struct PreviewStory {
     let source: ReadAlongBook
     let pages: [Page]
 
-    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0, interests: [String] = []) {
+    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
         let art = "Family/kid\(portrait)-\((FamilyScenario.all.firstIndex { $0.id == scenario.id } ?? 0) + 1).jpg"
         var lines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: english ? "Sunny" : "小芽")
@@ -30,12 +30,15 @@ struct PreviewStory {
             lines[0] = (english ? pal + " brought a drawing. " : pal + "送来一张画。") + lines[0]
             if count == 8 { lines[7] += english ? " A boat sailed across the drawing." : "画里的小船也到家了。" }
         }
+        if series != nil {
+            lines[0] = (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") + lines[0]
+        }
         lines = lines.enumerated().flatMap { i, line in
             count == 16 || (count == 12 && i.isMultiple(of: 2)) ? [line, details[i]] : [line]
         }
         source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
             language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
-            reader: nil, storyCode: nil, seriesId: nil, episodeNo: nil, voiceId: "preview",
+            reader: nil, storyCode: nil, seriesId: series, episodeNo: episode, voiceId: "preview",
             pages: [], cover: nil, onShelf: false, quickVersionID: nil)
         pages = lines.map { Page(outline: $0, text: $0, art: art) }
     }
@@ -236,6 +239,7 @@ struct PreviewStoryStudio: View {
     @State private var portrait = 0
     @State private var look = CottageWardrobe()
     @State private var automaticOutfit = false
+    @State private var prequelID: UUID?
     @State private var story: PreviewStory?
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
@@ -287,8 +291,14 @@ struct PreviewStoryStudio: View {
             history = Array(history.prefix(5))
             variant += 1
         }
+        let prequel = previousBooks.first(where: { $0.id == prequelID })
         story = PreviewStory(scenario: choice, english: language == .english, portrait: portrait,
-                             count: length, variant: variant, interests: interests)
+                             count: length, variant: variant, interests: interests,
+                             series: prequel.map { $0.seriesId ?? $0.id }, episode: prequel.map { ($0.episodeNo ?? 1) + 1 })
+    }
+
+    private var previousBooks: [LibraryBook] {
+        store.readAlongBooks.filter { !$0.featured && $0.title.hasSuffix(" · 体验版") }
     }
 
     private var stepTitle: String {
@@ -320,6 +330,14 @@ struct PreviewStoryStudio: View {
             HStack {
                 CottageAvatar(outfit: dressed).frame(width: 84)
                 Toggle("按故事场景搭配衣服", isOn: $automaticOutfit)
+            }
+            if !previousBooks.isEmpty {
+                Picker("续集体验", selection: $prequelID) {
+                    Text("独立故事").tag(nil as UUID?)
+                    ForEach(previousBooks, id: \.versionID) { book in
+                        Text(book.title + " · 第 " + String(book.episodeNo ?? 1) + " 集").tag(Optional(book.id))
+                    }
+                }
             }
             FamilyFormatPicker(pages: $length, interests: $interests)
             Label("本机体验 · 本地模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
@@ -472,7 +490,7 @@ struct PreviewStoryStudio: View {
             try store.publishApproved(bookID: scope.book, versionID: scope.version, title: source.title + " · 体验版",
                                       language: source.language, minAgeMonths: source.ageBand == "0–3" ? 0 : 36,
                                       maxAgeMonths: source.ageBand == "0–3" ? 35 : 71, pages: text,
-                                      topic: ReadAlongTopic(category: source.category))
+                                      topic: ReadAlongTopic(category: source.category), seriesId: source.seriesId, episodeNo: source.episodeNo)
             voices.select(narrator, for: scope.version)
             message = nil
             published = scope.version

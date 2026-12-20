@@ -20,6 +20,8 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let language: String
         let pageCount: Int
         let ageBand: String?
+        let seriesId: UUID?
+        let episodeNo: Int?
         let voiceRevisionId: String?
     }
 
@@ -97,6 +99,7 @@ struct ReadAlongStudioView: View {
     @State private var archiveCursor: Int? = 0
     @State private var archive: [ReadAlongArchiveEntry] = []
     @State private var reviewedArt = Set<String>()
+    @State private var previousStory = ""
     @State private var jobs: [ReadAlongStoryJob] = []
     @State private var job: ReadAlongStoryJob?
     @State private var plan: ReadAlongOutline?
@@ -194,6 +197,7 @@ struct ReadAlongStudioView: View {
             segmentTarget = nil
             narrator = ""
             job = nil
+            previousStory = ""
             jobs = []
             removing = nil
             restoreStatus = nil
@@ -295,6 +299,7 @@ struct ReadAlongStudioView: View {
                     }.disabled(entry.state != "draft")
                 }
                 if entry.running { ProgressView("正在准备每页情节") }
+                if entry.state == "draft" && entry.error != nil { Text("新创意暂时没准备好，已找回上一版。") }
                 if entry.state == "failed" {
                     Text(errorText(entry.error ?? "")).foregroundStyle(.secondary)
                     Button("重试大纲") { run { showOutline(try await sendPlan("/" + entry.id + "/retry")) } }
@@ -493,11 +498,27 @@ struct ReadAlongStudioView: View {
 
     private var portraitKey: String { "story.portrait.v1." + (client.narrationCacheScope ?? "guest") }
 
+    @ViewBuilder private var seriesPicker: some View {
+        let ready = jobs.filter { $0.state == "ready" && $0.bookId != nil }
+        if !ready.isEmpty {
+            Picker("接着哪本讲", selection: $previousStory) {
+                Text("独立故事").tag("")
+                ForEach(ready) { item in
+                    Text((item.title ?? item.brief.theme) + " · 第 " + String(item.brief.episodeNo ?? 1) + " 集").tag(item.id)
+                }
+            }.onChange(of: previousStory) { request = UUID() }
+            if !previousStory.isEmpty {
+                Text("延续上本的结尾，造型按本次选择。续集按新书计名额。").font(.footnote)
+            }
+        }
+    }
+
     private var creationForm: some View {
         Section("今天，宝贝遇到了什么？") {
             FamilyChoices(selection: $theme, portrait: Binding(
                 get: { portraitID == nil ? portrait : -1 },
                 set: { portraitID = nil; portrait = $0 }))
+            seriesPicker
             FamilyFormatPicker(pages: $pageCount, interests: $interests)
             Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
             HStack {
@@ -540,6 +561,7 @@ struct ReadAlongStudioView: View {
                         "theme": theme, "template": theme, "portrait": portrait, "language": language,
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
+                    if !previousStory.isEmpty { input["previousStory"] = previousStory }
                     input["layers"] = storyLook.layers
                     input["autoDress"] = automaticOutfit
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -976,7 +998,8 @@ struct ReadAlongStudioView: View {
         }
         try store.publishApproved(bookID: book, versionID: version, title: title, language: locale,
                                   minAgeMonths: ages.0, maxAgeMonths: ages.1, pages: story.pages,
-                                  topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner)
+                                  topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner,
+                                  seriesId: story.brief.seriesId, episodeNo: story.brief.episodeNo)
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
         if story.systemNarration == true {

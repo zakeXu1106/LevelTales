@@ -86,6 +86,8 @@ def _brief(body):
     language = body.get("language")
     if language not in ("en", "zh-Hans") or type(pages) is not int or pages not in (6, 8, 12, 16):
         raise core.APIError(422, "invalid_story_format")
+    if pages == 16 and not body.get("template"):
+        raise core.APIError(422, "invalid_story_format")
     core._safety(theme)
     if name:
         core._safety(name)
@@ -100,7 +102,7 @@ def _validate_text(rows, brief, title):
     if not isinstance(rows, list) or len(rows) != brief["pageCount"]:
         raise core.APIError(422, "invalid_story_format")
     checked = core._normalize_book({"title": title, "language": brief["language"], "ageBand": brief.get("ageBand", "24-47"),
-                                    "pages": [{"text": text} for text in rows]})
+                                    "pages": [{"text": text} for text in rows]}, long_story=bool(brief.get("template")))
     return checked["title"], [page["text"] for page in checked["pages"]]
 
 
@@ -213,7 +215,7 @@ def _publish(db, actor, row, body):
     _, book = core._create_book(db, actor, {
         "title": row["title"], "language": brief["language"], "ageBand": brief.get("ageBand", "24-47"),
         "pages": [{"text": text} for text in json.loads(row["pages"])],
-    })
+    }, long_story=bool(brief.get("template")))
     core._approve(db, actor, book["versionId"], {"decision": "approved", "contentHash": book["contentHash"]})
     db.execute("INSERT INTO read_along_timed_version VALUES (?)", (book["versionId"],))
     revision = body.get("voiceRevisionId")
@@ -264,6 +266,13 @@ def _find_plan(db, actor, identifier):
     return row
 
 
+def _prequel(db, actor, identifier):
+    source = _owned(db, actor, identifier)
+    if not source["book"] or _status(db, source)["state"] != "ready":
+        raise core.APIError(409, "prequel_unavailable")
+    return source
+
+
 def _plan_route(db, actor, method, match, body):
     identifier, action = match.groups()
     if identifier is None and method == "GET":
@@ -276,6 +285,13 @@ def _plan_route(db, actor, method, match, body):
         if not isinstance(request, str) or not SUBMIT.fullmatch(request):
             raise core.APIError(422, "invalid_request_id")
         options = _brief(body)
+        if "previousStory" in body and "template" in options:
+            source = _prequel(db, actor, core._string(body, "previousStory", 36))
+            prior = json.loads(source["brief"])
+            options.update(previousStory=source["id"], seriesId=prior.get("seriesId") or source["book"],
+                           episodeNo=prior.get("episodeNo", 1) + 1)
+            if not options.get("character") and prior.get("character"):
+                options["character"] = prior["character"]
         if "portraitID" in body and "template" in options:
             record = family_story.portrait(db, actor, core._string(body, "portraitID", 36))
             options["portraitID"] = record["id"]
@@ -317,6 +333,8 @@ def _plan_route(db, actor, method, match, body):
             if json.loads(row["pages"]) != pages:
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _plan_json(row)
+        if brief.get("previousStory"):
+            _prequel(db, actor, brief["previousStory"])
         if brief.get("portraitID"):
             family_story.portrait(db, actor, brief["portraitID"])
         if brief.get("voiceRevisionId"):
@@ -374,6 +392,9 @@ def plan_worker(db, provider=None):
         engine = provider if provider is not None else configured_provider()
         brief = json.loads(row["brief"])
         context = dict(brief)
+        if brief.get("previousStory"):
+            source = _prequel(db, row, brief["previousStory"])
+            context["prequel"] = {"title": source["title"], "ending": json.loads(source["pages"])[-1]}
         previous = json.loads(row["history"])
         if "template" in brief:
             prior = db.execute("""SELECT pages FROM read_along_plan WHERE member=? AND id<>? AND pages IS NOT NULL
@@ -395,8 +416,13 @@ def plan_worker(db, provider=None):
                           WHERE id=? AND lease=?""", (pages, pages, row["id"], lease))
     except core.APIError as error:
         with voice.write_transaction(db):
-            db.execute("""UPDATE read_along_plan SET state='failed',error=?,lease=NULL,due=NULL
-                          WHERE id=? AND lease=?""", (error.code, row["id"], lease))
+            saved = json.loads(row["history"])
+            if saved:
+                db.execute("""UPDATE read_along_plan SET state='draft',pages=?,error=?,lease=NULL,due=NULL
+                              WHERE id=? AND lease=?""", (json.dumps(saved[0]), error.code, row["id"], lease))
+            else:
+                db.execute("""UPDATE read_along_plan SET state='failed',error=?,lease=NULL,due=NULL
+                              WHERE id=? AND lease=?""", (error.code, row["id"], lease))
     return True
 
 
