@@ -14,10 +14,24 @@ struct PreviewStory {
     let source: ReadAlongBook
     let pages: [Page]
 
-    init(scenario: FamilyScenario, english: Bool, portrait: Int) {
+    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0, interests: [String] = []) {
         let art = "Family/kid\(portrait)-\((FamilyScenario.all.firstIndex { $0.id == scenario.id } ?? 0) + 1).jpg"
-        let lines = (english ? scenario.english : scenario.chinese).map {
+        var lines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: english ? "Sunny" : "小芽")
+        }
+        let pals = english ? ["Bear","Fox","Panda","Rabbit","Otter","Puppy"] : ["小熊","狐狸","熊猫","兔子","海獭","小狗"]
+        let pal = pals[variant % pals.count]
+        let motif = interests.first ?? "森林"
+        let subject = english ? ["恐龙":"dinosaurs","太空":"space","火车":"trains","动物":"animals","海洋":"oceans","魔法":"magic","森林":"forests","彩虹":"rainbows"][motif] ?? "forests" : motif
+        let details = english
+            ? ["A picture of " + subject + " fluttered.", pal + " caught the paper.", "A small paw waved.", "The little picture folded in two.", "A paper boat appeared.", pal + " drew a tiny sail.", "A star shone on the sail.", "The tiny boat was home."]
+            : ["一张画着" + subject + "的画儿飘了起来。", pal + "接住了画纸。", "一只小爪子挥了挥。", "画纸轻轻对折。", "一只小纸船出现了。", pal + "给它画上小帆。", "帆上亮起一颗星。", "小小的船也到家啦。"]
+        if variant > 0 {
+            lines[0] = (english ? pal + " brought a drawing. " : pal + "送来一张画。") + lines[0]
+            if count == 8 { lines[7] += english ? " A boat sailed across the drawing." : "画里的小船也到家了。" }
+        }
+        lines = lines.enumerated().flatMap { i, line in
+            count == 16 || (count == 12 && i.isMultiple(of: 2)) ? [line, details[i]] : [line]
         }
         source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
             language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
@@ -214,6 +228,11 @@ struct PreviewStoryStudio: View {
     @ObservedObject private var voices = PreviewVoicesStore.shared
     @State private var language = ReadAlongLanguage.chinese
     @State private var scenario = ""
+    @State private var length = 12
+    @State private var interests = [String]()
+    @State private var variant = 0
+    @State private var history = [PreviewStory]()
+    @State private var initialized = false
     @AppStorage("preview.family.portrait") private var portrait = 0
     @State private var story: PreviewStory?
     @State private var reviewing = false
@@ -242,16 +261,34 @@ struct PreviewStoryStudio: View {
             .frame(maxWidth: .infinity)
         }
         .id(stepTitle)
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            length = FamilyLength.suggested(months: store.ageMonths)
+            interests = UserDefaults.standard.stringArray(forKey: tagKey) ?? []
+        }
+        .onChange(of: interests) { UserDefaults.standard.set(interests, forKey: tagKey) }
         .background(palette.background.ignoresSafeArea())
         .foregroundStyle(palette.ink)
         .navigationTitle(stepTitle)
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private var tagKey: String { "preview.interests." + (store.family?.profileID.uuidString ?? "guest") }
+    private func choose(_ choice: FamilyScenario) {
+        if let story {
+            history.insert(story, at: 0)
+            history = Array(history.prefix(5))
+            variant += 1
+        }
+        story = PreviewStory(scenario: choice, english: language == .english, portrait: portrait,
+                             count: length, variant: variant, interests: interests)
+    }
+
     private var stepTitle: String {
         if published != nil { return "我的绘本" }
         if story == nil { return "宝贝当主角" }
-        return reviewing ? "成品审核" : "审核大纲"
+        return reviewing ? "成品审核" : "故事预览"
     }
 
     private var parameters: some View {
@@ -274,12 +311,14 @@ struct PreviewStoryStudio: View {
             }.padding(12).modifier(SproutCard())
 
             FamilyChoices(selection: $scenario, portrait: $portrait)
-            Label("本机体验 · 8 页模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
+            FamilyFormatPicker(pages: $length, interests: $interests)
+            Label("本机体验 · 本地模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             Button("先看故事大纲") {
                 guard let choice = FamilyScenario.all.first(where: { $0.id == scenario }) else { return }
-                story = PreviewStory(scenario: choice, english: language == .english, portrait: portrait)
+                choose(choice)
             }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(scenario.isEmpty)
+            CottageSamples()
         }
     }
 
@@ -316,12 +355,26 @@ struct PreviewStoryStudio: View {
             HStack {
                 Text(draft.source.title).font(SproutTheme.heading)
                 Spacer()
-                Button(reviewing ? "返回大纲" : "换个故事") {
+                Button(reviewing ? "返回大纲" : "返回选主题") {
                     if reviewing { reviewing = false } else { reset() }
                 }.frame(minHeight: 44).foregroundStyle(palette.accent)
             }
-            Text(reviewing ? "确认后会加入本机体验书架。" : "一起看看这八页故事，下一步选择讲故事的声音。")
+            Text(reviewing ? "确认后会加入本机体验书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
+            if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
+                Button("换一个故事创意") { choose(choice) }.buttonStyle(.bordered)
+                if !history.isEmpty {
+                    Menu("找回之前的大纲") {
+                        ForEach(history.indices, id: \.self) { i in
+                            Button(history[i].pages.first?.text ?? "之前的故事") {
+                                let old = history.remove(at: i)
+                                history.insert(draft, at: 0)
+                                story = old
+                            }
+                        }
+                    }
+                }
+            }
             ForEach(draft.pages.indices, id: \.self) { index in
                 pageCard(draft.pages[index], index: index)
             }
@@ -373,6 +426,8 @@ struct PreviewStoryStudio: View {
     private func reset() {
         published = nil
         story = nil
+        history = []
+        variant = 0
         shortPages = []
         reviewing = false
         message = nil

@@ -183,3 +183,46 @@ class FamilyTests(TestCase):
         self.assertEqual(self.call("GET", path)["error"], "art_budget")
         self.assertEqual(self.db.execute("SELECT SUM(estimate) FROM story_cost").fetchone()[0], 10)
         self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 0)
+
+    def test_long_story_mixed_reservation_and_release(self):
+        with self.db:
+            credits._apply(self.db, self.family, self.proof())
+            credits._apply(self.db, self.family, self.proof(productId="leveltales.story.1", type="Consumable", transactionId="742"))
+        route = "/read-along/plans"
+        result = self.call("POST", route, dict(template="trip", portrait=0, theme="trip", language="zh-Hans",
+                                               pageCount=16, requestId=core.new_id()))
+        stories.plan_worker(self.db)
+        route += "/" + result["id"]
+        draft = self.call("GET", route)
+        self.assertEqual(len(draft["pages"]), 16)
+        with self.assertRaisesRegex(core.APIError, "pack_confirmation_required"):
+            self.call("POST", route + "/confirm", {"pages": draft["pages"]})
+        confirmed = self.call("POST", route + "/confirm", {"pages": draft["pages"], "usePack": True})
+        path = "/read-along/stories/" + confirmed["storyId"]
+        self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 2)
+        self.drain(Check())
+        sample = self.call("GET", path)
+        self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+        for _ in range(17):
+            stories.worker(self.db)
+        draft = self.call("GET", path)
+        self.assertEqual(len(draft["art"]), 16)
+        self.call("POST", path + "/publish", {"confirm": True, "reviewKey": draft["reviewKey"]})
+        self.assertEqual(credits.snapshot(self.db, self.family)["storiesUsed"], 2)
+
+    def test_last_five_ideas(self):
+        route = "/read-along/plans"
+        plan = self.call("POST", route, dict(template="brush", portrait=0, theme="brush", language="en",
+                         pageCount=12, interests=["恐龙"], requestId=core.new_id()))
+        path = route + "/" + plan["id"]
+        for i in range(7):
+            stories.plan_worker(self.db)
+            draft = self.call("GET", path)
+            self.assertEqual(len(draft["pages"]), 12)
+            if i != 6:
+                pages = draft["pages"]
+                pages[0] = f"Hello {i}."
+                self.call("POST", path + "/regenerate", {"pages": pages})
+        self.assertEqual(len(draft["history"]), 5)
+        self.assertEqual(draft["history"][0][0], "Hello 5.")
+        self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 0)

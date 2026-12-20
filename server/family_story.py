@@ -19,8 +19,13 @@ def configure(options, body):
         return options
     kid = body.get("portrait")
     if (not isinstance(key, str) or key not in SCENES or type(kid) != int
-            or kid not in range(len(LOOKS)) or options["pageCount"] != 8):
+            or kid not in range(len(LOOKS)) or options["pageCount"] not in (8, 12, 16)):
         raise core.APIError(422, "invalid_family_template")
+    interests = body.get("interests", [])
+    if (not isinstance(interests, list) or len(interests) > 3 or
+            any(tag not in ("恐龙", "太空", "火车", "动物", "海洋", "魔法", "森林", "彩虹") for tag in interests)):
+        raise core.APIError(422, "invalid_interests")
+    options["interests"] = interests
     options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=1)
     return options
 
@@ -29,7 +34,24 @@ def outline(brief):
     english = brief["language"] == "en"
     name = brief.get("character") or ("Sunny" if english else "小芽")
     lines = SCENES[brief["template"]]["english" if english else "chinese"]
-    return [line.replace("@", name) for line in lines]
+    n = brief["pageCount"]
+    motif = brief.get("motif", 0)
+    pal = (["Bear", "Fox", "Bunny", "Otter", "Dino", "Panda"] if english else
+           ["小熊", "小狐狸", "小兔子", "海獭", "小恐龙", "熊猫"])[motif % 6]
+    bridges = (["A little bell rang.", "A small paw reached out.", "They took a slow breath.",
+                "A tiny light flickered.", "The room grew still.", "Two eyes blinked.",
+                "A soft giggle floated by.", "A warm hug felt just right."] if english else
+               ["铃铛叮了一声。", "一只小爪子伸了过来。", "他们一起慢慢呼吸。", "一点小光在闪。",
+                "四周静悄悄的。", "一双眼睛眨了眨。", "一阵笑声飘了过来。", "一个拥抱刚刚好。"])
+    pages = []
+    for i, line in enumerate(lines):
+        text = line.replace("@", name)
+        if motif and i == 0:
+            text = (pal + " was there. " if english else pal + "也在这里。") + text
+        pages.append(text)
+        if n == 16 or (n == 12 and i % 2 == 0):
+            pages.append(bridges[i])
+    return pages
 
 
 def reference(brief):
@@ -40,7 +62,7 @@ def reference(brief):
 
 def scene(brief, page, pages):
     rule = ""
-    if brief["template"] == "trip" and page >= 5:
+    if brief["template"] == "trip" and page > len(pages) // 2:
         rule = "Father is away. Never show him in this room, even if mentioned."
     return json.dumps({"look": "match reference" if brief.get("portraitID") else LOOKS[brief["portrait"]], "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},
@@ -117,7 +139,7 @@ def portraits(db, actor, method, body):
 def contact_sheet(images):
     from io import BytesIO
     from PIL import Image, ImageOps
-    sheet = Image.new("RGB", (1280, 480), "#faf6e9")
+    sheet = Image.new("RGB", (1280, ((len(images)+3)//4)*240), "#faf6e9")
     for i, data in enumerate(images):
         with Image.open(BytesIO(data)) as image:
             tile = ImageOps.contain(image.convert("RGB"), (316, 236))

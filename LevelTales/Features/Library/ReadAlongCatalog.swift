@@ -164,3 +164,45 @@ struct FamilyScenario: Decodable, Identifiable {
         return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
     }()
 }
+
+enum FamilyLength {
+    static func suggested(months: Int?) -> Int {
+        switch months ?? 42 {
+        case ..<36: 8
+        case 60...: 16
+        default: 12
+        }
+    }
+
+    static func units(_ pages: Int) -> Int { pages == 16 ? 2 : 1 }
+    static let tags = ["恐龙", "太空", "火车", "动物", "海洋", "魔法", "森林", "彩虹"]
+}
+
+struct CottageSample: Identifiable {
+    let id: Int
+    let title: String
+    let lines: [String]
+    func image(_ page: Int) -> String { "Cottage/sample\(id)-\(page).png" }
+    static let examples = [
+        Self(id: 0, title: "Zane 和牙齿里的小怪兽", lines: [
+            "Zane 的牙刷旁，蹲着一只小恐龙。", "“救命，我的牙齿里藏了一只小怪兽！”",
+            "Zane 凑近一看，原来是一粒小芝麻。", "“让我来！”牙刷举起毛茸茸的小手。",
+            "左边转小圈，泡泡排成队。", "右边转小圈，芝麻坐上了泡泡船。",
+            "爸爸帮忙刷刷最里面，噗，芝麻船开走啦！", "恐龙咧开嘴，笑得比牙刷还要白。"]),
+        Self(id: 1, title: "爸爸把晚安藏在了月亮里", lines: [
+            "爸爸要出门了，小禾抱着箱子不松手。","“我还想听你说晚安。”",
+            "爸爸指了指月亮，“我们给它留两句话吧。”","“晚安，小禾。”爸爸把第一句话送上天。",
+            "第二天，爸爸出差了。两只拖鞋安安静静靠在一起。","小禾抬头一看，月亮从云朵里探出脸。",
+            "她想起了那句熟悉的晚安，心里暖了一点。","“晚安，爸爸。”第二句话也飞上了天。"]),
+        Self(id: 2, title: "小桃子的幼儿园第一天", lines: [
+            "小桃子的书包里，装着一颗纸星星。","到了幼儿园门口，脚丫却不想走。",
+            "“想妈妈的时候，可以摸一摸星星。”","妈妈告诉她，午睡后外婆会来接她。",
+            "小桃子挥挥手，跟老师进了门。","有个小朋友问，“我们可以一起画星星吗？”",
+            "两个人画了一整片星空。","外婆来时，小桃子给她挑了一颗最大的星星。"]),
+        Self(id: 3, title: "小宇航员的月球旅行", lines: [
+            "睡衣口袋里，有一张去月球的车票。","舷窗亮了。三、二、一，出发！",
+            "小宇航员看见一颗橘子色的星球。","“请问月亮住在哪儿？”",
+            "星球转了个圈，露出一条银白色的小路。","月亮在路的尽头打了个哈欠。",
+            "“原来你也困了。”小宇航员轻轻挥手。","火箭飞回了枕头边。晚安，月亮。"])
+    ]
+}

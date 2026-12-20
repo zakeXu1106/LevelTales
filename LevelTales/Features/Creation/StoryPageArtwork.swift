@@ -105,7 +105,7 @@ enum StoryIllustrationStore {
     }
 
     static func saveReadAlong(_ data: Data, page: Int, in scope: Scope) throws {
-        guard (1...12).contains(page), data.count <= 2 * 1024 * 1024 else { throw ArtIssue.missingImage }
+        guard (1...16).contains(page), data.count <= 2 * 1024 * 1024 else { throw ArtIssue.missingImage }
         let location = directory(scope)
         try prepare(location)
         try data.write(to: location.appending(path: "read-along-\(page).image"), options: [.atomic, .completeFileProtection])

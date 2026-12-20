@@ -379,7 +379,7 @@ def _normalize_book(body, *, bundled=False):
     checked_title = "The Duckling" if bundled and title == "The Ugly Duckling" else title
     _safety(checked_title)
     pages = body.get("pages")
-    if not isinstance(pages, list) or not 1 <= len(pages) <= (16 if bundled else 12):
+    if not isinstance(pages, list) or not 1 <= len(pages) <= 16:
         raise APIError(422, "invalid_pages")
     safe_pages = []
     for index, page in enumerate(pages, 1):

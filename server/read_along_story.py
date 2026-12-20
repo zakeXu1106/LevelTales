@@ -61,6 +61,8 @@ ROUTE = re.compile(r"/read-along/stories(?:/([a-f0-9-]+)(?:/([a-z]+)(?:/([0-9]+)
 
 def install(db):
     db.executescript(SCHEMA + read_along_system_story.SCHEMA)
+    if "history" not in {column[1] for column in db.execute("PRAGMA table_info(read_along_plan)")}:
+        db.execute("ALTER TABLE read_along_plan ADD COLUMN history TEXT NOT NULL DEFAULT '[]'")
     if "review_key" not in {column[1] for column in db.execute("PRAGMA table_info(read_along_story)")}:
         db.execute("ALTER TABLE read_along_story ADD COLUMN review_key TEXT")
     with db:
@@ -82,7 +84,7 @@ def _brief(body):
     name = core._string(body, "character", 28, optional=True)
     pages = body.get("pageCount")
     language = body.get("language")
-    if language not in ("en", "zh-Hans") or type(pages) is not int or pages not in (6, 8, 12):
+    if language not in ("en", "zh-Hans") or type(pages) is not int or pages not in (6, 8, 12, 16):
         raise core.APIError(422, "invalid_story_format")
     core._safety(theme)
     if name:
@@ -240,7 +242,7 @@ def _plan_json(row):
     initial = json.loads(row["original_pages"]) if row["original_pages"] else []
     return {"id": row["id"], "state": row["state"], "brief": json.loads(row["brief"]),
             "pages": pages, "edited": [a != b for a, b in zip(pages, initial)],
-            "error": row["error"], "storyId": row["story"]}
+            "error": row["error"], "storyId": row["story"], "history": json.loads(row["history"])}
 
 
 def _plan_pages(body, brief):
@@ -329,7 +331,8 @@ def _plan_route(db, actor, method, match, body):
                                        AND created>=?""", (actor["family"], core.now() - 86400)).fetchone()[0]
                 if starts >= 10:
                     raise core.APIError(429, "story_daily_limit")
-        read_along_entitlements.require_story_slot(db, actor["family"], story)
+        read_along_entitlements.require_story_slot(db, actor["family"], story,
+            units=2 if brief["pageCount"] == 16 else 1, allow_pack=body.get("usePack") is True)
         brief["outline"] = pages
         db.execute("""INSERT INTO read_along_story(id,family,member,request,brief,provider,state,created)
             VALUES (?,?,?,?,?,?,'queued_text',?)""", (story, actor["family"], actor["member"],
@@ -343,7 +346,12 @@ def _plan_route(db, actor, method, match, body):
     elif action == "restore" and state == "discarded":
         db.execute("UPDATE read_along_plan SET state='draft',archived_at=NULL WHERE id=?", (identifier,))
     elif (action == "retry" and state == "failed") or (action == "regenerate" and state == "draft"):
-        db.execute("UPDATE read_along_plan SET state='queued',error=NULL WHERE id=?", (identifier,))
+        history = json.loads(row["history"])
+        if action == "regenerate":
+            current = _plan_pages(body if "pages" in body else {"pages": json.loads(row["pages"])}, json.loads(row["brief"]))
+            history = [current] + [old for old in history if old != current][:4]
+        db.execute("UPDATE read_along_plan SET state='queued',history=?,error=NULL WHERE id=?",
+                   (json.dumps(history), identifier))
     else:
         raise core.APIError(409, "story_state_conflict")
     return 200, _plan_json(_find_plan(db, actor, identifier))
@@ -365,7 +373,17 @@ def plan_worker(db, provider=None):
             raise core.APIError(409, "story_provider_mode_changed")
         engine = provider if provider is not None else configured_provider()
         brief = json.loads(row["brief"])
-        lines = family_story.outline(brief) if "template" in brief else engine.outline(brief)
+        context = dict(brief)
+        previous = json.loads(row["history"])
+        if "template" in brief:
+            prior = db.execute("""SELECT pages FROM read_along_plan WHERE member=? AND id<>? AND pages IS NOT NULL
+                AND json_extract(brief,'$.template')=? ORDER BY rowid DESC LIMIT 5""",
+                (row["member"], row["id"], brief["template"])).fetchall()
+            prior = [json.loads(item[0]) for item in prior]
+            context.update(previous=(previous + prior)[:5], motif=(len(previous) + len(prior)) % 6)
+        lines = engine.outline(context)
+        if "template" in brief and lines in previous:
+            raise core.APIError(422, "outline_duplicate")
         pages = json.dumps(_plan_pages({"pages": lines}, brief), ensure_ascii=False)
         with voice.write_transaction(db):
             db.execute("""UPDATE read_along_plan SET state='draft',pages=?,original_pages=?,lease=NULL,due=NULL
@@ -775,7 +793,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
             batch[index] = image
             if len(batch) == len(pages):
                 sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
-                criteria = ("Review eight panels left to right in two rows. Check the same child throughout, "
+                criteria = (f"Review {len(pages)} panels left to right in rows of four. Check the same child throughout, "
                             "scene continuity, no repeated panels, no text, and safety. " +
                             json.dumps(pages, ensure_ascii=False))
                 with voice.write_transaction(db):

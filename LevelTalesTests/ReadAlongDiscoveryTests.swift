@@ -311,3 +311,19 @@ extension ReadAlongDiscoveryTests {
         }
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testFamilyLengthsAndIdeas() throws {
+        XCTAssertEqual([20,40,60].map { FamilyLength.suggested(months: $0) }, [8,12,16])
+        XCTAssertEqual([8,12,16].map { FamilyLength.units($0) }, [1,1,2])
+        #if DEBUG
+        let item = try XCTUnwrap(FamilyScenario.all.first)
+        for count in [8,12,16] {
+            let book = PreviewStory(scenario: item, english: false, portrait: 0, count: count)
+            let next = PreviewStory(scenario: item, english: false, portrait: 0, count: count, variant: 1)
+            XCTAssertEqual(book.pages.count, count)
+            XCTAssertNotEqual(book.pages.first?.text, next.pages.first?.text)
+        }
+        #endif
+    }
+}

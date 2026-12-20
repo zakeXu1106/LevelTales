@@ -70,6 +70,7 @@ private struct ReadAlongOutline: Decodable, Identifiable {
     let state: String
     let error: String?
     let storyId: String?
+    let history: [[String]]?
 
     var running: Bool { ["queued", "running"].contains(state) }
 }
@@ -88,7 +89,8 @@ struct ReadAlongStudioView: View {
     @State private var theme = ""
     @State private var character = ""
     @State private var language = "zh-Hans"
-    @State private var pageCount = 8
+    @State private var pageCount = 12
+    @State private var interests = [String]()
     @State private var providerDisclosure = false
     @State private var removing: ReadAlongArchiveEntry?
     @State private var restoreStatus: String?
@@ -132,11 +134,13 @@ struct ReadAlongStudioView: View {
 
     private var serviceView: some View {
         studioLifecycle
-        .navigationTitle(plan != nil ? "审核大纲" : (libraryFirst ? "我的作品与进度" : "AI 生成一本"))
+        .navigationTitle(plan != nil ? "故事预览" : (libraryFirst ? "我的作品与进度" : "AI 生成一本"))
         .task(id: outlineTaskID) { await monitorOutline() }
         .privacySensitive()
         .task(id: client.isParentSession) {
             guard client.isParentSession else { return }
+            pageCount = FamilyLength.suggested(months: store.ageMonths)
+            interests = UserDefaults.standard.stringArray(forKey: portraitKey + ".tags") ?? []
             portrait = UserDefaults.standard.integer(forKey: portraitKey)
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
@@ -244,7 +248,7 @@ struct ReadAlongStudioView: View {
                         }
                     }
                 }
-                if !libraryFirst { cloudLibrary }
+                if !libraryFirst { CottageSamples(); cloudLibrary }
                 if !jobs.isEmpty {
                     Section("我的创作") {
                         ForEach(jobs) { previous in
@@ -268,8 +272,22 @@ struct ReadAlongStudioView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
                 if entry.state == "draft" {
-                    Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架扣 1 本，失败释放名额。")
+                    Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                if entry.state == "draft" {
+                    Button("换一个故事创意 · 免费") {
+                        run { showOutline(try await sendPlan("/" + entry.id + "/regenerate", ["pages": outlinePages])) }
+                    }.disabled(operation != nil)
+                }
+                if !entry.running, let history = entry.history, !history.isEmpty {
+                    Menu("之前的大纲 · 最近五版") {
+                        ForEach(history.indices, id: \.self) { slot in
+                            Button("第 \(slot+1) 版前 · " + (history[slot].first ?? "")) {
+                                outlinePages = history[slot]
+                            }
+                        }
+                    }.disabled(entry.state != "draft")
                 }
                 if entry.running { ProgressView("正在准备每页情节") }
                 if entry.state == "failed" {
@@ -281,9 +299,6 @@ struct ReadAlongStudioView: View {
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if entry.state == "draft" {
-                    Button("恢复模板大纲 · 免费") {
-                        run { showOutline(try await sendPlan("/" + entry.id + "/regenerate")) }
-                    }.disabled(operation != nil)
                     Button("归档并返回参数") {
                         run {
                             _ = try await sendPlan("/" + entry.id + "/archive", ["pages": outlinePages])
@@ -329,15 +344,18 @@ struct ReadAlongStudioView: View {
 
     @ViewBuilder private func outlineConfirmation(_ entry: ReadAlongOutline) -> some View {
         if entry.state == "draft" || entry.state == "confirmed" {
-            let unit = allowance?.nextSource == "pack" && (allowance?.packRemaining ?? 0) > 0 ? "加购名额" : "名额"
-            let title = entry.state == "confirmed" ? "打开生成进度" : "先画第 1 页 · 暂占 1 个" + unit
+            let units = FamilyLength.units(entry.brief.pageCount)
+            let hasRoom = (allowance?.availableStories ?? 0) >= units
+            let extra = max(0, units - (allowance?.availableStories ?? 0) + (allowance?.packRemaining ?? 0))
+            let hint = extra > 0 ? "（含加购 \(extra) 个）" : ""
+            let title = entry.state == "confirmed" ? "打开生成进度" : (hasRoom ? "先画首图 · 暂占 \(units) 个名额" + hint : "需 \(units) 个名额 · 请检查家庭额度")
             Button(title) {
                 run {
                     do { try await confirmOutline(entry) }
                     catch { await loadAllowance(); throw error }
                 }
             }
-            .disabled(operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            .disabled((!hasRoom && entry.state == "draft") || operation != nil || outlinePages.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
             .buttonStyle(SproutButtonStyle(color: .mint, wide: true))
             .padding(18).background(.regularMaterial)
         }
@@ -348,7 +366,7 @@ struct ReadAlongStudioView: View {
         if entry.state == "confirmed" {
             confirmed = entry
         } else {
-            confirmed = try await sendPlan("/" + entry.id + "/confirm", ["pages": outlinePages, "usePack": allowance?.nextSource == "pack" && (allowance?.packRemaining ?? 0) > 0])
+            confirmed = try await sendPlan("/" + entry.id + "/confirm", ["pages": outlinePages, "usePack": (allowance?.packRemaining ?? 0) > 0 && (allowance?.availableStories ?? 0) - (allowance?.packRemaining ?? 0) < FamilyLength.units(entry.brief.pageCount)])
         }
         guard let story = confirmed.storyId else { throw LibraryError.invalidBook }
         showOutline(confirmed)
@@ -475,6 +493,8 @@ struct ReadAlongStudioView: View {
             FamilyChoices(selection: $theme, portrait: Binding(
                 get: { portraitID == nil ? portrait : -1 },
                 set: { portraitID = nil; portrait = $0 }))
+            FamilyFormatPicker(pages: $pageCount, interests: $interests)
+            Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
             FamilyPortraitEditor(client: client, selected: $portraitID)
             TextField("虚构主角名字（选填）", text: $character)
             DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
@@ -507,7 +527,7 @@ struct ReadAlongStudioView: View {
                 run {
                     var input: [String: Any] = [
                         "theme": theme, "template": theme, "portrait": portrait, "language": language,
-                        "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
+                        "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nickname.isEmpty { input["character"] = nickname }
@@ -517,6 +537,10 @@ struct ReadAlongStudioView: View {
                 }
             }
             .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
+        }
+        .onChange(of: interests) {
+            request = UUID()
+            UserDefaults.standard.set(interests, forKey: portraitKey + ".tags")
         }
         .onChange(of: portraitID) { request = UUID() }
         .onChange(of: portrait) {
@@ -992,6 +1016,7 @@ struct ReadAlongStudioView: View {
         switch error {
         case "content_safety_rejected", "content_exceeds_age_band":
             "故事未通过内容或适龄检查，无法进入儿童书架。"
+        case "outline_duplicate": "新创意与之前太像，请重试或找回上一版。"
         case "art_budget": "本书已达到插画制作上限，请放弃本次制作或联系家长支持。"
         case "art_check": "画面和故事不一致，请重试这一页。"
         case "art_unsafe": "画面未通过安全检查，已拦截。"
@@ -1224,5 +1249,91 @@ private struct FamilyPortraitEditor: View {
             choice = nil
             message = nil
         } catch { message = "操作未完成，请检查连接后再试。" }
+    }
+}
+
+struct FamilyFormatPicker: View {
+    @Binding var pages: Int
+    @Binding var interests: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("故事长度", selection: $pages) {
+                ForEach([8,12,16], id: \.self) { Text("\($0) 页").tag($0) }
+            }.pickerStyle(.segmented)
+            Text("宝贝喜欢什么？可跳过，最多选三项").font(.subheadline.bold())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 75))]) {
+                ForEach(FamilyLength.tags, id: \.self) { tag in
+                    let active = interests.contains(tag)
+                    Button {
+                        if active { interests.removeAll { $0 == tag } }
+                        else if interests.count < 3 { interests.append(tag) }
+                    } label: {
+                        Text((active ? "✓ " : "") + tag).font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(active ? SproutTheme.day.mint : SproutTheme.day.secondarySurface, in: Capsule())
+                    }.buttonStyle(.plain).disabled(!active && interests.count >= 3)
+                }
+            }
+        }
+    }
+}
+
+struct CottageSamples: View {
+    @State private var sample: CottageSample?
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("官方样书 · 翻一翻").font(.headline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(CottageSample.examples) { book in
+                        Button { sample = book } label: {
+                            VStack(alignment: .leading) {
+                                sampleArt(book, 0)
+                                Text(book.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                            }.frame(width: 154)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }.sheet(item: $sample) { SampleReader(book: $0) }
+    }
+}
+
+private func sampleArt(_ book: CottageSample, _ index: Int) -> some View {
+    Group {
+        if let url = ReadAlongBook.media(book.image(index)), let art = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: art).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+private struct SampleReader: View {
+    let book: CottageSample
+    @Environment(\.dismiss) private var dismiss
+    @State private var page = 0
+    @State private var speaker = AVSpeechSynthesizer()
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Button("关闭") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
+                Text(book.title).font(.title.bold())
+                sampleArt(book, page)
+                Text(book.lines[page]).font(.title3).lineSpacing(6)
+                HStack(spacing: 18) {
+                    Button("上一页") { page -= 1 }.disabled(page == 0)
+                    Text("\(page+1) / 8")
+                    Button("下一页") { page += 1 }.disabled(page == 7)
+                }.buttonStyle(.bordered)
+                Button("本机试听这一页") {
+                    speaker.stopSpeaking(at: .immediate)
+                    let line = AVSpeechUtterance(string: book.lines[page])
+                    line.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+                    line.rate = 0.43
+                    speaker.speak(line)
+                }.buttonStyle(ReadAlongJelly(tone: .honey))
+            }.padding(22)
+        }.background(SproutTheme.day.background).foregroundStyle(SproutTheme.day.ink)
+        .onChange(of: page) { speaker.stopSpeaking(at: .immediate) }
+        .onDisappear { speaker.stopSpeaking(at: .immediate) }
     }
 }

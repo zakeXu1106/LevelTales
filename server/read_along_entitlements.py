@@ -15,6 +15,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS family_monthly (
     family TEXT PRIMARY KEY REFERENCES family(id), offset_hours INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS story_second_unit (
+    story TEXT PRIMARY KEY REFERENCES read_along_story(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    source TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS story_funding (
     story TEXT PRIMARY KEY REFERENCES read_along_story(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
     source TEXT NOT NULL
@@ -85,7 +89,7 @@ def snapshot(db, family):
            OR (s.state='audio' AND j.status IN ('queued','running','retry_wait')) OR (s.state='system_audio' AND a.state IN ('queued','running'))),0) AS reserved
         FROM read_along_story s LEFT JOIN voice_job j ON j.id=s.audio_job
         LEFT JOIN story_system_job a ON a.story=s.id
-        LEFT JOIN story_funding f ON f.story=s.id
+        LEFT JOIN (SELECT * FROM story_funding UNION ALL SELECT * FROM story_second_unit) f ON f.story=s.id
         WHERE s.family=? GROUP BY COALESCE(f.source,'legacy')
     """, (family,)).fetchall()
     granted = db.execute("SELECT COALESCE(SUM(units),0) FROM family_pack WHERE family=? AND revoked=0",
@@ -119,13 +123,21 @@ def snapshot(db, family):
             "bundledVoice": paid}
 
 
-def require_story_slot(db, family, story=None):
+def require_story_slot(db, family, story=None, units=None, allow_pack=True):
     info = snapshot(db, family)
-    if info["storiesUsed"] + info["storiesReserved"] >= info["storyLimit"]:
+    if units is None:
+        units = 2 if db.execute("SELECT 1 FROM story_second_unit WHERE story=?", (story,)).fetchone() else 1
+    available = info["storyLimit"] - info["storiesUsed"] - info["storiesReserved"]
+    if units > available:
         raise core.APIError(403, "read_along_story_limit")
+    regular = available - info["packRemaining"]
+    if units > regular and not allow_pack:
+        raise core.APIError(409, "pack_confirmation_required")
     if story:
-        db.execute("""INSERT INTO story_funding VALUES (?,?) ON CONFLICT(story)
-                      DO UPDATE SET source=excluded.source""", (story, info["nextSource"]))
+        for idx, table in enumerate(("story_funding", "story_second_unit")[:units]):
+            db.execute(f"""INSERT INTO {table} VALUES (?,?) ON CONFLICT(story)
+                          DO UPDATE SET source=excluded.source""",
+                       (story, info["nextSource"] if idx < regular else "pack"))
 
 
 def charge_audio_redo(db, family, story, request):
