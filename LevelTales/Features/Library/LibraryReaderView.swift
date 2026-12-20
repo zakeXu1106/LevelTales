@@ -19,12 +19,10 @@ struct LibraryReaderView: View {
     let bedtimeMinutes: Int?
     let quietBedtime: Bool
     @State private var ritualFinished = false
-    @State private var ritualGreeted = false
-    @State private var goodnightClip: Data?
+    @State private var ambience: AVAudioPlayer?
     @State private var coverageStart: Double?
     @State private var coverageFromSpeech = false
     @State private var goodnightAudio = FamilyPageAudio()
-    @State private var goodnightDevice = DevicePageNarrator()
     @State private var didAutoplay = false
     @State private var queuedBook: LibraryBook?
     @State private var queue = ReadAlongQueue()
@@ -187,6 +185,7 @@ struct LibraryReaderView: View {
             nowPlaying.disconnect()
             save()
         }
+        .onChange(of: sleepMode) { syncAmbience() }
         .onChange(of: hasCatalogAccess) { _, allowed in
             if !allowed { stopGoodnightAudio(); stopAudio(); nowPlaying.disconnect(); bedtimeScreen = false }
         }
@@ -195,7 +194,6 @@ struct LibraryReaderView: View {
             if new != .active && !sleepMode && !readAlong { stopAudio(); save(); verified = nil }
         }
         .onChange(of: client.editionChange) {
-            goodnightClip = nil
             stopGoodnightAudio()
             if let edition = cachedPlaybackEdition, client.cachedPage(edition: edition, page: page + 1) == nil {
                 if readAlong {
@@ -208,7 +206,6 @@ struct LibraryReaderView: View {
             }
         }
         .onChange(of: client.generation) {
-            goodnightClip = nil
             stopGoodnightAudio()
             stopAudio()
             nowPlaying.disconnect()
@@ -801,20 +798,37 @@ struct LibraryReaderView: View {
             }
     }
 
-    private func sayGoodnight(_ clip: Data?) async {
-        guard !Task.isCancelled, !sleepPlayback.interrupted else { return }
-        if let clip {
-            do { try await goodnightAudio.playClip(clip); return }
-            catch is CancellationError { return }
-            catch {}
+    private func playClosing(edition: String?) async {
+        guard sleepMode, readAlong, scope == nil, let profile = store.family?.profileID,
+              !Task.isCancelled, !sleepPlayback.interrupted else { return }
+        let preferences = ReadAlongLocalPreferences(profile: profile)
+        let clip: Data?
+        switch preferences.closingVoice {
+        case "local": clip = try? Data(contentsOf: preferences.goodnightFile)
+        case "family":
+            guard let edition, !ProductScope.current.localPreview else { return }
+            clip = try? await client.goodnight(edition: edition, page: page + 1)
+        default: return
         }
-        if readAlong && temporaryBuiltIn != book.versionID { return }
-        try? await goodnightDevice.speak("晚安，" + goodnightName, language: "zh-CN", volume: 0.25)
+        guard let clip, profile == store.family?.profileID, !Task.isCancelled, !sleepPlayback.interrupted else { return }
+        try? await goodnightAudio.playClip(clip)
     }
 
     private func stopGoodnightAudio() {
         goodnightAudio.stop()
-        goodnightDevice.stop()
+    }
+
+    private func syncAmbience() {
+        ambience?.stop()
+        ambience = nil
+        guard readAlong, scope == nil, !sleepMode, playbackID != nil, let profile = store.family?.profileID,
+              ReadAlongLocalPreferences(profile: profile).ambience,
+              let file = ReadAlongBook.media("Cottage/breeze.wav"),
+              let breeze = try? AVAudioPlayer(contentsOf: file) else { return }
+        breeze.volume = 0.12
+        breeze.numberOfLoops = -1
+        breeze.play()
+        ambience = breeze
     }
 
     private var bedtimeDisplay: some View {
@@ -849,6 +863,8 @@ struct LibraryReaderView: View {
             try await Task.sleep(until: deadline.advanced(by: .seconds(-SleepPlaybackState.fadeSeconds)), clock: .continuous)
             guard sleepDeadline == deadline else { return }
             let remaining = ContinuousClock.now.duration(to: deadline).components
+            goodnightAudio.fadeOut(over: max(0, Double(remaining.seconds)))
+            ambience?.setVolume(0, fadeDuration: max(0, Double(remaining.seconds)))
             familyAudio.fadeOut(over: max(0, Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18))
             try await Task.sleep(until: deadline, clock: .continuous)
             guard sleepDeadline == deadline else { return }
@@ -1172,6 +1188,7 @@ struct LibraryReaderView: View {
         familyNarrationBlocked = false
         preparingAudio = true
         let background = bedtime || readAlong
+        goodnightAudio.fadeDeadline = nil
         if sleepDeadline == nil { familyAudio.fadeDeadline = nil }
         playbackID = id
         audioError = nil
@@ -1180,6 +1197,7 @@ struct LibraryReaderView: View {
         playback = Task {
             defer {
                 if playbackID == id {
+                    ambience?.stop()
                     recordListening(ending: true)
                     playback = nil
                     playbackID = nil
@@ -1211,14 +1229,8 @@ struct LibraryReaderView: View {
                     }
                 }
                 prepareTimings(edition)
-                if bedtimeMinutes != nil && !quietBedtime && !ritualGreeted {
-                    ritualGreeted = true
-                    if let edition {
-                        goodnightClip = try? await client.goodnight(edition: edition, page: page + 1)
-                    }
-                    try Task.checkCancellation()
-                    await sayGoodnight(goodnightClip)
-                }
+                try Task.checkCancellation()
+                syncAmbience()
                 repeat {
                     try Task.checkCancellation()
                     if let scope {
@@ -1289,7 +1301,6 @@ struct LibraryReaderView: View {
                             selectedEdition = nil
                             narrations = []
                             hasChosenNarration = true
-                            goodnightClip = nil
                             temporaryNarration = false
                             approvedPageUnavailable = false
                             resumeSentence = nil
@@ -1320,19 +1331,13 @@ struct LibraryReaderView: View {
                             prepareTimings(edition)
                             continue
                         }
+                        ambience?.stop()
+                        if background { nowPlaying.disconnect() }
+                        if bedtimeMinutes != nil { ritualFinished = true }
+                        await playClosing(edition: edition)
+                        try Task.checkCancellation()
                         sleepDeadline = nil
                         sleepMinutes = 0
-                        if background { nowPlaying.disconnect() }
-                        if bedtimeMinutes != nil {
-                            ritualFinished = true
-                            if !quietBedtime {
-                                if let edition {
-                                    goodnightClip = try? await client.goodnight(edition: edition, page: page + 1)
-                                } else { goodnightClip = nil }
-                                try Task.checkCancellation()
-                                await sayGoodnight(goodnightClip)
-                            }
-                        }
                         return
                     case let .advance(next):
                         if readAlong, scope == nil, playedFromStart { visit?.heardWholePage = true }
@@ -1559,7 +1564,6 @@ struct LibraryReaderView: View {
 
     private func showFamilyNarrationRecovery() {
         saveAudioCoverage()
-        goodnightClip = nil
         stopGoodnightAudio()
         bedtimeScreen = false
         revealBedtimeOnPlayback = false
@@ -1608,6 +1612,8 @@ struct LibraryReaderView: View {
     }
 
     private func stopAudio(pause: Bool = false, keepSession: Bool = false) {
+        ambience?.stop()
+        stopGoodnightAudio()
         saveAudioCoverage()
         recordListening(ending: true)
         preparingAudio = false

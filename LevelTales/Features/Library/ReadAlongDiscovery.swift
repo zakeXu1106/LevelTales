@@ -260,6 +260,9 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
+        try? FileManager.default.removeItem(at: goodnightFile)
+        preferences.removeObject(forKey: activityKey + ".breeze")
+        preferences.removeObject(forKey: activityKey + ".ending")
         for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
@@ -534,5 +537,29 @@ extension ReadAlongLocalPreferences {
             return value
         }
         nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".look") }
+    }
+}
+
+extension ReadAlongActivity {
+    func monthSummary(at date: Date = .now, calendar: Calendar = .current) -> (days: Int, books: Int, repeats: Int) {
+        let byBook = (completions ?? [:]).values.map { days in
+            Set(days.filter { $0 <= date && calendar.isDate($0, equalTo: date, toGranularity: .month) })
+        }.filter { !$0.isEmpty }
+        return (Set(byBook.flatMap { $0 }).count, byBook.count, byBook.reduce(0) { $0 + $1.count - 1 })
+    }
+}
+
+extension ReadAlongLocalPreferences {
+    var goodnightFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("LevelTales/Goodnight/" + profile.uuidString + ".m4a")
+    }
+    var ambience: Bool {
+        get { preferences.bool(forKey: activityKey + ".breeze") }
+        nonmutating set { preferences.set(newValue, forKey: activityKey + ".breeze") }
+    }
+    var closingVoice: String {
+        get { preferences.string(forKey: activityKey + ".ending") ?? "off" }
+        nonmutating set { preferences.set(newValue, forKey: activityKey + ".ending") }
     }
 }

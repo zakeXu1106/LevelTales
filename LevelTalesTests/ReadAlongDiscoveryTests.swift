@@ -351,3 +351,30 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(log.starCount, 8)
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testMonthAndPrivateAudioPreferences() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = ReadAlongLocalPreferences(profile: UUID(), preferences: defaults)
+        let b = ReadAlongLocalPreferences(profile: UUID(), preferences: defaults)
+        a.closingVoice = "local"
+        a.ambience = true
+        XCTAssertEqual(b.closingVoice, "off")
+        XCTAssertFalse(b.ambience)
+        XCTAssertNotEqual(a.goodnightFile, b.goodnightFile)
+        var log = ReadAlongActivity()
+        let calendar = Calendar.current
+        let start = try XCTUnwrap(calendar.dateInterval(of: .month, for: Date())?.start)
+        let next = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: start))
+        log.completions = [UUID(): [start.addingTimeInterval(-86400), start, next], UUID(): [start]]
+        let month = log.monthSummary(at: next)
+        XCTAssertEqual(month.days, 2)
+        XCTAssertEqual(month.books, 2)
+        XCTAssertEqual(month.repeats, 1)
+        a.clear()
+        XCTAssertFalse(a.ambience)
+        XCTAssertEqual(a.closingVoice, "off")
+    }
+}

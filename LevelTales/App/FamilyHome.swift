@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct FamilyHome: View {
@@ -104,6 +105,12 @@ struct FamilyHome: View {
                 let preferences = ReadAlongLocalPreferences(profile: profile)
                 NavigationLink("亲子共读记录") { ReadAlongCoReadingHistory(preferences: preferences) }
                 LabeledContent("已收集故事星", value: String(preferences.activity.starCount))
+                NavigationLink("我的晚安录音与共读声音") { FamilyClosingSettings(preferences: preferences) }
+                let month = preferences.activity.monthSummary()
+                Section("本月陪伴") {
+                    Text("听完故事 \(month.days) 天 · 共 \(month.books) 本 · 跨日重听 \(month.repeats) 次")
+                    Text("按本机听完的日期统计，同一天同一本只记一次。").font(.caption)
+                }
             }
         }
         .navigationTitle("家长空间")
@@ -424,5 +431,158 @@ struct FamilyHome: View {
             }
         }
         return saveAdventure(progress)
+    }
+}
+
+private struct FamilyClosingSettings: View {
+    let preferences: ReadAlongLocalPreferences
+    @EnvironmentObject private var parent: ParentSession
+    @Environment(\.scenePhase) private var phase
+    @State private var choice = "off"
+    @State private var breeze = false
+    @State private var consent = false
+    @State private var hasClip = false
+    @State private var message = ""
+    @State private var recorder: AVAudioRecorder?
+    @State private var listen: AVAudioPlayer?
+    @State private var draft: Data?
+    @State private var capture: Task<Void, Never>?
+
+    var body: some View {
+        Form {
+            Section("睡前播完最后一本") {
+                Picker("晚安方式", selection: $choice) {
+                    Text("安静结束").tag("off")
+                    if hasClip { Text("我的原声").tag("local") }
+                    if !ProductScope.current.localPreview { Text("已授权的家人旁白").tag("family") }
+                }
+                Text("只在自然播完时说晚安。定时结束、打断或所选声音不可用时保持安静。").font(.footnote)
+            }
+            Section("录一句晚安 · 5 至 30 秒") {
+                Toggle("我同意录下自己的声音，仅存本机，随时可删", isOn: $consent)
+                    .disabled(capture != nil)
+                if recorder != nil {
+                    Button("停止录制") { finish() }
+                } else {
+                    Button("开始录音") { start() }.disabled(!consent || capture != nil)
+                }
+                if draft != nil || hasClip {
+                    Button(draft == nil ? "试听原声" : "试听新录音") { play() }
+                    Button("停止试听") { listen?.stop() }
+                    if let draft {
+                        Button("保存并用于睡前（替换旧录音）") { save(draft) }
+                        Button("丢弃新录音") { listen?.stop(); self.draft = nil }
+                    } else {
+                        Button("删除本机晚安录音", role: .destructive) { removeClip() }
+                    }
+                }
+                if !message.isEmpty { Text(message).font(.footnote) }
+            }.disabled(recorder != nil && !parent.isOpen)
+            Section("看图共读") {
+                Toggle("播放轻风环境声", isOn: $breeze)
+                Text("仅跟随共读旁白播放，睡前模式自动关闭。").font(.caption)
+            }
+        }
+        .navigationTitle("家的声音")
+        .onAppear {
+            hasClip = FileManager.default.fileExists(atPath: preferences.goodnightFile.path)
+            choice = preferences.closingVoice
+            breeze = preferences.ambience
+        }
+        .onChange(of: choice) { preferences.closingVoice = choice }
+        .onChange(of: breeze) { preferences.ambience = breeze }
+        .onDisappear { cleanUp() }
+        .onChange(of: phase) { if phase == .background { cleanUp() } }
+        .onChange(of: parent.isOpen) { if !parent.isOpen { cleanUp() } }
+    }
+
+    private func start() {
+        listen?.stop()
+        draft = nil
+        capture = Task { @MainActor in
+            parent.refresh()
+            guard parent.isOpen && consent else { capture = nil; return }
+            let allowed = await AVAudioApplication.requestRecordPermission()
+            if Task.isCancelled { return }
+            parent.refresh()
+            guard allowed, parent.isOpen else { message = "请确认家长身份并允许使用麦克风。"; capture = nil; return }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playAndRecord, mode: .default, options: .defaultToSpeaker)
+                try session.setActive(true)
+                let device = try AVAudioRecorder(url: file, settings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1
+                ])
+                guard device.record(forDuration: 30) else { throw CocoaError(.fileWriteUnknown) }
+                recorder = device
+                message = "正在录音，30 秒后自动停止。"
+                try? await Task.sleep(for: .seconds(30))
+                if !Task.isCancelled { finish() }
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                cleanUp()
+                message = "录制失败，请检查麦克风后重试。"
+            }
+        }
+    }
+
+    private func finish() {
+        guard let recorder else { return }
+        recorder.stop()
+        let data = try? Data(contentsOf: recorder.url)
+        cleanUp()
+        guard let data, let player = try? AVAudioPlayer(data: data), (5...30.1).contains(player.duration)
+        else { message = "请录制 5 到 30 秒的晚安。"; return }
+        draft = data
+        message = "先试听，满意再保存。"
+    }
+
+    private func play() {
+        do {
+            let data = try draft ?? Data(contentsOf: preferences.goodnightFile)
+            let player = try AVAudioPlayer(data: data)
+            guard player.play() else { throw CocoaError(.fileReadUnknown) }
+            listen = player
+        } catch { message = "暂时无法试听，请重新录制。" }
+    }
+
+    private func save(_ data: Data) {
+        parent.refresh()
+        guard parent.isOpen && consent else { message = "请先确认录音授权。"; return }
+        do {
+            let file = preferences.goodnightFile
+            var folder = file.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var settings = URLResourceValues()
+            settings.isExcludedFromBackup = true
+            try folder.setResourceValues(settings)
+            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            draft = nil
+            choice = "local"
+            hasClip = true
+            message = "已保存在这台设备上。"
+        } catch { message = "未能保存，请重试。" }
+    }
+
+    private func removeClip() {
+        listen?.stop()
+        do {
+            try FileManager.default.removeItem(at: preferences.goodnightFile)
+            if choice == "local" { choice = "off" }
+            hasClip = false
+            message = "本机录音已删除。"
+        } catch { message = "删除失败，请重试。" }
+    }
+
+    private func cleanUp() {
+        capture?.cancel()
+        capture = nil
+        recorder?.stop()
+        recorder?.deleteRecording()
+        recorder = nil
+        listen?.stop()
+        draft = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
