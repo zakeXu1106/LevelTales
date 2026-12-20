@@ -327,3 +327,27 @@ extension ReadAlongDiscoveryTests {
         #endif
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testCottageRewardsAndOldActivity() throws {
+        let ids = (0..<4).map { _ in UUID() }
+        var log = ReadAlongActivity()
+        log.stars = [UUID()]
+        log = try JSONDecoder().decode(ReadAlongActivity.self, from: JSONEncoder().encode(log))
+        let today = Calendar.current.startOfDay(for: Date())
+        for (i, id) in ids.enumerated() {
+            XCTAssertEqual(log.record(book: id, revision: id, page: 0, pageCount: 1, from: 0, to: 1,
+                                      now: today, title: "龟兔赛跑", quiet: true), i < 3)
+            XCTAssertFalse(log.record(book: id, revision: id, page: 0, pageCount: 1, from: 0, to: 1, now: today))
+        }
+        XCTAssertEqual(log.starCount, 4)
+        XCTAssertEqual(log.lastSurprise, today)
+        XCTAssertTrue(log.unlocked(try XCTUnwrap(CottageItem.all.first { $0.id == "bunny" }), books: [:]))
+        for n in 1...4 {
+            let day = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: n, to: today))
+            XCTAssertTrue(log.record(book: ids[0], revision: ids[0], page: 0, pageCount: 1, from: 0, to: 1, now: day))
+        }
+        XCTAssertTrue(log.hasMastery)
+        XCTAssertEqual(log.starCount, 8)
+    }
+}

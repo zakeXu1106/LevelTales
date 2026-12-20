@@ -381,6 +381,11 @@ def plan_worker(db, provider=None):
                 (row["member"], row["id"], brief["template"])).fetchall()
             prior = [json.loads(item[0]) for item in prior]
             context.update(previous=(previous + prior)[:5], motif=(len(previous) + len(prior)) % 6)
+            if row["provider"] == "fixture":
+                for i in range(6):
+                    context["motif"] = (len(previous) + len(prior) + i) % 6
+                    if family_story.outline(context) not in context["previous"]:
+                        break
         lines = engine.outline(context)
         if "template" in brief and lines in previous:
             raise core.APIError(422, "outline_duplicate")

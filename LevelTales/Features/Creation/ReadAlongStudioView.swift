@@ -115,6 +115,8 @@ struct ReadAlongStudioView: View {
     @State private var restartRequest = UUID()
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
+    @State private var storyLook = CottageWardrobe()
+    @State private var automaticOutfit = false
     @State private var portrait = 0
     @State private var portraitID: String?
     private static let route = "/read-along/stories"
@@ -141,7 +143,10 @@ struct ReadAlongStudioView: View {
             guard client.isParentSession else { return }
             pageCount = FamilyLength.suggested(months: store.ageMonths)
             interests = UserDefaults.standard.stringArray(forKey: portraitKey + ".tags") ?? []
-            portrait = UserDefaults.standard.integer(forKey: portraitKey)
+            if let profile = store.family?.profileID {
+                storyLook = ReadAlongLocalPreferences(profile: profile).outfit
+                portrait = storyLook.portrait
+            } else { portrait = UserDefaults.standard.integer(forKey: portraitKey) }
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
@@ -495,6 +500,12 @@ struct ReadAlongStudioView: View {
                 set: { portraitID = nil; portrait = $0 }))
             FamilyFormatPicker(pages: $pageCount, interests: $interests)
             Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
+            HStack {
+                if portraitID == nil { CottageAvatar(outfit: storyLook).frame(width: 78) }
+                Toggle("按故事场景搭配衣服", isOn: $automaticOutfit)
+                    .onChange(of: automaticOutfit) { request = UUID() }
+            }
+            Text("默认沿用小屋装扮。新搭配只影响这本书。").font(.footnote)
             FamilyPortraitEditor(client: client, selected: $portraitID)
             TextField("虚构主角名字（选填）", text: $character)
             DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
@@ -529,6 +540,8 @@ struct ReadAlongStudioView: View {
                         "theme": theme, "template": theme, "portrait": portrait, "language": language,
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
+                    input["layers"] = storyLook.layers
+                    input["autoDress"] = automaticOutfit
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nickname.isEmpty { input["character"] = nickname }
                     if let portraitID { input["portraitID"] = portraitID }
@@ -544,6 +557,7 @@ struct ReadAlongStudioView: View {
         }
         .onChange(of: portraitID) { request = UUID() }
         .onChange(of: portrait) {
+            storyLook.portrait = portrait
             portraitID = nil
             request = UUID()
             UserDefaults.standard.set(portrait, forKey: portraitKey)

@@ -233,7 +233,9 @@ struct PreviewStoryStudio: View {
     @State private var variant = 0
     @State private var history = [PreviewStory]()
     @State private var initialized = false
-    @AppStorage("preview.family.portrait") private var portrait = 0
+    @State private var portrait = 0
+    @State private var look = CottageWardrobe()
+    @State private var automaticOutfit = false
     @State private var story: PreviewStory?
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
@@ -264,6 +266,10 @@ struct PreviewStoryStudio: View {
         .onAppear {
             guard !initialized else { return }
             initialized = true
+            if let profile = store.family?.profileID {
+                look = ReadAlongLocalPreferences(profile: profile).outfit
+                portrait = look.portrait
+            }
             length = FamilyLength.suggested(months: store.ageMonths)
             interests = UserDefaults.standard.stringArray(forKey: tagKey) ?? []
         }
@@ -311,6 +317,10 @@ struct PreviewStoryStudio: View {
             }.padding(12).modifier(SproutCard())
 
             FamilyChoices(selection: $scenario, portrait: $portrait)
+            HStack {
+                CottageAvatar(outfit: dressed).frame(width: 84)
+                Toggle("按故事场景搭配衣服", isOn: $automaticOutfit)
+            }
             FamilyFormatPicker(pages: $length, interests: $interests)
             Label("本机体验 · 本地模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
@@ -434,6 +444,13 @@ struct PreviewStoryStudio: View {
         narrator = ""
     }
 
+    private var dressed: CottageWardrobe {
+        var snapshot = look
+        snapshot.portrait = portrait
+        if automaticOutfit { snapshot.worn["衣服"] = ["trip","sleep"].contains(scenario) ? "pajamas" : "cape" }
+        return snapshot
+    }
+
     private func publish(_ draft: PreviewStory) {
         guard let profile = store.family?.profileID, published == nil else { return }
         let scope = StoryIllustrationStore.Scope(profile: profile, book: UUID(), version: UUID())
@@ -441,7 +458,15 @@ struct PreviewStoryStudio: View {
         do {
             for (index, page) in draft.pages.enumerated() {
                 guard let url = ReadAlongBook.media(page.art) else { throw LibraryError.invalidBook }
-                try StoryIllustrationStore.saveReadAlong(Data(contentsOf: url), page: index + 1, in: scope)
+                guard let picture = UIImage(contentsOfFile: url.path) else { throw LibraryError.invalidBook }
+                let frame = Image(uiImage: picture).resizable().scaledToFill()
+                    .frame(width: 960, height: 640).clipped()
+                    .overlay(alignment: index.isMultiple(of: 2) ? .bottomLeading : .bottomTrailing) {
+                        CottageAvatar(outfit: dressed).frame(width: 210).background(.white, in: Circle()).padding(18)
+                    }
+                guard let data = ImageRenderer(content: frame).uiImage?.jpegData(compressionQuality: 0.9)
+                    else { throw LibraryError.invalidBook }
+                try StoryIllustrationStore.saveReadAlong(data, page: index + 1, in: scope)
             }
             let text = draft.pages.enumerated().map { shortPages.contains($0.offset) ? $0.element.outline : $0.element.text }
             try store.publishApproved(bookID: scope.book, versionID: scope.version, title: source.title + " · 体验版",

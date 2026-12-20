@@ -260,7 +260,7 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
-        for key in [playlistKey, narrationKey, activityKey, coReadingKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
 
@@ -380,9 +380,25 @@ struct ReadAlongActivity: Codable {
     var coverage: [UUID: ReadAlongCoverage] = [:]
     var recentDays: [UUID: [Date]] = [:]
     var stars: [UUID] = []
+    // Optional fields preserve the original on-device activity format.
+    var earned: Int?
+    var completions: [UUID: [Date]]?
+    var souvenirs: [UUID: String]?
+    var perDay: [Date: Int]?
+    var lastSurprise: Date?
+    var starCount: Int { earned ?? stars.count }
+    var hasMastery: Bool { completions?.values.contains { $0.count >= 5 } ?? false }
+
+    func unlocked(_ item: CottageItem, books: [UUID: String]) -> Bool {
+        if item.target == -1 { return hasMastery }
+        if item.target > 0 { return item.target <= starCount }
+        return stars.contains { id in
+            (souvenirs?[id] ?? books[id].map(CottageItem.souvenir)) == item.id
+        }
+    }
 
     mutating func record(book: UUID, revision: UUID, page: Int, pageCount: Int, from: Double, to: Double,
-                         now: Date = .now) -> Bool {
+                         now: Date = .now, title: String? = nil, quiet: Bool = false) -> Bool {
         guard (0..<max(0, pageCount)).contains(page), from.isFinite, to.isFinite, from < to else { return false }
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: now)
@@ -392,11 +408,26 @@ struct ReadAlongActivity: Codable {
             return retained.isEmpty ? nil : retained
         }
         if recentDays[book]?.contains(day) != true { recentDays[book, default: []].append(day) }
-        guard !stars.contains(book) else { return false }
+        guard completions?[book]?.contains(day) != true else { return false }
         coverage[revision, default: ReadAlongCoverage()].add(page: page, from: from, to: to)
         guard coverage[revision, default: ReadAlongCoverage()].fraction(pageCount: pageCount) >= 0.95 else { return false }
-        stars.append(book)
+        let oldCount = starCount
+        if completions == nil { completions = [:] }
+        completions?[book, default: []].append(day)
+        if !stars.contains(book) {
+            stars.append(book)
+            if let title {
+                if souvenirs == nil { souvenirs = [:] }
+                souvenirs?[book] = CottageItem.souvenir(title)
+            }
+        }
         coverage.removeValue(forKey: revision)
+        earned = oldCount
+        if perDay == nil { perDay = [:] }
+        guard (perDay?[day] ?? 0) < 3 else { return false }
+        perDay?[day, default: 0] += 1
+        earned = oldCount + 1
+        if quiet { lastSurprise = day }
         return true
     }
 
@@ -446,5 +477,62 @@ struct ReadAlongCoReadingLog: Codable {
 
     var counts: [(day: String, books: Int)] {
         days.map { ($0.key, $0.value.count) }.sorted { $0.day > $1.day }
+    }
+}
+
+struct CottageItem: Identifiable {
+    let id: String
+    let name: String
+    let slot: String
+    let target: Int
+    init(_ id: String, _ name: String, _ slot: String, _ target: Int) {
+        self.id = id; self.name = name; self.slot = slot; self.target = target
+    }
+
+    static let all: [Self] = [
+        .init("pajamas","星星睡衣","衣服",1), .init("slippers","兔子拖鞋","鞋子",3),
+        .init("dino","恐龙帽","帽子",5), .init("turtle","小乌龟","伙伴",8),
+        .init("cape","月亮斗篷","衣服",10), .init("night","星空卧室","房间",15),
+        .init("spacesuit","宇航服","衣服",20), .init("forest","魔法森林","房间",30),
+        .init("crown","故事王冠","帽子",50), .init("bunny","兔耳帽","帽子",0),
+        .init("tiger","小老虎帽","帽子",0), .init("pilot","飞行帽","帽子",0),
+        .init("bird","小黄鸟","伙伴",0), .init("bear","勇气小熊","伙伴",0),
+        .init("bunnyPal","月光兔","伙伴",0), .init("raincoat","阳光雨衣","衣服",0),
+        .init("boots","雨靴","鞋子",0), .init("skates","流星鞋","鞋子",0),
+        .init("shoes","冠军鞋","鞋子",-1)
+    ]
+
+    static func souvenir(_ title: String) -> String {
+        if title.contains("龟兔") || title.contains("Tortoise") { return "bunny" }
+        if title.contains("虎") || title.contains("Lion") { return "tiger" }
+        if title.contains("乌鸦") || title.contains("Crow") { return "boots" }
+        if title.contains("月") { return "bunnyPal" }
+        if title.contains("猪") || title.contains("Pigs") { return "pilot" }
+        if title.contains("Duckling") || title.contains("Hen") { return "bird" }
+        if title.contains("Sun") { return "raincoat" }
+        if title.contains("龙") { return "skates" }
+        return "bear"
+    }
+}
+
+struct CottageWardrobe: Codable {
+    var portrait = 0
+    var worn: [String: String] = [:]
+    var layers: [String] {
+        ["衣服","帽子","鞋子","伙伴"].compactMap { worn[$0] }
+    }
+    mutating func toggle(_ item: CottageItem) {
+        worn[item.slot] = worn[item.slot] == item.id ? nil : item.id
+    }
+}
+
+extension ReadAlongLocalPreferences {
+    var outfit: CottageWardrobe {
+        get {
+            guard let data = preferences.data(forKey: activityKey + ".look"),
+                  let value = try? JSONDecoder().decode(CottageWardrobe.self, from: data) else { return .init() }
+            return value
+        }
+        nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".look") }
     }
 }

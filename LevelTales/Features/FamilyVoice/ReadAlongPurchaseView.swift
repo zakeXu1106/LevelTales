@@ -77,7 +77,7 @@ struct ReadAlongPurchaseView: View {
                     NavigationLink("连接家庭账号") { FamilyVoiceView() }
                 }
             }
-            if let allowance, allowance.paid, allowance.availableStories == 0, allowance.packRemaining != nil {
+            if let allowance, allowance.paid, allowance.availableStories < 2, allowance.packRemaining != nil {
                 Section("加购绘本 · 不随月份清零") {
                     if packs.isEmpty { Text("暂时没有可用的次数包") }
                     ForEach(packs, id: \.id) { pack in

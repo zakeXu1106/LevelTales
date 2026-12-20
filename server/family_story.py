@@ -13,6 +13,10 @@ STYLE = ("Original warm matte 3D clay miniature picture book, soft tactile felt 
          "Follow the scene, not the reference pose. Do not add absent characters.")
 
 
+SLOTS = ("pajamas cape raincoat spacesuit", "bunny tiger pilot crown dino",
+         "boots slippers shoes skates", "bunnyPal turtle bear bird")
+
+
 def configure(options, body):
     key = body.get("template")
     if key is None and os.getenv("LEVELTALES_STORY_PROVIDER", "fixture") == "fixture":
@@ -25,7 +29,14 @@ def configure(options, body):
     if (not isinstance(interests, list) or len(interests) > 3 or
             any(tag not in ("恐龙", "太空", "火车", "动物", "海洋", "魔法", "森林", "彩虹") for tag in interests)):
         raise core.APIError(422, "invalid_interests")
-    options["interests"] = interests
+    layers = body.get("layers", [])
+    auto = body.get("autoDress", False)
+    if type(auto) is not bool or not isinstance(layers, list) or len(layers) > 4:
+        raise core.APIError(422, "invalid_outfit")
+    ordered = [item for slot in SLOTS for item in slot.split() if item in layers]
+    if len(ordered) != len(layers) or any(sum(it in ordered for it in s.split()) > 1 for s in SLOTS):
+        raise core.APIError(422, "invalid_outfit")
+    options.update(interests=interests, layers=ordered, autoDress=auto)
     options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=1)
     return options
 
@@ -57,6 +68,25 @@ def outline(brief):
 def reference(brief):
     if brief["referenceVersion"] != 1:
         raise core.APIError(409, "reference_version")
+    if brief.get("layers"):
+        from io import BytesIO
+        from PIL import Image
+        folder = ROOT.parent / "Cottage"
+        child = brief["portrait"]
+        if child not in (0, 1, 2):
+            raise core.APIError(422, "invalid_outfit")
+        with Image.open(folder / f"kid{int(child)}.png") as base:
+            image = base.convert("RGBA")
+        for key in brief["layers"]:
+            if not any(key in s.split() for s in SLOTS):
+                raise core.APIError(422, "invalid_outfit")
+            with Image.open(folder / (key + ".png")) as layer:
+                image.alpha_composite(layer.convert("RGBA"))
+        background = Image.new("RGB", image.size, "white")
+        background.paste(image, mask=image.getchannel("A"))
+        data = BytesIO()
+        background.save(data, "JPEG", quality=93)
+        return data.getvalue()
     return (ROOT / f'kid{brief["portrait"]}-0.jpg').read_bytes()
 
 
@@ -64,7 +94,10 @@ def scene(brief, page, pages):
     rule = ""
     if brief["template"] == "trip" and page > len(pages) // 2:
         rule = "Father is away. Never show him in this room, even if mentioned."
-    return json.dumps({"look": "match reference" if brief.get("portraitID") else LOOKS[brief["portrait"]], "page": page, "requiredScene": pages[page-1],
+    rule += (" Adapt clothing to setting, preserving identity and companion." if brief.get("autoDress")
+             else " Retain the same outfit across pages.")
+    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else LOOKS[brief["portrait"]],
+                       "wardrobeAndCompanion": brief.get("layers", []), "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},
                       ensure_ascii=False)
 

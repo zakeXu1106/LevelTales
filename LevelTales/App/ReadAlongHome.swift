@@ -14,6 +14,7 @@ struct ReadAlongHome<Parent: View>: View {
     @StateObject private var editions = ReadAlongEditions()
     @ObservedObject private var client = FamilyVoiceClient.shared
     @State private var editorial = ReadAlongEditorial()
+    @State private var outfit = CottageWardrobe()
     @State private var activity = ReadAlongActivity()
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -135,6 +136,22 @@ struct ReadAlongHome<Parent: View>: View {
                     StoryGardenLink(books: books.filter { $0.isOriginalReadAlong },
                                     trial: !client.fullCatalogAccess)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
+                if let profile = store.family?.profileID {
+                    NavigationLink { ReadAlongStars(profile: profile, books: books) } label: {
+                        HStack {
+                            SproutMascot(pose: .cheer, size: 46)
+                            VStack(alignment: .leading) {
+                                Text("我的故事小屋").font(.headline)
+                                if let day = activity.lastSurprise, day < Calendar.current.startOfDay(for: Date()) {
+                                    Text("昨晚的星星来啦").font(.caption)
+                                } else { Text("换装 · 伙伴 · 纪念册").font(.caption) }
+                            }
+                            Spacer()
+                            Label(String(activity.starCount), systemImage: "star.fill")
+                            Image(systemName: "chevron.right")
+                        }.padding(12).background(.white, in: RoundedRectangle(cornerRadius: 22))
+                    }.buttonStyle(.plain)
+                }
                 HStack(spacing: 12) {
                     NavigationLink {
                         ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
@@ -171,7 +188,12 @@ struct ReadAlongHome<Parent: View>: View {
 
     private func header(evening: Bool) -> some View {
         HStack(spacing: 10) {
-            SproutMascot(pose: evening ? .sleep : .wave, size: 62)
+            if let profile = store.family?.profileID {
+                NavigationLink { ReadAlongStars(profile: profile, books: books) } label: {
+                    CottageAvatar(outfit: outfit).frame(width: 66, height: 66)
+                        .background(SproutTheme.day.sky, in: Circle())
+                }.buttonStyle(.plain).accessibilityLabel("我的故事小屋")
+            } else { SproutMascot(pose: evening ? .sleep : .wave, size: 62) }
             VStack(alignment: .leading, spacing: 3) {
                 Text("小芽伴读").font(SproutTheme.meta).foregroundStyle(accent)
                 Text(evening ? "晚安，今晚听什么？" : "一起听故事")
@@ -357,8 +379,8 @@ struct ReadAlongHome<Parent: View>: View {
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain)
                 NavigationLink {
-                    ReadAlongStars(activity: activity, books: books)
-                } label: { shortcut("故事星", icon: "star", theme: theme) }.buttonStyle(.plain)
+                    if let profile = store.family?.profileID { ReadAlongStars(profile: profile, books: books) }
+                } label: { shortcut("故事小屋", icon: "star", theme: theme) }.buttonStyle(.plain)
                 if let suggested = books.first(where: { $0.versionID == revision }) {
                     NavigationLink {
                         ReadAlongBedtime(store: store, tonight: tonightBooks, suggestion: suggested)
@@ -433,6 +455,7 @@ struct ReadAlongHome<Parent: View>: View {
         if let profile = store.family?.profileID {
             let preferences = ReadAlongLocalPreferences(profile: profile)
             activity = preferences.activity
+            outfit = preferences.outfit
             let next = preferences.tonight
             if next != tonight { tonight = next }
         } else {

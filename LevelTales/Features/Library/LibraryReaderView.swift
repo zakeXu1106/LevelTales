@@ -1544,7 +1544,8 @@ struct LibraryReaderView: View {
         let preferences = ReadAlongLocalPreferences(profile: profile)
         var activity = preferences.activity
         let awarded = activity.record(book: book.id, revision: book.versionID, page: page,
-                                      pageCount: book.pages.count, from: start, to: end)
+                                      pageCount: book.pages.count, from: start, to: end,
+                                      title: book.title, quiet: sleepMode)
         preferences.activity = activity
         if awarded && !sleepMode { SproutFeedback.shared.play(.star) }
     }

@@ -103,7 +103,7 @@ struct FamilyHome: View {
             if let profile {
                 let preferences = ReadAlongLocalPreferences(profile: profile)
                 NavigationLink("亲子共读记录") { ReadAlongCoReadingHistory(preferences: preferences) }
-                LabeledContent("已收集故事星", value: String(preferences.activity.stars.count))
+                LabeledContent("已收集故事星", value: String(preferences.activity.starCount))
             }
         }
         .navigationTitle("家长空间")

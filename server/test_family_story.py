@@ -226,3 +226,13 @@ class FamilyTests(TestCase):
         self.assertEqual(len(draft["history"]), 5)
         self.assertEqual(draft["history"][0][0], "Hello 5.")
         self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 0)
+
+    def test_snapshot_and_validated_layers(self):
+        body = dict(template="trip", portrait=1, layers=["bird", "boots", "cape"], autoDress=True)
+        brief = family_story.configure(dict(pageCount=8), body)
+        self.assertEqual(brief["layers"], ["cape", "boots", "bird"])
+        self.assertTrue(family_story.reference(brief).startswith(b"\xff\xd8"))
+        self.assertIn("Adapt clothing", family_story.scene(brief, 1, ["one"]))
+        for invalid in (["../kid0"], ["cape", "raincoat"], ["bear", "bear"]):
+            with self.assertRaises(core.APIError):
+                family_story.configure(dict(pageCount=8), dict(body, layers=invalid))
