@@ -24,6 +24,9 @@ struct FamilyVoiceView: View {
 
     private var serviceView: some View {
         Form {
+            StoryFeatureHeader(action: .family, title: "用熟悉的声音说晚安",
+                               detail: "添加家人的声音，给宝贝讲睡前故事。")
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             if client.connected {
                 Section("家庭成员的声音") {
                     ForEach(client.voices) { voice in
@@ -63,7 +66,8 @@ struct FamilyVoiceView: View {
             if busy { ProgressView() }
             if let message { Text(message).foregroundStyle(.red) }
         }
-        .navigationTitle("家庭声音")
+        .storyFormStyle()
+        .navigationTitle("爸妈的声音")
         .task(id: client.generation) {
             pendingConsents = []
             deletionJob = nil
@@ -190,6 +194,7 @@ private struct VoiceDetail: View {
 
     var body: some View {
         detailForm
+        .storyFormStyle()
         .navigationTitle("音色详情")
         .confirmationDialog(destructive == "sample" ? "删除样本后，已授权音色仍可使用。" : "立即停用声音，清理家中服务的样本与音轨，并请求真实删除已建立的云端模型。其他离线设备可能继续播放至许可到期，最长 7 天。删除结果可在此页查看。", isPresented: Binding(
             get: { destructive != nil }, set: { if !$0 { destructive = nil } }

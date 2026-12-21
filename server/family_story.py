@@ -6,6 +6,7 @@ from pathlib import Path
 from . import core
 
 ROOT = Path(__file__).resolve().parents[1] / "LevelTales/ReadAlongMedia/Family"
+FIT = json.loads((ROOT.parent / "Cottage" / "fit4.json").read_text())
 SCENES = {item["id"]: item for item in json.loads((ROOT / "stories.json").read_text())}
 LOOKS = ("Yaya, chestnut waves, two-leaf sprout, sage overalls", "Taotao, twin flower buns, peach embroidered dress", "Yuebao, wavy brown hair, lavender moon pajamas")
 SECOND_LOOKS = ("side-swept black hair, green sprout, jade jacket", "twin buns with flowers, red jacket", "black bob with hair clips, blue jacket")
@@ -67,7 +68,7 @@ def configure(options, body):
         costume = "pajamas" if key in ("sleep", "trip") else "cape"
         ordered = [costume] + [it for it in ordered if it not in SLOTS[0].split()]
     options.update(interests=interests, layers=ordered, autoDress=auto)
-    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=3)
+    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=4)
     return options
 
 
@@ -119,7 +120,7 @@ def reference(brief):
 def _render(version, child, layers):
     from io import BytesIO
     from PIL import Image
-    if version not in (1, 2, 3):
+    if version not in (1, 2, 3, 4):
         raise core.APIError(409, "reference_version")
     if type(child) != int or child not in range(3) or any(
             not any(key in slot.split() for slot in SLOTS) for key in layers):
@@ -127,16 +128,21 @@ def _render(version, child, layers):
     if version == 1 and not layers:
         return (ROOT / f"kid{child}-0.jpg").read_bytes()
     folder = ROOT.parent / "Cottage"
-    if version == 3:
+    if version >= 3:
         keys = sprites(child, layers)
     else:
         folder = folder / "v2"
         keys = [f"kid{child}", *layers]
     with Image.open(folder / (keys[0] + ".png")) as base:
-        image = base.convert("RGBA")
-    for key in keys[1:]:
+        image = Image.new("RGBA", base.size)
+    fit = FIT[str(child)] if version == 4 else {}
+    for key in keys:
         with Image.open(folder / (key + ".png")) as layer:
-            image.alpha_composite(layer.convert("RGBA"))
+            rgba = layer.convert("RGBA")
+            width, height, x, y = fit.get(key, (*rgba.size, 0, 0))
+            if (width, height) != rgba.size:
+                rgba = rgba.resize((width, height), Image.Resampling.LANCZOS)
+            image.alpha_composite(rgba, (x, y))
     background = Image.new("RGB", image.size, "white")
     background.paste(image, mask=image.getchannel("A"))
     data = BytesIO()
@@ -156,9 +162,9 @@ def scene(brief, page, pages):
             word in pages[page-1].lower() for word in ("伙伴", "玩偶", "玩具", "plush", "companion")
         ) else "optional"
         rule += " The selected plush is a prop, never replace it with a story animal."
-    if brief.get("referenceVersion") == 3:
+    if brief.get("referenceVersion") in (3, 4):
         rule += " Soft vinyl collectible doll with expressive amber eyes and plush embroidered fabrics."
-    looks = {3: LOOKS, 2: SECOND_LOOKS}.get(brief.get("referenceVersion"), LEGACY_LOOKS)
+    looks = {4: LOOKS, 3: LOOKS, 2: SECOND_LOOKS}.get(brief.get("referenceVersion"), LEGACY_LOOKS)
     return json.dumps({"lockedAppearance": appearance(brief), "plushPresence": companion, "look": "match reference" if brief.get("portraitID") or brief.get("layers") else looks[brief["portrait"]],
                        "wardrobeAndCompanion": brief.get("layers", []), "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},

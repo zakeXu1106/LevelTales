@@ -214,3 +214,41 @@ final class SproutFeedback {
         effect?.play()
     }
 }
+
+/// Shared visual introduction for a home action and its destination.
+struct StoryFeatureHeader: View {
+    let action: StoryHomeAction
+    let title: String
+    let detail: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let story = action == .create
+        return HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                SproutMascot(pose: story ? .paint : .moon, size: 68)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(SproutTheme.bookTitle)
+                Text(detail).font(SproutTheme.meta)
+            }
+            .foregroundStyle(SproutTheme.hex(story ? 0x56388D : 0x155C4C))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(story ? SproutTheme.day.lavender : SproutTheme.day.mint,
+                    in: RoundedRectangle(cornerRadius: SproutTheme.Radius.section))
+    }
+}
+
+extension View {
+    func storyFormStyle() -> some View {
+        self.scrollContentBackground(.hidden)
+            .background(SproutTheme.day.background.ignoresSafeArea())
+            .tint(SproutTheme.day.accent)
+            .fontDesign(.rounded)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(SproutTheme.day.background, for: .navigationBar)
+            .environment(\.colorScheme, .light)
+    }
+}

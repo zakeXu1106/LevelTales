@@ -171,6 +171,7 @@ private struct ParentChallenge: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    SproutMascot(pose: .wave, size: 72)
                     Text("请家长回答这道算术题，即可打开「\(title)」。")
                         .multilineTextAlignment(.center)
                     Text("\(left) × \(right) = ?").font(.largeTitle.monospacedDigit())
@@ -190,14 +191,19 @@ private struct ParentChallenge: View {
                             Text(attempts.failures == 0 ? "验证" : "重试")
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
                     .frame(minHeight: 48)
                     .disabled(verifying || Int(answer) == nil)
                 }
                 .padding(24)
+                .modifier(SproutCard())
+                .padding(18)
                 .frame(maxWidth: 440)
                 .frame(maxWidth: .infinity)
             }
+            .background(SproutTheme.day.background.ignoresSafeArea())
+            .foregroundStyle(SproutTheme.day.ink)
+            .environment(\.colorScheme, .light)
             .navigationTitle("家长验证")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

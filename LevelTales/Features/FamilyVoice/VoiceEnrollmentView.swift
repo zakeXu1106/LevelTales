@@ -201,6 +201,7 @@ struct VoiceEnrollmentView: View {
             }
             if let problem { Text(problem).foregroundStyle(.red) }
         }
+        .storyFormStyle()
         .navigationTitle("添加我的声音")
         .fileImporter(isPresented: $importer, allowedContentTypes: [.wav]) { result in
             do { try recorder.loadSample(from: result.get()) }

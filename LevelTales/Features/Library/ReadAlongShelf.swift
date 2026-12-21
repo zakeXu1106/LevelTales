@@ -398,6 +398,9 @@ struct ReadAlongShelf<Creation: View>: View {
         }
         .foregroundStyle(theme.ink)
         .background(theme.background.ignoresSafeArea())
+        .tint(theme.accent)
+        .fontDesign(.rounded)
+        .toolbarBackground(theme.background, for: .navigationBar)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -733,6 +736,9 @@ private struct ReadAlongDetailsContent: View {
         }
         .foregroundStyle(theme.ink)
         .background(theme.background.ignoresSafeArea())
+        .tint(theme.accent)
+        .fontDesign(.rounded)
+        .toolbarBackground(theme.background, for: .navigationBar)
         .navigationTitle("绘本详情")
         .toolbarBackground(theme.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)

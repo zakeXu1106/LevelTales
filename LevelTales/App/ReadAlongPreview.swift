@@ -135,14 +135,8 @@ struct PreviewVoices: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    SproutMascot(pose: .holdBook, size: 72)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(book?.title ?? "今天听谁讲？").font(SproutTheme.heading)
-                        Text("本机示例 · 不录音、不上传、不克隆").font(SproutTheme.meta)
-                    }
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette.selectionSurface, in: RoundedRectangle(cornerRadius: 24))
+                StoryFeatureHeader(action: .family, title: book?.title ?? "今晚，听谁讲故事？",
+                                   detail: "本机示例 · 不录音、不上传、不克隆")
                 Text("选一位家人").font(SproutTheme.bookTitle)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 10)], spacing: 10) {
                     ForEach(VoiceRelation.allCases) { role in
@@ -190,7 +184,7 @@ struct PreviewVoices: View {
         }
         .foregroundStyle(palette.ink)
         .background(palette.background.ignoresSafeArea())
-        .navigationTitle("家庭声音")
+        .navigationTitle("爸妈的声音")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: relation) { stop(); message = nil }
         .onChange(of: phase) { if phase != .active { stop() } }
@@ -314,15 +308,8 @@ struct PreviewStoryStudio: View {
 
     private var parameters: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                SproutMascot(pose: .holdBook, size: typeSize.isAccessibilitySize ? 50 : 76)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("今天，宝贝遇到了什么？").font(SproutTheme.heading)
-                    Text("选一件小事，听一个暖暖的故事。").font(SproutTheme.meta)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(palette.lavender, in: RoundedRectangle(cornerRadius: 24))
+            StoryFeatureHeader(action: .create, title: "今天，宝贝遇到了什么？",
+                               detail: "选一件小事，让宝贝走进故事里。")
 
             VStack(alignment: .leading, spacing: 10) {
                 optionRow("语言") {

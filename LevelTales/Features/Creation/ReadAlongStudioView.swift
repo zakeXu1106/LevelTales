@@ -21,7 +21,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let layers: [String]?
         let referenceVersion: Int?
         var snapshot: CottageWardrobe? {
-            guard portraitID == nil, referenceVersion == 3, let portrait, let layers else { return nil }
+            guard portraitID == nil, (referenceVersion == 3 || referenceVersion == 4), let portrait, let layers else { return nil }
             return CottageWardrobe.snapshot(portrait: portrait, layers: layers)
         }
         let theme: String
@@ -148,7 +148,8 @@ struct ReadAlongStudioView: View {
 
     private var serviceView: some View {
         studioLifecycle
-        .navigationTitle(plan != nil ? "故事预览" : (libraryFirst ? "我的作品与进度" : "AI 生成一本"))
+        .storyFormStyle()
+        .navigationTitle(plan != nil ? "故事预览" : (libraryFirst ? "我的作品与进度" : "宝贝当主角"))
         .task(id: outlineTaskID) { await monitorOutline() }
         .privacySensitive()
         .task(id: client.isParentSession) {
@@ -251,6 +252,11 @@ struct ReadAlongStudioView: View {
 
     private var studioForm: some View {
         Form {
+            if !libraryFirst && job == nil {
+                StoryFeatureHeader(action: .create, title: "今天，宝贝遇到了什么？",
+                                   detail: "选好主题和装扮，先看看故事大纲。")
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
             if !client.connected || !client.isParentSession {
                 NavigationLink("连接已核验的家庭账号") { FamilyVoiceView() }
             } else if let job {
@@ -542,7 +548,7 @@ struct ReadAlongStudioView: View {
     }
 
     private var creationForm: some View {
-        Section("今天，宝贝遇到了什么？") {
+        Section("选择主角和主题") {
             FamilyChoices(selection: $theme, portrait: Binding(
                 get: { portraitID == nil ? portrait : -1 },
                 set: { portraitID = nil; portrait = $0 }))

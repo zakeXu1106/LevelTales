@@ -353,13 +353,15 @@ class FamilyTests(TestCase):
     def test_cottage_reference_versions_and_wardrobe(self):
         for kid in range(3):
             brief = family_story.configure(dict(pageCount=8), dict(template="trip", portrait=kid))
-            self.assertEqual(brief["referenceVersion"], 3)
+            self.assertEqual(brief["referenceVersion"], 4)
             self.assertNotEqual(family_story.reference(brief), family_story.reference(dict(brief, referenceVersion=2)))
             plain = family_story.reference(brief)
             legacy = dict(brief, referenceVersion=1)
             self.assertNotEqual(plain, family_story.reference(legacy))
             dressed = dict(brief, layers=["raincoat", "tiger", "boots", "bird"])
             self.assertNotEqual(plain, family_story.reference(dressed))
+            self.assertNotEqual(family_story.reference(dressed),
+                                family_story.reference(dict(dressed, referenceVersion=3)))
             self.assertNotEqual(family_story.reference(dressed),
                                 family_story.reference(dict(dressed, referenceVersion=1)))
 
@@ -372,6 +374,10 @@ class FamilyTests(TestCase):
             for slots in product(*([None] + row.split() for row in family_story.SLOTS)):
                 layers = [x for x in slots if x]
                 sprites = family_story.sprites(kid, layers)
+                for key in sprites:
+                    box = family_story.FIT[str(kid)].get(key, [720, 720, 0, 0])
+                    self.assertEqual(len(box), 4)
+                    self.assertTrue(all(0 < size <= 720 for size in box[:2]))
                 for key in sprites:
                     if key not in verified:
                         with Image.open(folder / (key + ".png")) as image:

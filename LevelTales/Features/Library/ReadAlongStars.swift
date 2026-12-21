@@ -1,16 +1,53 @@
 import SwiftUI
 
+@MainActor private enum CottageFit {
+    static let frames: [String: [String: [CGFloat]]] = {
+        guard let url = ReadAlongBook.media("Cottage/fit4.json"), let data = try? Data(contentsOf: url),
+              let result = try? JSONDecoder().decode([String: [String: [CGFloat]]].self, from: data)
+        else { return [:] }
+        return result
+    }()
+}
+
 struct CottageAvatar: View {
     let outfit: CottageWardrobe
     var body: some View {
-        ZStack {
-            ForEach(outfit.sprites, id: \.self) { key in
-                if let url = ReadAlongBook.media("Cottage/" + key + ".png"),
+        Color.clear.aspectRatio(1, contentMode: .fit)
+            .overlay {
+                GeometryReader { proxy in
+                    let unit = proxy.size.width / 720
+                    ForEach(outfit.sprites, id: \.self) { key in
+                        if let url = ReadAlongBook.media("Cottage/" + key + ".png"),
+                           let image = UIImage(contentsOfFile: url.path) {
+                            let box = CottageFit.frames[String(outfit.portrait)]?[key] ?? [720, 720, 0, 0]
+                            Image(uiImage: image).resizable().interpolation(.high)
+                                .frame(width: box[0] * unit, height: box[1] * unit)
+                                .offset(x: box[2] * unit, y: box[3] * unit)
+                        }
+                    }
+                }
+            }.clipped().accessibilityHidden(true)
+    }
+}
+
+struct CottagePortrait: View {
+    let portrait: Int
+    let size: CGFloat
+
+    var body: some View {
+        Circle().fill(SproutTheme.day.cream)
+            .frame(width: size, height: size)
+            .overlay {
+                if let url = ReadAlongBook.media("Cottage/stand" + String(portrait) + ".png"),
                    let image = UIImage(contentsOfFile: url.path) {
                     Image(uiImage: image).resizable().scaledToFit()
-                }
+                        .frame(width: size * 2, height: size * 2)
+                        .offset(y: size * 0.24)
+                } else { SproutMascot(pose: .wave, size: size) }
             }
-        }.aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+            .accessibilityHidden(true)
     }
 }
 
@@ -35,21 +72,15 @@ struct ReadAlongStars: View {
     var body: some View {
         VStack(spacing: 0) {
             stage.padding(.horizontal, 18).frame(maxWidth: 600)
-            if let preview {
-                unlockHint(preview)
-            }
+
             ScrollView {
                 VStack(spacing: 14) {
-                    if preview == nil {
+                    if let preview {
+                        unlockHint(preview)
+                    } else {
                         ParentAccessLink("穿这身去冒险", systemImage: "wand.and.stars", readAlongTone: .honey) {
                             ReadAlongStudioView(store: store)
                         }
-                    }
-                    if preview == nil, let next {
-                        Text("再收集 \(next.target - activity.starCount) 颗星，解锁" + next.name)
-                            .font(.subheadline.bold())
-                        ProgressView(value: Double(activity.starCount), total: Double(next.target))
-                            .tint(palette.accent)
                     }
                     HStack {
                         ForEach(0..<3, id: \.self) { i in
@@ -58,20 +89,37 @@ struct ReadAlongStars: View {
                                 look.portrait = i
                                 preferences.outfit = look
                             } label: {
-                                VStack(spacing: 4) {
-                                    CottageAvatar(outfit: .init(portrait: i)).frame(width: 74, height: 74)
+                                VStack(spacing: 3) {
+                                    CottagePortrait(portrait: i, size: 48)
                                     Text(CottageWardrobe.names[i]).font(.caption.bold())
-                                }.padding(6)
+                                }.padding(6).frame(maxWidth: .infinity)
                                     .background(look.portrait == i ? palette.mint : .white, in: RoundedRectangle(cornerRadius: 21))
                             }.accessibilityLabel(CottageWardrobe.names[i])
                                 .accessibilityAddTraits(look.portrait == i ? .isSelected : [])
                         }
                     }.buttonStyle(.plain)
-                    Picker("装扮", selection: $category) {
-                        ForEach(["帽子","衣服","鞋子","伙伴","房间"], id: \.self) { Text($0).tag($0) }
-                    }.pickerStyle(.segmented).onChange(of: category) { preview = nil }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(["帽子","衣服","鞋子","伙伴","房间"], id: \.self) { slot in
+                                Button {
+                                    preview = nil
+                                    category = slot
+                                } label: {
+                                    Text(slot).font(.subheadline.bold())
+                                        .padding(.horizontal, 14).frame(minHeight: 44)
+                                        .foregroundStyle(category == slot ? Color.white : palette.ink)
+                                        .background(category == slot ? palette.accent : palette.secondarySurface, in: Capsule())
+                                }.buttonStyle(.plain).accessibilityAddTraits(category == slot ? .isSelected : [])
+                            }
+                        }
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 106))]) {
                         ForEach(CottageItem.all.filter { $0.slot == category }) { item in tile(item) }
+                    }
+                    if let next {
+                        Text("再收集 \(next.target - activity.starCount) 颗星，解锁" + next.name)
+                            .font(.subheadline.bold())
+                        ProgressView(value: Double(activity.starCount), total: Double(next.target)).tint(palette.accent)
                     }
                     Text("每天同一本只得一颗星，每天最多三颗。装扮不会花掉星星。")
                         .font(.footnote).foregroundStyle(palette.secondary)
@@ -116,7 +164,7 @@ struct ReadAlongStars: View {
             Ellipse().fill(.black.opacity(0.08)).frame(width: 112, height: 11)
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
             CottageAvatar(outfit: displayed)
-        }.frame(height: verticalSize == .compact ? 108 : 198)
+        }.frame(height: verticalSize == .compact ? 106 : 222)
         .overlay(alignment: .topLeading) {
             if let preview {
                 Button { self.preview = nil } label: {
@@ -131,6 +179,12 @@ struct ReadAlongStars: View {
         }
     }
 
+    private func fitting(_ item: CottageItem) -> CottageWardrobe {
+        var candidate = look.previewing(item)
+        candidate.worn["伙伴"] = nil
+        return candidate
+    }
+
     private func tile(_ item: CottageItem) -> some View {
         let available = activity.unlocked(item, books: titles)
         let selected = look.worn[category] == item.id
@@ -142,16 +196,30 @@ struct ReadAlongStars: View {
             preferences.outfit = look
         } label: {
             VStack {
-                if let url = ReadAlongBook.media(category == "房间"
-                    ? "Cottage/" + item.id + ".jpg" : "Cottage/icons/" + item.id + ".png"),
-                   let image = UIImage(contentsOfFile: url.path) {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 12))
+                if category == "房间" || category == "伙伴" {
+                    if let url = ReadAlongBook.media(category == "房间"
+                        ? "Cottage/" + item.id + ".jpg" : "Cottage/icons/" + item.id + ".png"),
+                       let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .frame(height: 98).clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                } else {
+                    CottageAvatar(outfit: fitting(item))
+                        .frame(width: 98, height: 98)
+                        .scaleEffect(category == "帽子" ? 1.48 : (category == "鞋子" ? 1.85 : 1.13),
+                                     anchor: category == "帽子" ? .top : .bottom)
+                        .clipped()
                 }
                 Text(item.name).font(.subheadline.bold())
-                Text(available ? (selected ? "✓ 已选 · 取下" : "使用") : (trying ? "取消预览" : "🔒 试试看"))
+                Text(available ? (selected ? "已选 · 取下" : "使用") : (trying ? "取消预览" : "试试看"))
                     .font(.caption).multilineTextAlignment(.center)
-            }.padding(8).frame(maxWidth: .infinity, minHeight: 150)
+            }.padding(4).frame(maxWidth: .infinity, minHeight: 158)
+                .overlay(alignment: .topTrailing) {
+                    if selected || !available {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "lock.fill")
+                            .font(.caption).padding(5).background(.white, in: Circle()).padding(4)
+                    }
+                }
                 .background(trying ? palette.cream : (selected ? palette.mint : .white), in: RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain)
             .accessibilityHint(available ? "点击使用或取下" : requirement(item))

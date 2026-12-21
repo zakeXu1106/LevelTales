@@ -546,7 +546,7 @@ struct CottageWardrobe: Codable {
     var worn: [String: String] = [:]
     static let names = ["芽芽", "桃桃", "月宝"]
 
-    var fingerprint: String { (["v3", String(portrait)] + layers).joined(separator: "/") }
+    var fingerprint: String { (["v4", String(portrait)] + layers).joined(separator: "/") }
     var description: String {
         ([Self.names[portrait]] + layers.compactMap { key in
             CottageItem.all.first { $0.id == key }?.name

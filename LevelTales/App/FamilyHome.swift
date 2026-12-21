@@ -87,13 +87,17 @@ struct FamilyHome: View {
 
     private var readAlongParentSpace: some View {
         List {
-            NavigationLink("声音管理") { FamilyVoiceView() }
-            NavigationLink("管理绘本") { LibraryView(store: store) }
-            NavigationLink(productScope.localPreview ? "绘本创作体验" : "AI 创作与记录") { ReadAlongStudioView(store: store) }
-            NavigationLink("陪伴记录") { ReadAlongListeningHistory(store: store) }
-            NavigationLink("收听设置") { ReadAlongListeningSettings() }
-            NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
-            NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
+            Section("家庭创作") {
+                NavigationLink("声音管理") { FamilyVoiceView() }
+                NavigationLink("管理绘本") { LibraryView(store: store) }
+                NavigationLink(productScope.localPreview ? "绘本创作体验" : "AI 创作与记录") { ReadAlongStudioView(store: store) }
+            }
+            Section("亲子伴读") {
+                NavigationLink("陪伴记录") { ReadAlongListeningHistory(store: store) }
+                NavigationLink("收听设置") { ReadAlongListeningSettings() }
+                NavigationLink("今晚的书") { ReadAlongTonightEditor(store: store) }
+                NavigationLink("宝宝档案（选填）") { ProfileView(store: store) }
+            }
             if productScope.localPreview {
                 Label("免登录体验 · 独立本机书架", systemImage: "iphone")
                 Text("创作和声音使用本机示例。此处不会连接真实家庭账号。").font(.footnote)
@@ -113,6 +117,7 @@ struct FamilyHome: View {
                 }
             }
         }
+        .storyFormStyle()
         .navigationTitle("家长空间")
     }
 
