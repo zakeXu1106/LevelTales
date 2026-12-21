@@ -28,7 +28,7 @@ struct ReadAlongStars: View {
     }
     private let palette = SproutTheme.day
     private var next: CottageItem? {
-        CottageItem.all.first { $0.target > activity.starCount }
+        CottageItem.all.first { $0.target > activity.starCount && !activity.unlocked($0, books: titles) }
     }
 
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -40,6 +40,11 @@ struct ReadAlongStars: View {
             }
             ScrollView {
                 VStack(spacing: 14) {
+                    if preview == nil {
+                        ParentAccessLink("穿这身去冒险", systemImage: "wand.and.stars", readAlongTone: .honey) {
+                            ReadAlongStudioView(store: store)
+                        }
+                    }
                     if preview == nil, let next {
                         Text("再收集 \(next.target - activity.starCount) 颗星，解锁" + next.name)
                             .font(.subheadline.bold())
@@ -75,7 +80,7 @@ struct ReadAlongStars: View {
                     if activity.stars.isEmpty { Text("听完第一本故事，就能领一件纪念品。") }
                     ForEach(activity.stars, id: \.self) { id in
                         if let title = titles[id] {
-                            let key = activity.souvenirs?[id] ?? CottageItem.souvenir(title)
+                            let key = activity.souvenirs?[id] ?? CottageItem.reward(id, title: title)
                             LabeledContent(title, value: CottageItem.all.first { $0.id == key }?.name ?? "故事星")
                         }
                     }
@@ -167,8 +172,8 @@ struct ReadAlongStars: View {
     }
 
     private func sourceBook(_ item: CottageItem) -> LibraryBook? {
-        guard item.target == 0 else { return nil }
-        return books.first { CottageItem.souvenir($0.title) == item.id }
+        guard item.target >= 0 else { return nil }
+        return books.first { CottageItem.reward($0.id, title: $0.title) == item.id }
     }
 
     private func requirement(_ item: CottageItem) -> String {
@@ -176,5 +181,86 @@ struct ReadAlongStars: View {
         if item.target < 0 { return "同一本听满五天" }
         if let source = sourceBook(item) { return "听完" + source.title + "解锁" }
         return "暂时没有可解锁这件装扮的绘本"
+    }
+}
+
+struct StoryLookCard: View {
+    let look: CottageWardrobe
+    let profile: UUID
+    @Binding var wardrobe: CottageWardrobe
+    @Binding var automatic: Bool
+    @Binding var confirmation: String
+    private var prefs: ReadAlongLocalPreferences { .init(profile: profile) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("这次的故事主角").font(.headline)
+            Picker("穿搭", selection: $automatic) {
+                Text("穿我的搭配").tag(false)
+                Text("按主题搭配").tag(true)
+            }.pickerStyle(.segmented)
+            HStack {
+                CottageAvatar(outfit: look).frame(width: 106)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(look.description).font(.subheadline.bold())
+                    Text("全书沿用这套装扮，伙伴按情节出场。").font(.footnote)
+                }
+            }
+            if !automatic {
+                DisclosureGroup("换一身 · 只改这本书") {
+                    ForEach(["帽子", "衣服", "鞋子", "伙伴"], id: \.self) { slot in
+                        slotMenu(slot)
+                    }
+                }
+            }
+            if confirmation == look.fingerprint || prefs.confirmed(look) {
+                Label("已确认造型", systemImage: "checkmark.seal.fill").font(.footnote)
+            } else {
+                Button("就穿这身") {
+                    prefs.confirm(look)
+                    confirmation = look.fingerprint
+                }.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func slotMenu(_ slot: String) -> some View {
+        let activity = prefs.activity
+        let items = CottageItem.all.filter { $0.slot == slot && activity.unlocked($0, books: [:]) }
+        let current = CottageItem.all.first { $0.id == look.worn[slot] }
+        return Menu {
+            Button("恢复默认") { wardrobe.worn[slot] = nil }
+            ForEach(items) { item in
+                Button(item.name) { wardrobe.worn[slot] = item.id }
+            }
+        } label: {
+            HStack {
+                Text(slot)
+                Spacer()
+                Text(current?.name ?? (items.isEmpty ? "听故事解锁" : "默认"))
+                Image(systemName: "chevron.up.chevron.down")
+            }.frame(minHeight: 44)
+        }.disabled(items.isEmpty && current == nil)
+    }
+}
+
+struct StoryLookRestore: View {
+    let look: CottageWardrobe
+    let profile: UUID
+    @State private var applied = false
+    var body: some View {
+        HStack {
+            CottageAvatar(outfit: look).frame(width: 84)
+            VStack(alignment: .leading) {
+                Text(look.description).font(.subheadline.bold())
+                Button(applied ? "已穿回故事小屋" : "穿回这套装扮") {
+                    let prefs = ReadAlongLocalPreferences(profile: profile)
+                    var copy = look
+                    copy.worn["房间"] = prefs.outfit.worn["房间"]
+                    prefs.outfit = copy
+                    applied = true
+                }.disabled(applied).frame(minHeight: 44)
+            }
+        }
     }
 }

@@ -242,6 +242,7 @@ struct PreviewStoryStudio: View {
     @State private var initialized = false
     @State private var portrait = 0
     @State private var look = CottageWardrobe()
+    @State private var confirmedLook = ""
     @State private var automaticOutfit = false
     @State private var prequelID: UUID?
     @State private var story: PreviewStory?
@@ -331,9 +332,8 @@ struct PreviewStoryStudio: View {
             }.padding(12).modifier(SproutCard())
 
             FamilyChoices(selection: $scenario, portrait: $portrait)
-            HStack {
-                CottageAvatar(outfit: dressed).frame(width: 84)
-                Toggle("按故事场景搭配衣服", isOn: $automaticOutfit)
+            if let profile = store.family?.profileID {
+                StoryLookCard(look: dressed, profile: profile, wardrobe: $look, automatic: $automaticOutfit, confirmation: $confirmedLook)
             }
             if !previousBooks.isEmpty {
                 Picker("续集体验", selection: $prequelID) {
@@ -349,7 +349,7 @@ struct PreviewStoryStudio: View {
             Button("先看故事大纲") {
                 guard let choice = FamilyScenario.all.first(where: { $0.id == scenario }) else { return }
                 choose(choice)
-            }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(scenario.isEmpty)
+            }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(scenario.isEmpty || !lookReady)
             CottageSamples()
         }
     }
@@ -429,8 +429,8 @@ struct PreviewStoryStudio: View {
     private func pageCard(_ page: PreviewStory.Page, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("第 \(index + 1) 页").font(SproutTheme.meta).foregroundStyle(palette.accent)
-            if reviewing && index == 0 {
-                illustration(page.art).overlay(alignment: .bottom) {
+            if reviewing {
+                illustration(page.art).overlay(alignment: index.isMultiple(of: 2) ? .bottomLeading : .bottomTrailing) {
                     CottageAvatar(outfit: dressed).padding(6)
                 }
             }
@@ -470,11 +470,15 @@ struct PreviewStoryStudio: View {
         narrator = ""
     }
 
+    private var lookReady: Bool {
+        guard let profile = store.family?.profileID else { return false }
+        return confirmedLook == dressed.fingerprint || ReadAlongLocalPreferences(profile: profile).confirmed(dressed)
+    }
+
     private var dressed: CottageWardrobe {
         var snapshot = look
         snapshot.portrait = portrait
-        if automaticOutfit { snapshot.worn["衣服"] = ["trip","sleep"].contains(scenario) ? "pajamas" : "cape" }
-        return snapshot
+        return snapshot.forStory(scenario, automatic: automaticOutfit)
     }
 
     private func publish(_ draft: PreviewStory) {
@@ -499,6 +503,7 @@ struct PreviewStoryStudio: View {
                                       language: source.language, minAgeMonths: source.ageBand == "0–3" ? 0 : 36,
                                       maxAgeMonths: source.ageBand == "0–3" ? 35 : 71, pages: text,
                                       topic: ReadAlongTopic(category: source.category), seriesId: source.seriesId, episodeNo: source.episodeNo)
+            ReadAlongLocalPreferences(profile: profile).remember(dressed, version: scope.version)
             voices.select(narrator, for: scope.version)
             message = nil
             published = scope.version

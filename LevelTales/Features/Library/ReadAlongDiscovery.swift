@@ -265,7 +265,7 @@ struct ReadAlongLocalPreferences {
         preferences.removeObject(forKey: activityKey + ".tags")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
-        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", coReadingKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
 
@@ -396,7 +396,7 @@ struct ReadAlongActivity: Codable {
 
     func unlocked(_ item: CottageItem, books: [UUID: String]) -> Bool {
         if item.target == -1 { return hasMastery }
-        if item.target > 0 { return item.target <= starCount }
+        if item.target > 0 && item.target <= starCount { return true }
         return stars.contains { id in
             (souvenirs?[id] ?? books[id].map(CottageItem.souvenir)) == item.id
         }
@@ -423,7 +423,7 @@ struct ReadAlongActivity: Codable {
             stars.append(book)
             if let title {
                 if souvenirs == nil { souvenirs = [:] }
-                souvenirs?[book] = CottageItem.souvenir(title)
+                souvenirs?[book] = CottageItem.reward(book, title: title)
             }
         }
         coverage.removeValue(forKey: revision)
@@ -507,6 +507,27 @@ struct CottageItem: Identifiable {
         .init("shoes","冠军鞋","鞋子",-1)
     ]
 
+    private static let rewards: [String: String] = [
+        "c1593f4c-0308-5743-aef2-207d2eb8cbc2": "bunny", // 龟兔赛跑
+        "ee565e44-f47c-55bb-aca3-3cd276612695": "turtle", // The Tortoise and the Hare
+        "60327815-96de-573c-8b81-92998d66b912": "boots", // 乌鸦喝水
+        "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1": "boots", // The Crow and the Pitcher
+        "c4c6dba6-5c7d-50f0-8353-3118997231f9": "bunnyPal", // 猴子捞月
+        "1d5cc609-4d26-50c6-961c-589d7c7834fe": "pilot", // 三只小猪
+        "66e42eb5-1fd0-5265-bbf0-56da28301c20": "tiger", // 狐假虎威
+        "ebeded4a-94a6-5faf-a3b0-7a548e5dfc32": "skates", // 画龙点睛
+        "b2f6e0f6-4925-5c20-b9ed-7a4697b7b35a": "pilot", // The Three Little Pigs
+        "8aea5c98-2d7b-5bc7-9d9f-77c50fb58f9d": "bird", // The Little Red Hen
+        "36f38117-0294-5d33-a77e-2c974bd26b78": "bear", // The Lion and the Mouse
+        "264e29dc-665a-5d6a-a141-325e728ce48a": "bird", // The Ugly Duckling
+        "01cbaa69-34ca-5a56-9a14-23c8737abd14": "raincoat", // The North Wind and the Sun
+        "b72b00f2-8171-43bc-988e-ebabcf107134": "turtle", // 龟兔赛跑 · 完整版
+    ]
+
+    static func reward(_ book: UUID, title: String) -> String {
+        rewards[book.uuidString.lowercased()] ?? souvenir(title)
+    }
+
     static func souvenir(_ title: String) -> String {
         if title.contains("龟兔") || title.contains("Tortoise") { return "bunny" }
         if title.contains("虎") || title.contains("Lion") { return "tiger" }
@@ -524,6 +545,31 @@ struct CottageWardrobe: Codable {
     var portrait = 0
     var worn: [String: String] = [:]
     static let names = ["芽芽", "桃桃", "月宝"]
+
+    var fingerprint: String { (["v3", String(portrait)] + layers).joined(separator: "/") }
+    var description: String {
+        ([Self.names[portrait]] + layers.compactMap { key in
+            CottageItem.all.first { $0.id == key }?.name
+        }).joined(separator: " · ")
+    }
+
+    func forStory(_ theme: String, automatic: Bool) -> Self {
+        var copy = self
+        copy.worn["房间"] = nil
+        if automatic { copy.worn["衣服"] = ["trip","sleep"].contains(theme) ? "pajamas" : "cape" }
+        return copy
+    }
+
+    static func snapshot(portrait: Int, layers: [String]) -> Self? {
+        guard names.indices.contains(portrait) else { return nil }
+        var copy = Self(portrait: portrait)
+        for key in layers {
+            guard let item = CottageItem.all.first(where: { $0.id == key }),
+                  item.slot != "房间", copy.worn[item.slot] == nil else { return nil }
+            copy.worn[item.slot] = key
+        }
+        return copy
+    }
 
     // The original poses hold props. Switch to the standing rig only for clothing.
     var sprites: [String] {
@@ -554,6 +600,31 @@ struct CottageWardrobe: Codable {
 }
 
 extension ReadAlongLocalPreferences {
+    func confirmed(_ look: CottageWardrobe) -> Bool {
+        preferences.stringArray(forKey: activityKey + ".confirmed.v3")?.contains(look.fingerprint) == true
+    }
+
+    func confirm(_ look: CottageWardrobe) {
+        let key = activityKey + ".confirmed.v3"
+        var saved = preferences.stringArray(forKey: key) ?? []
+        if !saved.contains(look.fingerprint) { saved.append(look.fingerprint); preferences.set(saved, forKey: key) }
+    }
+
+    func storyOutfit(_ version: UUID) -> CottageWardrobe? {
+        let saved = preferences.dictionary(forKey: activityKey + ".books.v3")
+        guard let data = saved?[version.uuidString] as? Data,
+              let look = try? JSONDecoder().decode(CottageWardrobe.self, from: data) else { return nil }
+        return CottageWardrobe.snapshot(portrait: look.portrait, layers: look.layers)
+    }
+
+    func remember(_ look: CottageWardrobe, version: UUID) {
+        let key = activityKey + ".books.v3"
+        var saved = preferences.dictionary(forKey: key) ?? [:]
+        guard saved[version.uuidString] == nil else { return }
+        saved[version.uuidString] = try? JSONEncoder().encode(look)
+        preferences.set(saved, forKey: key)
+    }
+
     var outfit: CottageWardrobe {
         get {
             guard let data = preferences.data(forKey: activityKey + ".look"),

@@ -1,5 +1,6 @@
 """Reviewed templates and versioned references shared with the iOS bundle."""
 import json
+from functools import lru_cache
 import os
 from pathlib import Path
 from . import core
@@ -17,6 +18,28 @@ STYLE = ("Original warm matte 3D clay miniature picture book, soft tactile felt 
 
 SLOTS = ("pajamas cape raincoat spacesuit", "bunny tiger pilot crown dino",
          "boots slippers shoes skates", "bunnyPal turtle bear bird")
+
+
+GEAR = {
+    "pajamas": "navy moon and star pajamas", "cape": "pink scalloped embroidered cape",
+    "raincoat": "yellow raincoat with frog pockets", "spacesuit": "white and sky blue astronaut suit",
+    "bunny": "pink floral rabbit ear hat", "tiger": "orange tiger hat with tassels",
+    "pilot": "blue aviator hat with goggles", "crown": "gold crown with pink star",
+    "dino": "green knitted dinosaur hat with orange spikes", "boots": "yellow cloud rain boots",
+    "slippers": "pink bunny slippers", "shoes": "red gold star sneakers", "skates": "blue star skates",
+    "bunnyPal": "white plush bunny holding a crescent", "turtle": "green plush turtle with flower shell",
+    "bear": "tan teddy with red bow", "bird": "yellow plush chick with flower and bow",
+}
+
+
+def appearance(brief):
+    if brief.get("portraitID"):
+        return {"identity": "custom portrait; preserve visible traits; do not substitute a doll"}
+    result = {"identity": "same reference face, hair, age, proportions and embroidery"}
+    for name, slot in zip(("clothes", "hat", "shoes", "companion"), SLOTS):
+        result[name] = next((GEAR[k] for k in brief.get("layers", []) if k in slot.split()),
+                            "as pictured in reference; no additions")
+    return result
 
 
 def configure(options, body):
@@ -38,6 +61,11 @@ def configure(options, body):
     ordered = [item for slot in SLOTS for item in slot.split() if item in layers]
     if len(ordered) != len(layers) or any(sum(it in ordered for it in s.split()) > 1 for s in SLOTS):
         raise core.APIError(422, "invalid_outfit")
+    if body.get("portraitID"):
+        ordered, auto = [], False
+    elif auto:
+        costume = "pajamas" if key in ("sleep", "trip") else "cape"
+        ordered = [costume] + [it for it in ordered if it not in SLOTS[0].split()]
     options.update(interests=interests, layers=ordered, autoDress=auto)
     options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=3)
     return options
@@ -84,13 +112,15 @@ def sprites(child, layers):
 
 
 def reference(brief):
+    return _render(brief["referenceVersion"], brief["portrait"], tuple(brief.get("layers", [])))
+
+
+@lru_cache(maxsize=48)
+def _render(version, child, layers):
     from io import BytesIO
     from PIL import Image
-    version = brief["referenceVersion"]
     if version not in (1, 2, 3):
         raise core.APIError(409, "reference_version")
-    child = brief["portrait"]
-    layers = brief.get("layers", [])
     if type(child) != int or child not in range(3) or any(
             not any(key in slot.split() for slot in SLOTS) for key in layers):
         raise core.APIError(422, "invalid_outfit")
@@ -101,7 +131,7 @@ def reference(brief):
         keys = sprites(child, layers)
     else:
         folder = folder / "v2"
-        keys = [f"kid{child}"] + layers
+        keys = [f"kid{child}", *layers]
     with Image.open(folder / (keys[0] + ".png")) as base:
         image = base.convert("RGBA")
     for key in keys[1:]:
@@ -118,12 +148,18 @@ def scene(brief, page, pages):
     rule = ""
     if brief["template"] == "trip" and page > len(pages) // 2:
         rule = "Father is away. Never show him in this room, even if mentioned."
-    rule += (" Adapt clothing to setting, preserving identity and companion." if brief.get("autoDress")
-             else " Retain the same outfit across pages.")
+    rule += " Lock the reference outfit on every page, even when changing pose or location."
+    friend = next((it for it in brief.get("layers", []) if it in SLOTS[3].split()), None)
+    companion = "none"
+    if friend:
+        companion = "required" if page in (1, len(pages)) or any(
+            word in pages[page-1].lower() for word in ("伙伴", "玩偶", "玩具", "plush", "companion")
+        ) else "optional"
+        rule += " The selected plush is a prop, never replace it with a story animal."
     if brief.get("referenceVersion") == 3:
         rule += " Soft vinyl collectible doll with expressive amber eyes and plush embroidered fabrics."
     looks = {3: LOOKS, 2: SECOND_LOOKS}.get(brief.get("referenceVersion"), LEGACY_LOOKS)
-    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else looks[brief["portrait"]],
+    return json.dumps({"lockedAppearance": appearance(brief), "plushPresence": companion, "look": "match reference" if brief.get("portraitID") or brief.get("layers") else looks[brief["portrait"]],
                        "wardrobeAndCompanion": brief.get("layers", []), "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},
                       ensure_ascii=False)

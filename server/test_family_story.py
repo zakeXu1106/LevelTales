@@ -43,6 +43,49 @@ class FamilyTests(TestCase):
                 return
         self.fail("job did not settle")
 
+    def test_outfit_repair_uses_failed_page_and_original_reference(self):
+        path = self.create(layers=["raincoat", "boots", "dino", "turtle"])
+        engine = Check("hat")
+        with patch.object(engine, "illustrate", wraps=engine.illustrate) as draw:
+            self.drain(engine)
+            sample = self.call("GET", path)
+            self.assertEqual(sample["state"], "sample")
+            self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+            self.drain(engine)
+            self.assertEqual(self.call("GET", path)["state"], "review_art")
+            self.assertEqual(draw.call_count, 9)
+            self.assertEqual(len(set(engine.references)), 1)
+            repair = draw.call_args_list[1]
+            self.assertEqual(repair.args[2], "hat")
+            self.assertTrue(repair.kwargs["original"])
+            self.assertIsNone(repair.kwargs["sample"])
+            self.assertEqual(len({c.kwargs["sample"] for c in draw.call_args_list[2:]}), 1)
+            self.assertTrue(draw.call_args_list[-1].kwargs["sample"])
+            scenes = [json.loads(c.args[1]) for c in draw.call_args_list]
+            self.assertEqual(scenes[0]["plushPresence"], "required")
+            self.assertEqual(scenes[-1]["plushPresence"], "required")
+            for scene in scenes:
+                self.assertEqual(scene["lockedAppearance"], scenes[0]["lockedAppearance"])
+                self.assertIn("green knitted", scene["lockedAppearance"]["hat"])
+
+    def test_missing_mismatched_and_occluded_gear(self):
+        for cls in (story_provider.GPTStoryProvider, story_provider.DashScopeStoryProvider):
+            engine = cls("unused")
+            checks = dict(safe=True, scene=True, identity=True, style=True)
+            def inspect():
+                response = {"choices": [{"message": {"content": json.dumps(checks)}}]}
+                with patch.object(engine, "_request", return_value=json.dumps(response)):
+                    return engine.inspect(b"", b"", '{"plushPresence":"required"}')
+            self.assertEqual(inspect(), "identity")
+            slots = dict(hat="match", clothes="match", shoes="occluded", companion="match")
+            checks["slots"] = slots
+            self.assertEqual(inspect(), "pass")
+            for key in slots:
+                checks["slots"] = dict(slots, **{key: "absent"})
+                self.assertEqual(inspect(), key)
+                checks["slots"] = dict(slots, **{key: "mismatch"})
+                self.assertEqual(inspect(), key)
+
     def test_templates(self):
         self.assertEqual(len(family_story.SCENES), 8)
         for key in family_story.SCENES:
@@ -136,6 +179,8 @@ class FamilyTests(TestCase):
             self.assertEqual(gpt.illustrate(data, "scene", "identity"), data)
             self.assertEqual(post.call_args.args, ("api.openai.com", "/v1/images/edits"))
             self.assertIn(data, post.call_args.kwargs["body"])
+            gpt.illustrate(data, "scene", "hat", original=data, sample=data)
+            self.assertEqual(post.call_args.kwargs["body"].count(b'name="image[]"'), 3)
         qwen = story_provider.DashScopeStoryProvider("unused")
         result = {"output": {"choices": [{"message": {"content": [{"image": "https://a.aliyuncs.com/img"}]}}]}}
         with patch.object(qwen, "_request", side_effect=[json.dumps(result), data]) as post:
@@ -143,6 +188,10 @@ class FamilyTests(TestCase):
             first = post.call_args_list[0]
             self.assertEqual(first.args[0], "dashscope.aliyuncs.com")
             self.assertIn(payload, json.dumps(first.kwargs["body"]))
+        with patch.object(qwen, "_request", side_effect=[json.dumps(result), data]) as post:
+            qwen.illustrate(data, "scene", "hat", original=data, sample=data)
+            parts = post.call_args_list[0].kwargs["body"]["input"]["messages"][0]["content"]
+            self.assertEqual(sum("image" in x for x in parts), 3)
 
     def test_sheet_rejection_does_not_publish_or_redraw_accepted_pages(self):
         path = self.create()
@@ -166,8 +215,15 @@ class FamilyTests(TestCase):
             return self.call("POST", path + suffix, {"reviewKey": self.call("GET", path)["reviewKey"]})
         post("/approve")
         self.drain(Check())
-        post("/redraw/2")
-        self.drain(Check())
+        key = self.call("GET", path)["reviewKey"]
+        with self.assertRaisesRegex(core.APIError, "invalid_art_focus"):
+            self.call("POST", path + "/redraw/2", {"reviewKey": key, "focus": "free text"})
+        self.call("POST", path + "/redraw/2", {"reviewKey": key, "focus": "shoes"})
+        engine = Check()
+        with patch.object(engine, "illustrate", wraps=engine.illustrate) as draw:
+            self.drain(engine)
+            self.assertEqual(draw.call_args.args[2], "shoes")
+            self.assertTrue(draw.call_args.kwargs["original"])
         post("/keep/2")
         with self.assertRaisesRegex(core.APIError, "art_budget"):
             post("/redraw/4")
@@ -230,9 +286,9 @@ class FamilyTests(TestCase):
     def test_snapshot_and_validated_layers(self):
         body = dict(template="trip", portrait=1, layers=["bird", "boots", "cape"], autoDress=True)
         brief = family_story.configure(dict(pageCount=8), body)
-        self.assertEqual(brief["layers"], ["cape", "boots", "bird"])
+        self.assertEqual(brief["layers"], ["pajamas", "boots", "bird"])
         self.assertTrue(family_story.reference(brief).startswith(b"\xff\xd8"))
-        self.assertIn("Adapt clothing", family_story.scene(brief, 1, ["one"]))
+        self.assertIn("Lock the reference", family_story.scene(brief, 1, ["one"]))
         for invalid in (["../kid0"], ["cape", "raincoat"], ["bear", "bear"]):
             with self.assertRaises(core.APIError):
                 family_story.configure(dict(pageCount=8), dict(body, layers=invalid))

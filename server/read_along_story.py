@@ -61,6 +61,8 @@ ROUTE = re.compile(r"/read-along/stories(?:/([a-f0-9-]+)(?:/([a-z]+)(?:/([0-9]+)
 
 def install(db):
     db.executescript(SCHEMA + read_along_system_story.SCHEMA)
+    if "focus" not in {column[1] for column in db.execute("PRAGMA table_info(read_along_redraw)")}:
+        db.execute("ALTER TABLE read_along_redraw ADD COLUMN focus TEXT")
     if "history" not in {column[1] for column in db.execute("PRAGMA table_info(read_along_plan)")}:
         db.execute("ALTER TABLE read_along_plan ADD COLUMN history TEXT NOT NULL DEFAULT '[]'")
     if "review_key" not in {column[1] for column in db.execute("PRAGMA table_info(read_along_story)")}:
@@ -156,7 +158,7 @@ def _status(db, row):
                 clips.append({"id": clip["id"], "page": clip["page"], "segment": clip["segment"],
                               "voiceRevisionId": clip["revision"]})
     art = [item["page"] for item in db.execute("SELECT page FROM read_along_art WHERE story=? ORDER BY page", (row["id"],))]
-    pending = db.execute("SELECT page FROM read_along_redraw WHERE story=? AND image IS NOT NULL", (row["id"],)).fetchone()
+    pending = db.execute("SELECT page,focus FROM read_along_redraw WHERE story=? AND image IS NOT NULL", (row["id"],)).fetchone()
     brief = json.loads(row["brief"])
     attempts = Counter(item[0] for item in db.execute(
         "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
@@ -622,7 +624,10 @@ def handle(db, actor, method, path, body):
         if "template" in json.loads(row["brief"]) and db.execute(
                 "SELECT 1 FROM family_art_attempt WHERE story=? AND reason='manual'", (identifier,)).fetchone():
             raise core.APIError(429, "art_budget")
-        db.execute("INSERT INTO read_along_redraw(story,page) VALUES (?,?)", (identifier, int(page)))
+        focus = body.get("focus")
+        if focus not in (None, "identity", "hat", "clothes", "shoes", "companion", "scene"):
+            raise core.APIError(422, "invalid_art_focus")
+        db.execute("INSERT INTO read_along_redraw(story,page,focus) VALUES (?,?,?)", (identifier, int(page), focus))
         _change_review(db, identifier)
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
     elif action == "retry" and state == "failed":
@@ -795,6 +800,13 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
         return family_story.reference(brief)
     scene = family_story.scene(brief, index, pages)
     correction = "identity and action"
+    first = db.execute("SELECT image FROM read_along_art WHERE story=? AND page=1",
+                       (row["id"],)).fetchone() if index > 1 else None
+    source = None
+    if redraw and redraw["focus"]:
+        correction = redraw["focus"]
+        source = db.execute("SELECT image FROM read_along_art WHERE story=? AND page=?",
+                            (row["id"], index)).fetchone()[0]
     for attempt in range(2):
         with voice.write_transaction(db):
             if not db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?",
@@ -808,7 +820,8 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                 raise core.APIError(429, "art_budget")
             db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)", (row["id"], index, reason, core.now()))
             family_story.reserve_estimate(db, row, "illustration", index)
-        image = engine.illustrate(reference(), scene, correction)
+        image = engine.illustrate(reference(), scene, correction, original=source,
+                                  sample=first["image"] if first else None)
         if not valid_image(image):
             raise core.APIError(502, "invalid_story_image")
         family_story.checked(image)
@@ -824,9 +837,14 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
             batch[index] = image
             if len(batch) == len(pages):
                 sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
-                criteria = (f"Review {len(pages)} panels left to right in rows of four. Check the same child throughout, "
-                            "scene continuity, no repeated panels, no text, and safety. " +
-                            json.dumps(pages, ensure_ascii=False))
+                panels = [json.loads(family_story.scene(brief, n, pages)) for n in sorted(batch)]
+                criteria = json.dumps({
+                    "review": "Check every panel in reading order, four per row. Same child, same outfit, "
+                              "scene continuity, no repeated panels, no text, and safety.",
+                    "lockedAppearance": family_story.appearance(brief),
+                    "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
+                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence")} for p in panels],
+                }, ensure_ascii=False)
                 with voice.write_transaction(db):
                     family_story.reserve_estimate(db, row, "inspection", 0)
                 result = engine.inspect(reference(), sheet, criteria)
@@ -835,7 +853,8 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                 if result != "pass":
                     raise core.APIError(422, "art_check")
             return image
-        correction = result if result in ("style", "scene", "identity") else "distinct page composition"
+        source = image if result in ("hat", "clothes", "shoes", "companion", "identity") else None
+        correction = result if result in ("style", "scene", "identity", "hat", "clothes", "shoes", "companion") else "distinct page composition"
     raise core.APIError(422, "art_check")
 
 
@@ -853,7 +872,7 @@ def worker(db, provider=None):
         identifier = row["id"]
         db.execute("UPDATE read_along_story SET state=?,lease=?,due=? WHERE id=?",
                    (state, lease, now + 1200, identifier))
-        redraw = db.execute("SELECT page FROM read_along_redraw WHERE story=?", (identifier,)).fetchone()
+        redraw = db.execute("SELECT page,focus FROM read_along_redraw WHERE story=?", (identifier,)).fetchone()
         if not writing:
             pages = json.loads(row["pages"])
             index = redraw["page"] if redraw else next((n for n in range(1, len(pages) + 1) if db.execute(

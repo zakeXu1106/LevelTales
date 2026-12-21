@@ -698,6 +698,10 @@ private struct ReadAlongDetailsContent: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                 Text(book.title).font(SproutTheme.heading)
                 seriesLinks
+                if let profile = store.family?.profileID,
+                   let look = ReadAlongLocalPreferences(profile: profile).storyOutfit(book.versionID) {
+                    StoryLookRestore(look: look, profile: profile).id(book.versionID)
+                }
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths, edition: preferred)) · \(book.pages.count) 页")
                     .font(SproutTheme.meta).foregroundStyle(theme.secondary)
                 if let first = book.pages.first {

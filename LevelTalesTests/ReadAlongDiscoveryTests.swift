@@ -409,3 +409,39 @@ extension ReadAlongDiscoveryTests {
         }
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testLockedLookSnapshotAndProfileIsolation() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        let other = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear(); other.clear() }
+        let look = try XCTUnwrap(CottageWardrobe.snapshot(portrait: 2, layers: ["dino","raincoat","boots","turtle"]))
+        let version = UUID()
+        prefs.confirm(look)
+        prefs.remember(look, version: version)
+        let second = look.forStory("trip", automatic: true)
+        prefs.outfit = second
+        prefs.remember(second, version: version)
+        XCTAssertTrue(prefs.confirmed(look))
+        XCTAssertFalse(prefs.confirmed(second))
+        XCTAssertFalse(other.confirmed(look))
+        XCTAssertNil(other.storyOutfit(version))
+        XCTAssertEqual(prefs.storyOutfit(version)?.sprites, look.sprites)
+        XCTAssertEqual(second.layers, ["pajamas","dino","boots","turtle"])
+        XCTAssertEqual(look.forStory("trip", automatic: false).layers, look.layers)
+        XCTAssertNil(CottageWardrobe.snapshot(portrait: 3, layers: []))
+        XCTAssertNil(CottageWardrobe.snapshot(portrait: 0, layers: ["dino","pilot"]))
+        prefs.clear()
+        XCTAssertFalse(prefs.confirmed(look))
+        XCTAssertNil(prefs.storyOutfit(version))
+    }
+
+    func testClassicRewardSurvivesTitleChange() throws {
+        let book = try XCTUnwrap(UUID(uuidString: "b72b00f2-8171-43bc-988e-ebabcf107134"))
+        var activity = ReadAlongActivity()
+        XCTAssertTrue(activity.record(book: book, revision: UUID(), page: 0, pageCount: 1,
+                                      from: 0, to: 1, title: "新版"))
+        XCTAssertEqual(activity.souvenirs?[book], "turtle")
+        XCTAssertTrue(activity.unlocked(try XCTUnwrap(CottageItem.all.first { $0.id == "turtle" }), books: [:]))
+    }
+}

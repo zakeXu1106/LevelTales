@@ -16,6 +16,14 @@ private struct ReadAlongArchiveEntry: Decodable, Identifiable {
 
 private struct ReadAlongStoryJob: Decodable, Identifiable {
     struct Brief: Decodable {
+        let portrait: Int?
+        let portraitID: String?
+        let layers: [String]?
+        let referenceVersion: Int?
+        var snapshot: CottageWardrobe? {
+            guard portraitID == nil, referenceVersion == 3, let portrait, let layers else { return nil }
+            return CottageWardrobe.snapshot(portrait: portrait, layers: layers)
+        }
         let theme: String
         let language: String
         let pageCount: Int
@@ -119,6 +127,7 @@ struct ReadAlongStudioView: View {
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
     @State private var storyLook = CottageWardrobe()
+    @State private var confirmedLook = ""
     @State private var automaticOutfit = false
     @State private var portrait = 0
     @State private var portraitID: String?
@@ -280,6 +289,9 @@ struct ReadAlongStudioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
+                if let look = entry.brief.snapshot {
+                    Label(look.description, systemImage: "lock.fill").font(.footnote)
+                }
                 if entry.state == "draft" {
                     Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -518,6 +530,17 @@ struct ReadAlongStudioView: View {
         }
     }
 
+    private var finalLook: CottageWardrobe {
+        var choice = storyLook
+        choice.portrait = portrait
+        return choice.forStory(theme, automatic: automaticOutfit)
+    }
+    private var lookReady: Bool {
+        if portraitID != nil { return true }
+        guard let profile = store.family?.profileID else { return false }
+        return confirmedLook == finalLook.fingerprint || ReadAlongLocalPreferences(profile: profile).confirmed(finalLook)
+    }
+
     private var creationForm: some View {
         Section("今天，宝贝遇到了什么？") {
             FamilyChoices(selection: $theme, portrait: Binding(
@@ -526,12 +549,12 @@ struct ReadAlongStudioView: View {
             seriesPicker
             FamilyFormatPicker(pages: $pageCount, interests: $interests)
             Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
-            HStack {
-                if portraitID == nil { CottageAvatar(outfit: storyLook).frame(width: 78) }
-                Toggle("按故事场景搭配衣服", isOn: $automaticOutfit)
+            if portraitID == nil, let profile = store.family?.profileID {
+                StoryLookCard(look: finalLook, profile: profile, wardrobe: $storyLook, automatic: $automaticOutfit, confirmation: $confirmedLook)
                     .onChange(of: automaticOutfit) { request = UUID() }
+            } else if portraitID != nil {
+                Text("自定义肖像使用自己的造型，不叠加小屋装扮。").font(.footnote)
             }
-            Text("默认沿用小屋装扮。新搭配只影响这本书。").font(.footnote)
             FamilyPortraitEditor(client: client, selected: $portraitID)
             TextField("虚构主角名字（选填）", text: $character)
             DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
@@ -567,8 +590,8 @@ struct ReadAlongStudioView: View {
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
-                    input["layers"] = storyLook.layers
-                    input["autoDress"] = automaticOutfit
+                    input["layers"] = portraitID == nil ? finalLook.layers : []
+                    input["autoDress"] = portraitID == nil && automaticOutfit
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nickname.isEmpty { input["character"] = nickname }
                     if let portraitID { input["portraitID"] = portraitID }
@@ -576,12 +599,13 @@ struct ReadAlongStudioView: View {
                     showOutline(try await sendPlan("", input))
                 }
             }
-            .disabled(!providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
+            .disabled(!lookReady || !providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
         }
         .onChange(of: interests) {
             request = UUID()
             UserDefaults.standard.set(interests, forKey: interestKey)
         }
+        .onChange(of: storyLook.fingerprint) { request = UUID() }
         .onChange(of: portraitID) { request = UUID() }
         .onChange(of: portrait) {
             storyLook.portrait = portrait
@@ -599,6 +623,12 @@ struct ReadAlongStudioView: View {
     private func workflow(_ story: ReadAlongStoryJob) -> some View {
         Group {
             storyProgress(story)
+            if let look = story.brief.snapshot {
+                HStack {
+                    CottageAvatar(outfit: look).frame(width: 84)
+                    Text("本书造型 · " + look.description).font(.subheadline)
+                }
+            }
             if story.state == "sample" {
                 Text("先看看主角和画风。满意后再画剩下的页面。")
                 ReadAlongIllustrationPreview(path: path(story) + "/art/1", number: 1) { reviewedArt.insert(artKey(story, 1)) }
@@ -691,8 +721,22 @@ struct ReadAlongStudioView: View {
             Button("保留原图") { run { select(try await update(story, "keep/\(page)")) } }
                 .disabled(operation != nil)
         } else if story.candidatePage == nil && story.canRedraw != false {
-            Button("重绘第 \(page) 页 · 不另扣") { run { select(try await update(story, "redraw/\(page)")) } }
+            Menu("修改第 \(page) 页 · 全书一次，不另扣") {
+                repairButton("人物不像", "identity", story, page)
+                repairButton("帽子不对", "hat", story, page)
+                repairButton("衣服不对", "clothes", story, page)
+                repairButton("鞋子不对", "shoes", story, page)
+                repairButton("伙伴不对", "companion", story, page)
+                repairButton("场景不对", "scene", story, page)
+                Button("整页重绘") { run { select(try await update(story, "redraw/\(page)")) } }
+            }
                 .disabled(operation != nil)
+        }
+    }
+
+    private func repairButton(_ label: String, _ focus: String, _ story: ReadAlongStoryJob, _ page: Int) -> some View {
+        Button(label) {
+            run { select(try await update(story, "redraw/\(page)", ["focus": focus])) }
         }
     }
 
@@ -1005,6 +1049,9 @@ struct ReadAlongStudioView: View {
                                   minAgeMonths: ages.0, maxAgeMonths: ages.1, pages: story.pages,
                                   topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner,
                                   seriesId: story.brief.seriesId, episodeNo: story.brief.episodeNo)
+        if let look = story.brief.snapshot {
+            ReadAlongLocalPreferences(profile: profile).remember(look, version: version)
+        }
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
         if story.systemNarration == true {
