@@ -15,7 +15,9 @@ struct PreviewStory {
     let pages: [Page]
 
     init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
-        let art = "Family/kid\(portrait)-\((FamilyScenario.all.firstIndex { $0.id == scenario.id } ?? 0) + 1).jpg"
+        let setting = ["trip", "sleep"].contains(scenario.id) ? "night" : (scenario.id == "school" ? "forest" : "room")
+        let art = "Cottage/" + setting + ".jpg"
+
         var lines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: english ? "Sunny" : "小芽")
         }
@@ -428,8 +430,8 @@ struct PreviewStoryStudio: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("第 \(index + 1) 页").font(SproutTheme.meta).foregroundStyle(palette.accent)
             if reviewing && index == 0 {
-                illustration(page.art).overlay(alignment: .bottomLeading) {
-                    CottageAvatar(outfit: dressed).frame(width: 76).background(.white, in: Circle()).padding(8)
+                illustration(page.art).overlay(alignment: .bottom) {
+                    CottageAvatar(outfit: dressed).padding(6)
                 }
             }
             Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
@@ -486,7 +488,7 @@ struct PreviewStoryStudio: View {
                 let frame = Image(uiImage: picture).resizable().scaledToFill()
                     .frame(width: 960, height: 640).clipped()
                     .overlay(alignment: index.isMultiple(of: 2) ? .bottomLeading : .bottomTrailing) {
-                        CottageAvatar(outfit: dressed).frame(width: 210).background(.white, in: Circle()).padding(18)
+                        CottageAvatar(outfit: dressed).frame(width: 564, height: 564).padding(22)
                     }
                 guard let data = ImageRenderer(content: frame).uiImage?.jpegData(compressionQuality: 0.9)
                     else { throw LibraryError.invalidBook }

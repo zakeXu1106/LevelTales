@@ -5,10 +5,11 @@ s.render.resolution_y=512
 s.cycles.samples=12
 s.render.film_transparent=False
 cam.data.ortho_scale=7.725
+root=os.environ.get("STAGE_OUTPUT","/tmp/stages")
+os.makedirs(root,exist_ok=True)
 for theme in range(4):
  for page in range(8):
   n=theme%3
-  kid(n)
   left=page in (0,1,4,7)
   side=1 if left else -1
   x=1.65*side

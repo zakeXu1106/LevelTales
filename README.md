@@ -1,6 +1,6 @@
 # 小芽伴读 · LevelTales
 
-[Q1–Q20 功能复核与下一步](docs/14-功能复核与体验改进.md) · 本轮改版发现、故事小屋与三款公仔，服务端 135 项、Linux Swift 131 项通过。付费模型和真机仍待验收。
+[Q1–Q20 功能复核与下一步](docs/14-功能复核与体验改进.md) · [芽芽、桃桃、月宝](docs/cottage-portraits.jpg) · [换装预览](docs/cottage-outfits.jpg) · 服务端 136 项、Linux Swift 132 项通过。付费模型和真机仍待验收。
 
 ## 家庭创作与故事小屋
 

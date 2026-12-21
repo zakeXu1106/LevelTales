@@ -4,7 +4,7 @@ struct CottageAvatar: View {
     let outfit: CottageWardrobe
     var body: some View {
         ZStack {
-            ForEach(["kid" + String(outfit.portrait)] + outfit.layers, id: \.self) { key in
+            ForEach(outfit.sprites, id: \.self) { key in
                 if let url = ReadAlongBook.media("Cottage/" + key + ".png"),
                    let image = UIImage(contentsOfFile: url.path) {
                     Image(uiImage: image).resizable().scaledToFit()
@@ -53,9 +53,13 @@ struct ReadAlongStars: View {
                                 look.portrait = i
                                 preferences.outfit = look
                             } label: {
-                                CottageAvatar(outfit: .init(portrait: i)).frame(width: 62)
-                                    .background(look.portrait == i ? palette.mint : .white, in: Circle())
-                            }.accessibilityLabel(["青芽短发","花朵双髻","蓝衣齐刘海"][i])
+                                VStack(spacing: 4) {
+                                    CottageAvatar(outfit: .init(portrait: i)).frame(width: 74, height: 74)
+                                    Text(CottageWardrobe.names[i]).font(.caption.bold())
+                                }.padding(6)
+                                    .background(look.portrait == i ? palette.mint : .white, in: RoundedRectangle(cornerRadius: 21))
+                            }.accessibilityLabel(CottageWardrobe.names[i])
+                                .accessibilityAddTraits(look.portrait == i ? .isSelected : [])
                         }
                     }.buttonStyle(.plain)
                     Picker("装扮", selection: $category) {
@@ -98,13 +102,12 @@ struct ReadAlongStars: View {
     private var stage: some View {
         let room = displayed.worn["房间"]
         return ZStack {
-            RoundedRectangle(cornerRadius: 30)
-                .fill(room == "night" ? SproutTheme.bedtime.background : (room == "forest" ? palette.mint : palette.sky))
-            HStack {
-                Image(systemName: room == "forest" ? "tree.fill" : "moon.stars.fill")
-                Spacer()
-                Image(systemName: room == "forest" ? "leaf.fill" : "cloud.fill")
-            }.font(.largeTitle).foregroundStyle(.white).padding(26)
+            Color.clear.overlay {
+                if let url = ReadAlongBook.media("Cottage/" + (room ?? "room") + ".jpg"),
+                   let picture = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: picture).resizable()
+                }
+            }.clipShape(RoundedRectangle(cornerRadius: 26))
             Ellipse().fill(.black.opacity(0.08)).frame(width: 112, height: 11)
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
             CottageAvatar(outfit: displayed)
@@ -134,15 +137,11 @@ struct ReadAlongStars: View {
             preferences.outfit = look
         } label: {
             VStack {
-                if category == "房间" {
-                    Image(systemName: item.id == "night" ? "moon.stars.fill" : "tree.fill").font(.largeTitle).frame(height: 88)
-                } else if let url = ReadAlongBook.media("Cottage/" + item.id + ".png"),
-                          let image = UIImage(contentsOfFile: url.path) {
-                    Color.clear.frame(height: 86).overlay {
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .frame(width: 148, height: 148)
-                            .offset(x: category == "伙伴" ? -42 : 0, y: imageOffset)
-                    }.clipped()
+                if let url = ReadAlongBook.media(category == "房间"
+                    ? "Cottage/" + item.id + ".jpg" : "Cottage/icons/" + item.id + ".png"),
+                   let image = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 Text(item.name).font(.subheadline.bold())
                 Text(available ? (selected ? "✓ 已选 · 取下" : "使用") : (trying ? "取消预览" : "🔒 试试看"))
@@ -151,15 +150,6 @@ struct ReadAlongStars: View {
                 .background(trying ? palette.cream : (selected ? palette.mint : .white), in: RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain)
             .accessibilityHint(available ? "点击使用或取下" : requirement(item))
-    }
-
-    private var imageOffset: CGFloat {
-        switch category {
-        case "帽子": 38
-        case "鞋子": -53
-        case "伙伴": -39
-        default: -29
-        }
     }
 
     @ViewBuilder private func unlockHint(_ item: CottageItem) -> some View {

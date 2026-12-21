@@ -1160,9 +1160,12 @@ struct FamilyChoices: View {
                     if let url = ReadAlongBook.media("Cottage/kid\(i).png"),
                        let image = UIImage(contentsOfFile: url.path) {
                         Button { portrait = i } label: {
-                            Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14))
+                            VStack {
+                                Image(uiImage: image).resizable().scaledToFit()
+                                Text(CottageWardrobe.names[i]).font(.caption.bold())
+                            }.padding(5)
                                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
-                        }.buttonStyle(.plain).accessibilityLabel(["青芽短发","花朵双髻","蓝衣齐刘海"][i])
+                        }.buttonStyle(.plain).accessibilityLabel(CottageWardrobe.names[i])
                             .accessibilityAddTraits(i == portrait ? .isSelected : [])
                     }
                 }

@@ -6,7 +6,8 @@ from . import core
 
 ROOT = Path(__file__).resolve().parents[1] / "LevelTales/ReadAlongMedia/Family"
 SCENES = {item["id"]: item for item in json.loads((ROOT / "stories.json").read_text())}
-LOOKS = ("side-swept black hair, green sprout, jade jacket", "twin buns with flowers, red jacket", "black bob with hair clips, blue jacket")
+LOOKS = ("Yaya, chestnut waves, two-leaf sprout, sage overalls", "Taotao, twin flower buns, peach embroidered dress", "Yuebao, wavy brown hair, lavender moon pajamas")
+SECOND_LOOKS = ("side-swept black hair, green sprout, jade jacket", "twin buns with flowers, red jacket", "black bob with hair clips, blue jacket")
 LEGACY_LOOKS = ("short dark hair, orange shirt", "brown twin buns, teal shirt", "dark curls, purple shirt")
 STYLE = ("Original warm matte 3D clay miniature picture book, soft tactile felt grain, rounded "
          "features, soft bounce lighting. Landscape composition, full bleed, no text, no collage. "
@@ -38,7 +39,7 @@ def configure(options, body):
     if len(ordered) != len(layers) or any(sum(it in ordered for it in s.split()) > 1 for s in SLOTS):
         raise core.APIError(422, "invalid_outfit")
     options.update(interests=interests, layers=ordered, autoDress=auto)
-    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=2)
+    options.update(template=key, portrait=kid, theme=SCENES[key]["title"], referenceVersion=3)
     return options
 
 
@@ -73,30 +74,44 @@ def outline(brief):
     return pages
 
 
+def sprites(child, layers):
+    clothes, hat, shoes, friend = (next((key for key in layers if key in slot.split()), None)
+                                    for slot in SLOTS)
+    if not (clothes or hat or shoes):
+        return [f"kid{child}"] + ([friend] if friend else [])
+    body = ("short-" if shoes else "") + (clothes or f"stand{child}")
+    return [key for key in (body, f"head{child}" if clothes else None, hat, shoes, friend) if key]
+
+
 def reference(brief):
-    if brief["referenceVersion"] not in (1, 2):
+    from io import BytesIO
+    from PIL import Image
+    version = brief["referenceVersion"]
+    if version not in (1, 2, 3):
         raise core.APIError(409, "reference_version")
-    if brief["referenceVersion"] == 2 or brief.get("layers"):
-        from io import BytesIO
-        from PIL import Image
-        folder = ROOT.parent / "Cottage"
-        child = brief["portrait"]
-        if child not in (0, 1, 2):
-            raise core.APIError(422, "invalid_outfit")
-        base_dir = folder if brief["referenceVersion"] == 2 else folder / "v1"
-        with Image.open(base_dir / f"kid{int(child)}.png") as base:
-            image = base.convert("RGBA")
-        for key in brief.get("layers", []):
-            if not any(key in s.split() for s in SLOTS):
-                raise core.APIError(422, "invalid_outfit")
-            with Image.open(folder / (key + ".png")) as layer:
-                image.alpha_composite(layer.convert("RGBA"))
-        background = Image.new("RGB", image.size, "white")
-        background.paste(image, mask=image.getchannel("A"))
-        data = BytesIO()
-        background.save(data, "JPEG", quality=93)
-        return data.getvalue()
-    return (ROOT / f'kid{brief["portrait"]}-0.jpg').read_bytes()
+    child = brief["portrait"]
+    layers = brief.get("layers", [])
+    if type(child) != int or child not in range(3) or any(
+            not any(key in slot.split() for slot in SLOTS) for key in layers):
+        raise core.APIError(422, "invalid_outfit")
+    if version == 1 and not layers:
+        return (ROOT / f"kid{child}-0.jpg").read_bytes()
+    folder = ROOT.parent / "Cottage"
+    if version == 3:
+        keys = sprites(child, layers)
+    else:
+        folder = folder / "v2"
+        keys = [f"kid{child}"] + layers
+    with Image.open(folder / (keys[0] + ".png")) as base:
+        image = base.convert("RGBA")
+    for key in keys[1:]:
+        with Image.open(folder / (key + ".png")) as layer:
+            image.alpha_composite(layer.convert("RGBA"))
+    background = Image.new("RGB", image.size, "white")
+    background.paste(image, mask=image.getchannel("A"))
+    data = BytesIO()
+    background.save(data, "JPEG", quality=93)
+    return data.getvalue()
 
 
 def scene(brief, page, pages):
@@ -105,7 +120,10 @@ def scene(brief, page, pages):
         rule = "Father is away. Never show him in this room, even if mentioned."
     rule += (" Adapt clothing to setting, preserving identity and companion." if brief.get("autoDress")
              else " Retain the same outfit across pages.")
-    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else (LOOKS if brief.get("referenceVersion") == 2 else LEGACY_LOOKS)[brief["portrait"]],
+    if brief.get("referenceVersion") == 3:
+        rule += " Soft vinyl collectible doll with expressive amber eyes and plush embroidered fabrics."
+    looks = {3: LOOKS, 2: SECOND_LOOKS}.get(brief.get("referenceVersion"), LEGACY_LOOKS)
+    return json.dumps({"look": "match reference" if brief.get("portraitID") or brief.get("layers") else looks[brief["portrait"]],
                        "wardrobeAndCompanion": brief.get("layers", []), "page": page, "requiredScene": pages[page-1],
                        "rule": rule, "previousContextOnly": pages[page-2] if page > 1 else ""},
                       ensure_ascii=False)

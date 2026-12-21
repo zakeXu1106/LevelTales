@@ -390,3 +390,22 @@ extension ReadAlongDiscoveryTests {
         XCTAssertFalse(ReadAlongActivity().unlocked(crown, books: [:]))
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testCompanionSpritesPreservePosesAndSwapBodies() {
+        for i in 0...2 {
+            var outfit = CottageWardrobe(portrait: i)
+            let id = String(i)
+            XCTAssertEqual(outfit.sprites, ["kid" + id])
+            outfit.worn["伙伴"] = "bird"
+            XCTAssertEqual(outfit.sprites, ["kid" + id, "bird"])
+            outfit.worn["帽子"] = "pilot"
+            XCTAssertEqual(outfit.sprites, ["stand" + id, "pilot", "bird"])
+            outfit.worn["鞋子"] = "boots"
+            XCTAssertEqual(outfit.sprites, ["short-stand" + id, "pilot", "boots", "bird"])
+            outfit.worn["衣服"] = "cape"
+            XCTAssertEqual(outfit.sprites, ["short-cape", "head" + id, "pilot", "boots", "bird"])
+            XCTAssertEqual(outfit.layers, ["cape", "pilot", "boots", "bird"])
+        }
+    }
+}

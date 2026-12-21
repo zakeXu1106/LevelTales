@@ -523,6 +523,21 @@ struct CottageItem: Identifiable {
 struct CottageWardrobe: Codable {
     var portrait = 0
     var worn: [String: String] = [:]
+    static let names = ["芽芽", "桃桃", "月宝"]
+
+    // The original poses hold props. Switch to the standing rig only for clothing.
+    var sprites: [String] {
+        let id = String(portrait)
+        let clothes = worn["衣服"]
+        let shoes = worn["鞋子"]
+        let hat = worn["帽子"]
+        let friend = worn["伙伴"]
+        if clothes == nil && shoes == nil && hat == nil {
+            return ["kid" + id] + [friend].compactMap { $0 }
+        }
+        let body = (shoes == nil ? "" : "short-") + (clothes ?? ("stand" + id))
+        return [body, clothes == nil ? nil : "head" + id, hat, shoes, friend].compactMap { $0 }
+    }
     var layers: [String] {
         ["衣服","帽子","鞋子","伙伴"].compactMap { worn[$0] }
     }

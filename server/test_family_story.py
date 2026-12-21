@@ -297,7 +297,8 @@ class FamilyTests(TestCase):
     def test_cottage_reference_versions_and_wardrobe(self):
         for kid in range(3):
             brief = family_story.configure(dict(pageCount=8), dict(template="trip", portrait=kid))
-            self.assertEqual(brief["referenceVersion"], 2)
+            self.assertEqual(brief["referenceVersion"], 3)
+            self.assertNotEqual(family_story.reference(brief), family_story.reference(dict(brief, referenceVersion=2)))
             plain = family_story.reference(brief)
             legacy = dict(brief, referenceVersion=1)
             self.assertNotEqual(plain, family_story.reference(legacy))
@@ -305,3 +306,22 @@ class FamilyTests(TestCase):
             self.assertNotEqual(plain, family_story.reference(dressed))
             self.assertNotEqual(family_story.reference(dressed),
                                 family_story.reference(dict(dressed, referenceVersion=1)))
+
+    def test_all_cottage_combinations_have_valid_sprites(self):
+        from itertools import product
+        from PIL import Image
+        folder = family_story.ROOT.parent / "Cottage"
+        verified = set()
+        for kid in range(3):
+            for slots in product(*([None] + row.split() for row in family_story.SLOTS)):
+                layers = [x for x in slots if x]
+                sprites = family_story.sprites(kid, layers)
+                for key in sprites:
+                    if key not in verified:
+                        with Image.open(folder / (key + ".png")) as image:
+                            self.assertEqual(image.size, (720, 720))
+                            self.assertEqual(image.mode, "RGBA")
+                            self.assertEqual(image.getpixel((0, 0))[3], 0)
+                        verified.add(key)
+            self.assertEqual(family_story.sprites(kid, ["cape", "pilot", "boots", "bird"]),
+                             ["short-cape", f"head{kid}", "pilot", "boots", "bird"])
