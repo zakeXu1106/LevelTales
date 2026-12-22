@@ -279,7 +279,7 @@ struct ReadAlongStudioView: View {
                         }
                     }
                 }
-                if !libraryFirst { CottageSamples(); cloudLibrary }
+                if !libraryFirst { cloudLibrary }
                 if !jobs.isEmpty {
                     Section("我的创作") {
                         ForEach(jobs) { previous in
@@ -562,7 +562,7 @@ struct ReadAlongStudioView: View {
             } else {
                 Text("沿用家庭创作档案中的专属卡通形象。").font(.footnote)
             }
-            TrainSpotlight()
+            FamilyStoryShelf(topic: theme)
             FamilyChoices(selection: $theme, english: language.hasPrefix("en"))
             seriesPicker
             FamilyFormatPicker(pages: $pageCount, showDuration: true)
@@ -1406,56 +1406,42 @@ struct StoryInterestPicker: View {
     }
 }
 
-struct CottageSamples: View {
+struct FamilyStoryShelf: View {
+    var topic = ""
     @State private var sample: CottageSample?
+    private let books = CottageSample.collection.filter { $0.lines.count == 16 }
+
     var body: some View {
-        VStack(alignment: .leading) {
-            Text("官方样书 · 翻一翻").font(.headline)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(CottageSample.examples) { book in
-                        Button { sample = book } label: {
-                            VStack(alignment: .leading) {
-                                sampleArt(book, 0)
-                                Text(book.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
-                            }.frame(width: 154)
-                        }.buttonStyle(.plain)
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("家庭故事 · 中文精选").font(.headline)
+            Text("每本 16 页 · 约 4 分钟 · 本机朗读").font(.caption)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(books) { book in
+                            Button { sample = book } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    sampleArt(book.cover)
+                                    Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                                    Text(book.title).font(.subheadline.bold())
+                                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                }.frame(width: 184, alignment: .leading).padding(10).modifier(SproutCard())
+                            }.buttonStyle(.plain).id(book.id)
+                        }
+                    }.padding(.vertical, 6)
+                }
+                .onChange(of: topic, initial: true) {
+                    if !topic.isEmpty { proxy.scrollTo(topic, anchor: .leading) }
                 }
             }
         }.sheet(item: $sample) { SampleReader(book: $0) }
     }
 }
 
-private func sampleArt(_ book: CottageSample, _ index: Int) -> some View {
+private func sampleArt(_ path: String) -> some View {
     Group {
-        if let url = ReadAlongBook.media(book.image(index)), let art = UIImage(contentsOfFile: url.path) {
+        if let url = ReadAlongBook.media(path), let art = UIImage(contentsOfFile: url.path) {
             Image(uiImage: art).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18))
-        }
-    }
-}
-
-struct TrainSpotlight: View {
-    @State private var showing = false
-    private let book = CottageSample.train
-
-    var body: some View {
-        if book.lines.count == 16 {
-            Button { showing = true } label: {
-                HStack(spacing: 12) {
-                    if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
-                        Image(uiImage: image).resizable().scaledToFill().frame(width: 104, height: 88)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("官方样书 · 爱上刷牙").font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
-                        Text(book.title).font(.headline)
-                        Text("16 页 · 约 4 分钟 · 本机朗读").font(.caption)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.caption.bold())
-                }.padding(10).modifier(SproutCard())
-            }.buttonStyle(.plain)
-                .sheet(isPresented: $showing) { SampleReader(book: book) }
         }
     }
 }
@@ -1482,7 +1468,7 @@ private struct SampleReader: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(book.title).font(SproutTheme.bookTitle)
-                    sampleArt(book, page).accessibilityHidden(true)
+                    sampleArt(book.image(page)).accessibilityHidden(true)
                     Text(book.lines[page]).font(.title3).lineSpacing(6)
                     if interactive, let question = book.question(page) {
                         Label(question, systemImage: "bubble.left.and.bubble.right.fill")
@@ -1491,9 +1477,7 @@ private struct SampleReader: View {
                     if let errorText { Text(errorText).font(.footnote) }
                 }.frame(maxWidth: 650, alignment: .leading)
             }.id(page)
-            if book.id == 4 {
-                Toggle("亲子共读 · 提问时停一停", isOn: $interactive).font(.footnote)
-            }
+            Toggle("亲子共读 · 提问时停一停", isOn: $interactive).font(.footnote)
             HStack {
                 Button { move(-1) } label: {
                     Image(systemName: "backward.end.fill").frame(width: 44, height: 52)
@@ -1544,7 +1528,7 @@ private struct SampleReader: View {
             defer { if !Task.isCancelled { playback = nil } }
             do {
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
-                var rate: Float = book.id == 4 ? 0.39 : 0.43
+                var rate: Float = 0.39
                 let total = book.lines.joined().count
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(100))
@@ -1552,10 +1536,8 @@ private struct SampleReader: View {
                     let start = ProcessInfo.processInfo.systemUptime
                     try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
                     try Task.checkCancellation()
-                    if book.id == 4 {
-                        rate = CottageSample.nextTrainRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
-                                                           spoken: line.count, total: total)
-                    }
+                    rate = CottageSample.nextRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
+                                                  spoken: line.count, total: total)
                     if single { return }
                     if page + 1 == book.lines.count { finished = true; return }
                     if interactive && book.question(page) != nil { waiting = true; return }

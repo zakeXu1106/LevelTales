@@ -316,7 +316,7 @@ struct PreviewStoryStudio: View {
             }.padding(12).modifier(SproutCard())
 
             StoryProfileSummary(look: dressed, interests: interests)
-            TrainSpotlight()
+            FamilyStoryShelf(topic: scenario)
             FamilyChoices(selection: $scenario, english: language == .english)
             if !previousBooks.isEmpty {
                 Picker("续集体验", selection: $prequelID) {
@@ -339,7 +339,6 @@ struct PreviewStoryStudio: View {
                     Text("暂时无法读取家庭档案，请返回首页后重试。")
                 }
             }
-            CottageSamples()
         }
     }
 

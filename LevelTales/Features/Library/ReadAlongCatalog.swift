@@ -180,54 +180,52 @@ enum FamilyLength {
 }
 
 struct CottageSample: Identifiable {
-    let id: Int
+    let id: String
     let title: String
     let lines: [String]
-    static let train: Self = {
-        let data = ReadAlongBook.media("Family/Train/pages.json").flatMap { try? Data(contentsOf: $0) }
-        let pages = data.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
-        return Self(id: 4, title: "泡泡火车最后一站", lines: pages)
-    }()
-    var cover: String { id == 4 ? "Family/Train/cover.jpg" : image(0) }
-    func image(_ page: Int) -> String {
-        id == 4 ? "Family/Train/\(page + 1).jpg" : "Cottage/sample\(id)-\(page).png"
+    let questions: [Int: String]
+    private let directory: String
+
+    private init(_ id: String, _ folder: String, _ title: String, _ questions: [Int: String]) {
+        self.id = id
+        self.title = title
+        self.questions = questions
+        directory = "Family/\(folder)"
+        lines = ReadAlongBook.media("\(directory)/pages.json")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
+
+    var topic: String { FamilyScenario.all.first { $0.id == id }?.title ?? "" }
+    var cover: String { "\(directory)/cover.jpg" }
+    func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
+    func question(_ page: Int) -> String? { questions[page] }
+
+    // Question keys use the reader's zero-based page index.
+    static let collection = [
+        Self("brush", "Train", "泡泡火车最后一站", [
+            5: "如果你是司机，想往哪边开？", 12: "你和爸爸妈妈想约定什么暂停手势？"]),
+        Self("school", "School", "口袋里的三个抱抱", [
+            3: "要是能带一个抱抱出门，你想把它藏在哪儿？", 9: "芽芽可以怎么邀请小朋友一起搭积木？"]),
+        Self("sleep", "Sleep", "小夜灯的最后一班岗", [
+            5: "猜猜看，墙上那对长耳朵是谁的？", 11: "你想用小手变出什么影子？"]),
+        Self("shot", "Shot", "勇敢也可以掉眼泪", [
+            6: "小熊有点怕，你会怎么陪它？", 10: "要是你也有点紧张，想让大人怎么帮你？"]),
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", [
+            5: "你想在月亮口袋里藏一句什么话？", 10: "看不见月亮时，还能怎么给爸爸送晚安？"]),
+        Self("share", "Share", "两个人才能开的飞船", [
+            7: "两个人都想开飞船，有什么好办法？", 12: "如果你是芽芽，现在想对桃桃说什么？"]),
+        Self("pacifier", "Rest", "奶嘴也需要睡觉", [
+            3: "小奶嘴的床会是什么样的？", 10: "难过的时候，什么能让你舒服一点？"]),
+        Self("baby", "Baby", "只属于我们的十分钟", [
+            7: "只属于咱俩的十分钟，你想怎么过？", 11: "怎样才能记住小兔子跳到了哪儿？"])
+    ]
+
     // Keep page transitions gentle. Adapt in small steps to the installed voice.
-    static func nextTrainRate(_ current: Float, elapsed: Double, spoken: Int, total: Int) -> Float {
+    static func nextRate(_ current: Float, elapsed: Double, spoken: Int, total: Int) -> Float {
         guard total > 0, spoken > 0, elapsed.isFinite, elapsed > 0 else { return current }
         let expected = 230 * Double(spoken) / Double(total)
         let delta = Float((elapsed / expected - 1) * 0.07)
         return min(0.48, max(0.35, current + min(0.012, max(-0.012, delta))))
     }
-
-    func question(_ page: Int) -> String? {
-        guard id == 4 else { return nil }
-        switch page {
-        case 5: return "如果你是司机，想往哪边开？"
-        case 12: return "你和爸爸妈妈想约定什么暂停手势？"
-        default: return nil
-        }
-    }
-    static let examples = [
-        Self(id: 0, title: "Zane 和牙齿里的小怪兽", lines: [
-            "Zane 的牙刷旁，蹲着一只小恐龙。", "“救命，我的牙齿里藏了一只小怪兽！”",
-            "Zane 凑近一看，原来是一粒小芝麻。", "“让我来！”牙刷举起毛茸茸的小手。",
-            "左边转小圈，泡泡排成队。", "右边转小圈，芝麻坐上了泡泡船。",
-            "爸爸帮忙刷刷最里面，噗，芝麻船开走啦！", "恐龙咧开嘴，笑得比牙刷还要白。"]),
-        Self(id: 1, title: "爸爸把晚安藏在了月亮里", lines: [
-            "爸爸要出门了，小禾抱着箱子不松手。","“我还想听你说晚安。”",
-            "爸爸指了指月亮，“我们给它留两句话吧。”","“晚安，小禾。”爸爸把第一句话送上天。",
-            "第二天，爸爸出差了。两只拖鞋安安静静靠在一起。","小禾抬头一看，月亮从云朵里探出脸。",
-            "她想起了那句熟悉的晚安，心里暖了一点。","“晚安，爸爸。”第二句话也飞上了天。"]),
-        Self(id: 2, title: "小桃子的幼儿园第一天", lines: [
-            "小桃子的书包里，装着一颗纸星星。","到了幼儿园门口，脚丫却不想走。",
-            "“想妈妈的时候，可以摸一摸星星。”","妈妈告诉她，午睡后外婆会来接她。",
-            "小桃子挥挥手，跟老师进了门。","有个小朋友问，“我们可以一起画星星吗？”",
-            "两个人画了一整片星空。","外婆来时，小桃子给她挑了一颗最大的星星。"]),
-        Self(id: 3, title: "小宇航员的月球旅行", lines: [
-            "睡衣口袋里，有一张去月球的车票。","舷窗亮了。三、二、一，出发！",
-            "小宇航员看见一颗橘子色的星球。","“请问月亮住在哪儿？”",
-            "星球转了个圈，露出一条银白色的小路。","月亮在路的尽头打了个哈欠。",
-            "“原来你也困了。”小宇航员轻轻挥手。","火箭飞回了枕头边。晚安，月亮。"])
-    ]
 }

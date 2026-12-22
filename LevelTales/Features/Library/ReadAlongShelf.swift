@@ -391,7 +391,7 @@ struct ReadAlongShelf<Creation: View>: View {
                 }
                 if isSourceChooser { filterBar }
                 if expandedFilters || !isSourceChooser { filters }
-                if isExistingCatalog && !hasFilters && language.includes(.chinese) { TrainSpotlight() }
+                if isExistingCatalog && !hasFilters && language.includes(.chinese) { FamilyStoryShelf() }
                 if filtered.isEmpty { empty }
                 else { bookGrid }
                 if isExistingCatalog && !client.fullCatalogAccess { catalogTrialNotice }

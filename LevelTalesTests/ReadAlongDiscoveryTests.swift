@@ -518,18 +518,27 @@ extension ReadAlongDiscoveryTests {
 }
 
 extension ReadAlongDiscoveryTests {
-    func testTrainSampleAndLocalPacing() throws {
-        let book = CottageSample.train
-        XCTAssertEqual(book.lines.count, 16)
-        let han = book.lines.joined().unicodeScalars.filter { (0x4e00...0x9fff).contains($0.value) }.count
-        XCTAssertTrue((650...800).contains(han))
-        XCTAssertEqual(book.lines.indices.filter { book.question($0) != nil }, [5, 12])
-        let files = [book.cover] + book.lines.indices.map { book.image($0) }
-        let images = try files.map { try Data(contentsOf: XCTUnwrap(ReadAlongBook.media($0))) }
-        XCTAssertEqual(Set(images).count, 17)
-        XCTAssertTrue(images.allSatisfy { $0.starts(with: [255,216]) && $0.count > 10000 })
-        XCTAssertLessThan(CottageSample.nextTrainRate(0.40, elapsed: 6, spoken: 50, total: 800), 0.40)
-        XCTAssertGreaterThan(CottageSample.nextTrainRate(0.40, elapsed: 22, spoken: 50, total: 800), 0.40)
+    func testFamilyCollectionAndLocalPacing() throws {
+        let books = CottageSample.collection
+        XCTAssertEqual(books.count, 8)
+        XCTAssertEqual(Set(books.map(\.id)), Set(FamilyScenario.all.map(\.id)))
+        var images = Set<Data>()
+        for book in books {
+            XCTAssertFalse(book.topic.isEmpty)
+            XCTAssertEqual(book.lines.count, 16, book.title)
+            XCTAssertEqual(Set(book.lines).count, 16)
+            let han = book.lines.joined().unicodeScalars.filter { (0x4e00...0x9fff).contains($0.value) }.count
+            XCTAssertTrue((650...800).contains(han), book.title)
+            XCTAssertEqual(book.questions.count, 2)
+            XCTAssertEqual(book.lines.indices.dropLast().filter { book.question($0) != nil }.count, 2)
+            for file in [book.cover] + book.lines.indices.map({ book.image($0) }) {
+                let data = try Data(contentsOf: XCTUnwrap(ReadAlongBook.media(file), file))
+                XCTAssertTrue(images.insert(data).inserted, file)
+                XCTAssertTrue(data.starts(with: [255,216]) && data.count > 10000, file)
+            }
+        }
+        XCTAssertLessThan(CottageSample.nextRate(0.40, elapsed: 6, spoken: 50, total: 800), 0.40)
+        XCTAssertGreaterThan(CottageSample.nextRate(0.40, elapsed: 22, spoken: 50, total: 800), 0.40)
     }
 
     func testSharedStoryInterestsAndProfileIsolation() {
