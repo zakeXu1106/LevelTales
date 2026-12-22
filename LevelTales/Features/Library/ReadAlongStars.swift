@@ -26,23 +26,28 @@ struct CottageAvatar: View {
                         }
                     }
                 }
-            }.clipped().accessibilityHidden(true)
+            }.clipped().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
 struct CottagePortrait: View {
     let portrait: Int
     let size: CGFloat
+    var hat: String? = nil
+    private var portraitAsset: String {
+        let index = hat.flatMap { Int($0.suffix(1)) } ?? CottageWardrobe(portrait: portrait).starter
+        return "Cottage/v5/head" + String(portrait) + "-" + String(index) + ".png"
+    }
 
     var body: some View {
         Circle().fill(SproutTheme.day.cream)
             .frame(width: size, height: size)
             .overlay {
-                if let url = ReadAlongBook.media("Cottage/stand" + String(portrait) + ".png"),
+                if let url = ReadAlongBook.media(portraitAsset),
                    let image = UIImage(contentsOfFile: url.path) {
                     Image(uiImage: image).resizable().scaledToFit()
-                        .frame(width: size * 2, height: size * 2)
-                        .offset(y: size * 0.24)
+                        .frame(width: size * 2.52, height: size * 2.52)
+                        .offset(y: size * 0.72)
                 } else { SproutMascot(pose: .wave, size: size) }
             }
             .clipShape(Circle())
@@ -58,14 +63,23 @@ struct ReadAlongStars: View {
     @State private var look = CottageWardrobe()
     @State private var activity = ReadAlongActivity()
     @State private var preview: CottageItem?
-    @State private var category = "帽子"
+    @State private var category = "套装"
     private var preferences: ReadAlongLocalPreferences { .init(profile: profile) }
     private var titles: [UUID: String] {
         Dictionary(books.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
     }
     private let palette = SproutTheme.day
     private var next: CottageItem? {
-        CottageItem.all.first { $0.target > activity.starCount && !activity.unlocked($0, books: titles) }
+        CottageItem.sets.filter { $0.target > activity.starCount }.min { $0.target < $1.target }
+    }
+
+    private var items: [CottageItem] {
+        if category == "旧衣柜" {
+            return CottageItem.all.filter { !$0.isCollection && CottageItem.slots.contains($0.slot) }
+        }
+        return CottageItem.all.filter { $0.slot == category && ($0.isCollection || !CottageItem.slots.contains(category)) }
+            .sorted { $0.target < $1.target }
+
     }
 
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -76,7 +90,13 @@ struct ReadAlongStars: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if let preview {
-                        unlockHint(preview)
+                        HStack {
+                            Button { self.preview = nil } label: {
+                                Label("退出试穿", systemImage: "xmark.circle.fill")
+                                    .font(.subheadline.bold()).frame(minHeight: 44)
+                            }
+                            unlockHint(preview)
+                        }.padding(.horizontal, 12)
                     } else {
                         ParentAccessLink("穿这身去冒险", systemImage: "wand.and.stars", readAlongTone: .honey) {
                             ReadAlongStudioView(store: store)
@@ -86,6 +106,7 @@ struct ReadAlongStars: View {
                         ForEach(0..<3, id: \.self) { i in
                             Button {
                                 preview = nil
+                                if look.portrait != i { look.resetClothing() }
                                 look.portrait = i
                                 preferences.outfit = look
                             } label: {
@@ -100,7 +121,7 @@ struct ReadAlongStars: View {
                     }.buttonStyle(.plain)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            ForEach(["帽子","衣服","鞋子","伙伴","房间"], id: \.self) { slot in
+                            ForEach(["套装","帽子","衣服","鞋子","伙伴","房间","旧衣柜"], id: \.self) { slot in
                                 Button {
                                     preview = nil
                                     category = slot
@@ -113,8 +134,19 @@ struct ReadAlongStars: View {
                             }
                         }
                     }
+                    if category == "套装" {
+                        HStack {
+                            Text("整套穿上，也能分开搭配").font(.footnote)
+                            Spacer()
+                            Button("恢复默认") {
+                                preview = nil
+                                look.resetClothing()
+                                preferences.outfit = look
+                            }.font(.footnote.bold()).frame(minHeight: 44)
+                        }
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 106))]) {
-                        ForEach(CottageItem.all.filter { $0.slot == category }) { item in tile(item) }
+                        ForEach(items) { item in tile(item) }
                     }
                     if let next {
                         Text("再收集 \(next.target - activity.starCount) 颗星，解锁" + next.name)
@@ -165,15 +197,7 @@ struct ReadAlongStars: View {
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
             CottageAvatar(outfit: displayed)
         }.frame(height: verticalSize == .compact ? 106 : 222)
-        .overlay(alignment: .topLeading) {
-            if let preview {
-                Button { self.preview = nil } label: {
-                    Label("预览 " + preview.name, systemImage: "xmark.circle.fill")
-                        .font(.caption.bold()).padding(9).background(.white, in: Capsule())
-                }.buttonStyle(.plain).padding(8).accessibilityLabel("退出预览")
-            }
-
-        }.overlay(alignment: .topTrailing) {
+        .overlay(alignment: .topTrailing) {
             Label(String(activity.starCount), systemImage: "star.fill")
                 .font(.headline).padding(10).background(.white, in: Capsule()).padding(10)
         }
@@ -187,12 +211,14 @@ struct ReadAlongStars: View {
 
     private func tile(_ item: CottageItem) -> some View {
         let available = activity.unlocked(item, books: titles)
-        let selected = look.worn[category] == item.id
+        let selected = look.chosen(item.slot) == item.id
         let trying = preview?.id == item.id
         return Button {
             guard available else { preview = trying ? nil : item; return }
             preview = nil
-            look.toggle(item)
+            if item.slot == "套装" && !selected {
+                look = look.previewing(item)
+            } else { look.toggle(item) }
             preferences.outfit = look
         } label: {
             VStack {
@@ -206,12 +232,12 @@ struct ReadAlongStars: View {
                 } else {
                     CottageAvatar(outfit: fitting(item))
                         .frame(width: 98, height: 98)
-                        .scaleEffect(category == "帽子" ? 1.48 : (category == "鞋子" ? 1.85 : 1.13),
-                                     anchor: category == "帽子" ? .top : .bottom)
+                        .scaleEffect(item.slot == "帽子" ? 1.9 : (item.slot == "鞋子" ? 2.15 : (item.slot == "衣服" ? 1.44 : 1.0)),
+                                     anchor: item.slot == "帽子" ? .top : .bottom)
                         .clipped()
                 }
                 Text(item.name).font(.subheadline.bold())
-                Text(available ? (selected ? "已选 · 取下" : "使用") : (trying ? "取消预览" : "试试看"))
+                Text(available ? (selected ? "已穿戴" : "使用") : (trying ? "取消预览" : (item.isCollection ? "★ " + String(item.target) + " · 试穿" : "试试看")))
                     .font(.caption).multilineTextAlignment(.center)
             }.padding(4).frame(maxWidth: .infinity, minHeight: 158)
                 .overlay(alignment: .topTrailing) {
@@ -222,7 +248,7 @@ struct ReadAlongStars: View {
                 }
                 .background(trying ? palette.cream : (selected ? palette.mint : .white), in: RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain)
-            .accessibilityHint(available ? "点击使用或取下" : requirement(item))
+            .accessibilityHint(available ? "点击使用或恢复默认" : requirement(item))
     }
 
     @ViewBuilder private func unlockHint(_ item: CottageItem) -> some View {
@@ -294,12 +320,15 @@ struct StoryLookCard: View {
 
     private func slotMenu(_ slot: String) -> some View {
         let activity = prefs.activity
-        let items = CottageItem.all.filter { $0.slot == slot && activity.unlocked($0, books: [:]) }
-        let current = CottageItem.all.first { $0.id == look.worn[slot] }
+        let items = CottageItem.all.filter {
+            $0.slot == slot && (!CottageItem.slots.contains(slot) || $0.isCollection == look.modern)
+                && activity.unlocked($0, books: [:])
+        }
+        let current = CottageItem.all.first { $0.id == look.chosen(slot) }
         return Menu {
             Button("恢复默认") { wardrobe.worn[slot] = nil }
             ForEach(items) { item in
-                Button(item.name) { wardrobe.worn[slot] = item.id }
+                Button(item.name) { wardrobe = wardrobe.previewing(item) }
             }
         } label: {
             HStack {

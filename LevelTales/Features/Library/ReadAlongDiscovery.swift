@@ -265,7 +265,7 @@ struct ReadAlongLocalPreferences {
         preferences.removeObject(forKey: activityKey + ".tags")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
-        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".look5", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
 
@@ -395,6 +395,7 @@ struct ReadAlongActivity: Codable {
     var hasMastery: Bool { completions?.values.contains { $0.count >= 5 } ?? false }
 
     func unlocked(_ item: CottageItem, books: [UUID: String]) -> Bool {
+        if item.isCollection { return starCount >= item.target }
         if item.target == -1 { return hasMastery }
         if item.target > 0 && item.target <= starCount { return true }
         return stars.contains { id in
@@ -494,7 +495,38 @@ struct CottageItem: Identifiable {
         self.id = id; self.name = name; self.slot = slot; self.target = target
     }
 
-    static let all: [Self] = [
+    // Slot IDs and asset numbers are stable across releases. Three starter sets
+    // are available to all children. A single milestone releases all three pieces.
+    static let defaults = [0, 4, 7]
+    static let slots = ["衣服", "帽子", "鞋子"]
+    static let prefixes = ["body", "hat", "feet"]
+    static let sets: [Self] = [
+        .init("set0", "森林探险家", "套装", 0),
+        .init("set1", "小小航海家", "套装", 1),
+        .init("set2", "醒狮少年", "套装", 8),
+        .init("set3", "草莓甜心", "套装", 3),
+        .init("set4", "桃花小仙子", "套装", 0),
+        .init("set5", "蜂蜜小熊", "套装", 12),
+        .init("set6", "云朵小羊", "套装", 5),
+        .init("set7", "星月魔法师", "套装", 0),
+        .init("set8", "月兔晚安", "套装", 16)
+    ]
+    static let collection: [Self] = {
+        let labels = [
+            ["橡果背带裤","水手服","醒狮唐装","草莓围裙","桃花襦裙","蜂蜜开衫","云朵毛衣","星月斗篷","月兔睡衣"],
+            ["萌芽帽","水手帽","醒狮帽","草莓帽","桃花发饰","小熊发带","小羊帽","星月巫师帽","垂耳兔帽"],
+            ["探险皮靴","航海帆布鞋","祥云布鞋","草莓红皮鞋","莲花绣鞋","焦糖短靴","羊绒靴","星月扣靴","月兔拖鞋"]
+        ]
+        var items = sets
+        for slot in slots.indices {
+            for i in sets.indices {
+                items.append(Self(prefixes[slot] + String(i), labels[slot][i], slots[slot], sets[i].target))
+            }
+        }
+        return items
+    }()
+    var isCollection: Bool { Self.collection.contains { $0.id == id } }
+    static let all: [Self] = collection + [
         .init("pajamas","星星睡衣","衣服",1), .init("slippers","兔子拖鞋","鞋子",3),
         .init("dino","恐龙帽","帽子",5), .init("turtle","小乌龟","伙伴",8),
         .init("cape","月亮斗篷","衣服",10), .init("night","星空卧室","房间",15),
@@ -546,7 +578,35 @@ struct CottageWardrobe: Codable {
     var worn: [String: String] = [:]
     static let names = ["芽芽", "桃桃", "月宝"]
 
-    var fingerprint: String { (["v4", String(portrait)] + layers).joined(separator: "/") }
+    var vintage: Bool?
+    var modern: Bool {
+        if vintage == true { return false }
+        return CottageItem.slots.allSatisfy { slot in
+            guard let key = worn[slot] else { return true }
+            return CottageItem.collection.contains { $0.id == key && $0.slot == slot }
+        }
+    }
+    var starter: Int { CottageItem.defaults.indices.contains(portrait) ? CottageItem.defaults[portrait] : 0 }
+    var fingerprint: String { ([modern ? "v5" : "v4", String(portrait)] + layers).joined(separator: "/") }
+    func chosen(_ slot: String) -> String? {
+        guard modern else { return worn[slot] }
+        if slot == "套装" {
+            return CottageItem.sets.first { set in
+                let suffix = String(set.id.suffix(1))
+                return zip(CottageItem.slots, CottageItem.prefixes).allSatisfy { key, prefix in
+                    (worn[key] ?? prefix + String(starter)) == prefix + suffix
+                }
+            }?.id
+        }
+        guard let index = CottageItem.slots.firstIndex(of: slot) else { return worn[slot] }
+        return worn[slot] ?? CottageItem.prefixes[index] + String(starter)
+    }
+
+    mutating func resetClothing() {
+        for slot in CottageItem.slots { worn[slot] = nil }
+        vintage = nil
+    }
+
     var description: String {
         ([Self.names[portrait]] + layers.compactMap { key in
             CottageItem.all.first { $0.id == key }?.name
@@ -556,7 +616,15 @@ struct CottageWardrobe: Codable {
     func forStory(_ theme: String, automatic: Bool) -> Self {
         var copy = self
         copy.worn["房间"] = nil
-        if automatic { copy.worn["衣服"] = ["trip","sleep"].contains(theme) ? "pajamas" : "cape" }
+        if automatic {
+            let night = ["trip","sleep"].contains(theme)
+            if modern {
+                copy.resetClothing()
+                copy = copy.previewing(CottageItem.sets[night ? 7 : 0])
+            } else {
+                copy.worn["衣服"] = night ? "pajamas" : "cape"
+            }
+        }
         return copy
     }
 
@@ -565,15 +633,22 @@ struct CottageWardrobe: Codable {
         var copy = Self(portrait: portrait)
         for key in layers {
             guard let item = CottageItem.all.first(where: { $0.id == key }),
-                  item.slot != "房间", copy.worn[item.slot] == nil else { return nil }
+                  item.slot != "房间", item.slot != "套装", copy.worn[item.slot] == nil else { return nil }
             copy.worn[item.slot] = key
         }
+        if layers.contains(where: { key in CottageItem.collection.contains { $0.id == key } }) {
+            guard copy.modern, CottageItem.slots.allSatisfy({ copy.worn[$0] != nil }) else { return nil }
+        } else { copy.vintage = true }
         return copy
     }
 
     // The original poses hold props. Switch to the standing rig only for clothing.
     var sprites: [String] {
         let id = String(portrait)
+        if modern, let body = chosen("衣服"), let hat = chosen("帽子"), let feet = chosen("鞋子") {
+            return ["v5/" + body, "v5/" + feet, "v5/head" + id + "-" + String(hat.suffix(1))]
+                + [worn["伙伴"]].compactMap { $0 }
+        }
         let clothes = worn["衣服"]
         let shoes = worn["鞋子"]
         let hat = worn["帽子"]
@@ -585,17 +660,27 @@ struct CottageWardrobe: Codable {
         return [body, clothes == nil ? nil : "head" + id, hat, shoes, friend].compactMap { $0 }
     }
     var layers: [String] {
-        ["衣服","帽子","鞋子","伙伴"].compactMap { worn[$0] }
+        ["衣服","帽子","鞋子","伙伴"].compactMap { chosen($0) }
     }
     func previewing(_ item: CottageItem?) -> Self {
         guard let item else { return self }
         var copy = self
-        copy.worn[item.slot] = item.id
+        if item.slot == "套装" {
+            copy.resetClothing()
+            for (slot, prefix) in zip(CottageItem.slots, CottageItem.prefixes) {
+                copy.worn[slot] = prefix + String(item.id.suffix(1))
+            }
+        } else {
+            if CottageItem.slots.contains(item.slot) && modern != item.isCollection { copy.resetClothing() }
+            copy.worn[item.slot] = item.id
+        }
         return copy
     }
 
     mutating func toggle(_ item: CottageItem) {
-        worn[item.slot] = worn[item.slot] == item.id ? nil : item.id
+        if chosen(item.slot) != item.id { self = previewing(item) }
+        else if item.slot == "套装" { resetClothing() }
+        else { worn[item.slot] = nil }
     }
 }
 
@@ -614,24 +699,29 @@ extension ReadAlongLocalPreferences {
         let saved = preferences.dictionary(forKey: activityKey + ".books.v3")
         guard let data = saved?[version.uuidString] as? Data,
               let look = try? JSONDecoder().decode(CottageWardrobe.self, from: data) else { return nil }
-        return CottageWardrobe.snapshot(portrait: look.portrait, layers: look.layers)
+        let recorded = look.worn.values.filter { $0 != look.worn["房间"] }
+        return CottageWardrobe.snapshot(portrait: look.portrait, layers: Array(recorded))
     }
 
     func remember(_ look: CottageWardrobe, version: UUID) {
         let key = activityKey + ".books.v3"
         var saved = preferences.dictionary(forKey: key) ?? [:]
         guard saved[version.uuidString] == nil else { return }
-        saved[version.uuidString] = try? JSONEncoder().encode(look)
+        guard let frozen = CottageWardrobe.snapshot(portrait: look.portrait, layers: look.layers) else { return }
+        saved[version.uuidString] = try? JSONEncoder().encode(frozen)
         preferences.set(saved, forKey: key)
     }
 
     var outfit: CottageWardrobe {
         get {
-            guard let data = preferences.data(forKey: activityKey + ".look"),
-                  let value = try? JSONDecoder().decode(CottageWardrobe.self, from: data) else { return .init() }
+            let current = preferences.data(forKey: activityKey + ".look5")
+            guard let data = current ?? preferences.data(forKey: activityKey + ".look"),
+                  var value = try? JSONDecoder().decode(CottageWardrobe.self, from: data),
+                  CottageWardrobe.names.indices.contains(value.portrait) else { return .init() }
+            if current == nil { value.resetClothing() }
             return value
         }
-        nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".look") }
+        nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".look5") }
     }
 }
 

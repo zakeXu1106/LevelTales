@@ -21,7 +21,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let layers: [String]?
         let referenceVersion: Int?
         var snapshot: CottageWardrobe? {
-            guard portraitID == nil, (referenceVersion == 3 || referenceVersion == 4), let portrait, let layers else { return nil }
+            guard portraitID == nil, (referenceVersion == 3 || referenceVersion == 4 || referenceVersion == 5), let portrait, let layers else { return nil }
             return CottageWardrobe.snapshot(portrait: portrait, layers: layers)
         }
         let theme: String
@@ -596,6 +596,7 @@ struct ReadAlongStudioView: View {
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
+                    if portraitID == nil && finalLook.modern { input["referenceVersion"] = 5 }
                     input["layers"] = portraitID == nil ? finalLook.layers : []
                     input["autoDress"] = portraitID == nil && automaticOutfit
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1210,17 +1211,14 @@ struct FamilyChoices: View {
             Text("选一个小主角").font(.headline)
             HStack {
                 ForEach(0..<3, id: \.self) { i in
-                    if let url = ReadAlongBook.media("Cottage/kid\(i).png"),
-                       let image = UIImage(contentsOfFile: url.path) {
-                        Button { portrait = i } label: {
-                            VStack {
-                                Image(uiImage: image).resizable().scaledToFit()
-                                Text(CottageWardrobe.names[i]).font(.caption.bold())
-                            }.padding(5)
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
-                        }.buttonStyle(.plain).accessibilityLabel(CottageWardrobe.names[i])
-                            .accessibilityAddTraits(i == portrait ? .isSelected : [])
-                    }
+                    Button { portrait = i } label: {
+                        VStack {
+                            CottageAvatar(outfit: .init(portrait: i))
+                            Text(CottageWardrobe.names[i]).font(.caption.bold())
+                        }.padding(5)
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
+                    }.buttonStyle(.plain).accessibilityLabel(CottageWardrobe.names[i])
+                        .accessibilityAddTraits(i == portrait ? .isSelected : [])
                 }
             }
         }

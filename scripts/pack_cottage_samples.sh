@@ -10,14 +10,13 @@ for theme in 0 1 2 3; do
             0|1|4|7) x=4 ;;
             *) x=336 ;;
         esac
-        actor=kid$((theme%3))
         case $theme in
-            0) actor=stand0 ;;
-            2) actor=stand2 ;;
-            3) actor=spacesuit ;;
+            0) kid=0; suit=0 ;;
+            1) kid=1; suit=4 ;;
+            2) kid=2; suit=7 ;;
+            3) kid=0; suit=7 ;;
         esac
-        layers=("$folder/$actor.png")
-        if [[ $theme == 3 ]]; then layers+=("$folder/head0.png" "$folder/pilot.png"); fi
+        layers=("$folder/v5/body$suit.png" "$folder/v5/feet$suit.png" "$folder/v5/head$kid-$suit.png")
         convert "${STAGE_OUTPUT:-/tmp/stages}/$file" \( "${layers[@]}" -background none -flatten -resize 428x428 \) \
             -geometry "+$x+50" -composite -strip "$folder/$file"
     done

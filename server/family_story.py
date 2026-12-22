@@ -33,12 +33,39 @@ GEAR = {
 }
 
 
+# Array positions match the nine numbered outfits in Cottage/v5.
+COLLECTION = (
+    ("green acorn dungarees and cream jumper", "sprout newsboy cap", "brown lace up boots"),
+    ("navy sailor shorts and striped shirt", "white sailor hat", "navy canvas shoes"),
+    ("red tang jacket and teal pants", "red lion dance cap", "red cloud slippers"),
+    ("strawberry apron dress", "strawberry beret", "red Mary Janes"),
+    ("pink lotus skirt and celadon jacket", "paired pink lotus clips", "mint lotus shoes"),
+    ("honey cardigan and brown skirt", "teddy ear headband", "caramel T strap boots"),
+    ("blue knit and fluffy shorts", "ivory lamb hat", "shearling boots"),
+    ("navy star cape and violet shorts", "navy star wizard hat", "gold buckle navy boots"),
+    ("lilac striped pajamas", "lavender rabbit hat", "lavender bunny slippers"),
+)
+V5_SLOTS = tuple(tuple(prefix + str(i) for i in range(len(COLLECTION)))
+                 for prefix in ("body", "hat", "feet")) + (tuple(SLOTS[3].split()),)
+for column, keys in enumerate(V5_SLOTS[:3]):
+    GEAR.update({key: COLLECTION[i][column] for i, key in enumerate(keys)})
+
+
+def v5_sprites(child, layers):
+    if type(child) is not int or child not in range(3) or len(layers) not in (3, 4) or any(
+            key not in slot for key, slot in zip(layers, V5_SLOTS)):
+        raise core.APIError(422, "invalid_outfit")
+    body, hat, feet, *friend = layers
+    return ["v5/" + body, "v5/" + feet, f"v5/head{child}-{hat[-1]}", *friend]
+
+
 def appearance(brief):
     if brief.get("portraitID"):
         return {"identity": "custom portrait; preserve visible traits; do not substitute a doll"}
     result = {"identity": "same reference face, hair, age, proportions and embroidery"}
-    for name, slot in zip(("clothes", "hat", "shoes", "companion"), SLOTS):
-        result[name] = next((GEAR[k] for k in brief.get("layers", []) if k in slot.split()),
+    slots = V5_SLOTS if brief.get("referenceVersion") == 5 else [slot.split() for slot in SLOTS]
+    for name, slot in zip(("clothes", "hat", "shoes", "companion"), slots):
+        result[name] = next((GEAR[k] for k in brief.get("layers", []) if k in slot),
                             "as pictured in reference; no additions")
     return result
 
@@ -59,6 +86,11 @@ def configure(options, body):
     auto = body.get("autoDress", False)
     if type(auto) is not bool or not isinstance(layers, list) or len(layers) > 4:
         raise core.APIError(422, "invalid_outfit")
+    if body.get("referenceVersion") == 5 and not body.get("portraitID"):
+        v5_sprites(kid, layers)
+        options.update(interests=interests, layers=list(layers), autoDress=auto, template=key,
+                       portrait=kid, theme=SCENES[key]["title"], referenceVersion=5)
+        return options
     ordered = [item for slot in SLOTS for item in slot.split() if item in layers]
     if len(ordered) != len(layers) or any(sum(it in ordered for it in s.split()) > 1 for s in SLOTS):
         raise core.APIError(422, "invalid_outfit")
@@ -120,17 +152,19 @@ def reference(brief):
 def _render(version, child, layers):
     from io import BytesIO
     from PIL import Image
-    if version not in (1, 2, 3, 4):
+    if version == 5:
+        keys = v5_sprites(child, layers)
+    elif version not in (1, 2, 3, 4):
         raise core.APIError(409, "reference_version")
-    if type(child) != int or child not in range(3) or any(
+    elif type(child) != int or child not in range(3) or any(
             not any(key in slot.split() for slot in SLOTS) for key in layers):
         raise core.APIError(422, "invalid_outfit")
     if version == 1 and not layers:
         return (ROOT / f"kid{child}-0.jpg").read_bytes()
     folder = ROOT.parent / "Cottage"
-    if version >= 3:
+    if version in (3, 4):
         keys = sprites(child, layers)
-    else:
+    elif version < 3:
         folder = folder / "v2"
         keys = [f"kid{child}", *layers]
     with Image.open(folder / (keys[0] + ".png")) as base:
@@ -162,7 +196,7 @@ def scene(brief, page, pages):
             word in pages[page-1].lower() for word in ("伙伴", "玩偶", "玩具", "plush", "companion")
         ) else "optional"
         rule += " The selected plush is a prop, never replace it with a story animal."
-    if brief.get("referenceVersion") in (3, 4):
+    if brief.get("referenceVersion") in (3, 4, 5):
         rule += " Soft vinyl collectible doll with expressive amber eyes and plush embroidered fabrics."
     looks = {4: LOOKS, 3: LOOKS, 2: SECOND_LOOKS}.get(brief.get("referenceVersion"), LEGACY_LOOKS)
     return json.dumps({"lockedAppearance": appearance(brief), "plushPresence": companion, "look": "match reference" if brief.get("portraitID") or brief.get("layers") else looks[brief["portrait"]],

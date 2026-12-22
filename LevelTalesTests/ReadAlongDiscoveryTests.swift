@@ -394,7 +394,7 @@ extension ReadAlongDiscoveryTests {
 extension ReadAlongDiscoveryTests {
     func testCompanionSpritesPreservePosesAndSwapBodies() {
         for i in 0...2 {
-            var outfit = CottageWardrobe(portrait: i)
+            var outfit = CottageWardrobe(portrait: i, vintage: true)
             let id = String(i)
             XCTAssertEqual(outfit.sprites, ["kid" + id])
             outfit.worn["伙伴"] = "bird"
@@ -443,5 +443,43 @@ extension ReadAlongDiscoveryTests {
                                       from: 0, to: 1, title: "新版"))
         XCTAssertEqual(activity.souvenirs?[book], "turtle")
         XCTAssertTrue(activity.unlocked(try XCTUnwrap(CottageItem.all.first { $0.id == "turtle" }), books: [:]))
+    }
+}
+
+extension ReadAlongDiscoveryTests {
+    func testStarterSetsAndRewards() throws {
+        for i in 0..<3 {
+            let look = CottageWardrobe(portrait: i)
+            let n = String([0, 4, 7][i])
+            XCTAssertEqual(look.layers, ["body"+n, "hat"+n, "feet"+n])
+            XCTAssertEqual(look.chosen("套装"), "set"+n)
+        }
+        for (stars, count) in [(0,3),(1,4),(3,5),(5,6),(8,7),(12,8),(16,9)] {
+            var activity = ReadAlongActivity()
+            activity.earned = stars
+            let items = CottageItem.collection.filter { activity.unlocked($0, books: [:]) }
+            XCTAssertEqual(items.count, count * 4)
+        }
+        let mixed = try XCTUnwrap(CottageWardrobe.snapshot(portrait: 2, layers: ["body1","hat5","feet4","bird"]))
+        XCTAssertEqual(mixed.sprites, ["v5/body1","v5/feet4","v5/head2-5","bird"])
+        XCTAssertNil(mixed.chosen("套装"))
+        XCTAssertEqual(mixed.previewing(CottageItem.sets[3]).layers, ["body3","hat3","feet3","bird"])
+        XCTAssertNil(CottageWardrobe.snapshot(portrait: 0, layers: ["body0","dino","feet3"]))
+    }
+
+    func testV5MigrationKeepsOldBooks() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        let old = CottageWardrobe(portrait: 1, worn: ["帽子":"dino","伙伴":"bird","房间":"night"])
+        prefs.preferences.set(try JSONEncoder().encode(old), forKey: prefs.activityKey + ".look")
+        XCTAssertEqual(prefs.outfit.layers, ["body4", "hat4", "feet4", "bird"])
+        XCTAssertEqual(prefs.outfit.worn["房间"], "night")
+        let version = UUID()
+        prefs.remember(old, version: version)
+        XCTAssertEqual(prefs.storyOutfit(version)?.sprites, old.sprites)
+        prefs.outfit = old.previewing(CottageItem.sets[7])
+        XCTAssertEqual(prefs.outfit.layers, ["body7","hat7","feet7","bird"])
+        prefs.clear()
+        XCTAssertEqual(prefs.outfit.layers, ["body0","hat0","feet0"])
     }
 }

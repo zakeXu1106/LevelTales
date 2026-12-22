@@ -194,7 +194,7 @@ struct ReadAlongHome<Parent: View>: View {
         HStack(spacing: 10) {
             if let profile = store.family?.profileID {
                 NavigationLink { ReadAlongStars(profile: profile, store: store, books: books) } label: {
-                    CottagePortrait(portrait: outfit.portrait, size: 50)
+                    CottagePortrait(portrait: outfit.portrait, size: 50, hat: outfit.chosen("帽子"))
                         .overlay(alignment: .bottomTrailing) {
                             Image(systemName: "tshirt.fill").font(.caption2).foregroundStyle(.white)
                                 .padding(4).background(accent, in: Circle())

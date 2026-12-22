@@ -387,3 +387,37 @@ class FamilyTests(TestCase):
                         verified.add(key)
             self.assertEqual(family_story.sprites(kid, ["cape", "pilot", "boots", "bird"]),
                              ["short-cape", f"head{kid}", "pilot", "boots", "bird"])
+
+class DressUpTests(TestCase):
+    def test_fit_every_neck_and_ankle_pair(self):
+        from itertools import product
+        from PIL import Image
+        from io import BytesIO
+        root = family_story.ROOT.parent / "Cottage"
+        masks = {}
+        for i in range(3):
+            for keys in product(*family_story.V5_SLOTS[:3]):
+                body, feet, head = family_story.v5_sprites(i, keys)
+                for key in (body, feet, head):
+                    if key not in masks:
+                        with Image.open(root / (key + ".png")) as art:
+                            self.assertEqual(art.size, (720, 720))
+                            masks[key] = art.getchannel("A")
+                for x, y, key in [(360, 260, head), (328, 580, feet), (392, 580, feet)]:
+                    for layer in (body, key):
+                        self.assertGreater(masks[layer].getpixel((x, y)), 180, (i, keys, layer, x, y))
+            layers = ["body4", "hat1", "feet6", "bird"]
+            plan = family_story.configure(dict(pageCount=12), dict(template="sleep", portrait=i,
+                                          layers=layers, autoDress=True, referenceVersion=5))
+            self.assertEqual(plan["layers"], layers)
+            self.assertIn("sailor", family_story.appearance(plan)["hat"])
+            with Image.open(BytesIO(family_story.reference(plan))) as art:
+                self.assertEqual(art.size, (720, 720))
+        self.assertEqual(len(masks), 45)
+
+    def test_bad_v5_combinations(self):
+        for layers in (["body2"], ["body0", "hat9", "feet0"], ["body1", "pilot", "feet3"],
+                       ["body0", "hat1", "feet1", "../escape"], ["body2", "hat3", "hat5"]):
+            with self.assertRaises(core.APIError):
+                family_story.configure(dict(pageCount=12), dict(template="trip", portrait=0,
+                                       referenceVersion=5, layers=layers))
