@@ -74,10 +74,7 @@ struct ReadAlongStars: View {
     }
 
     private var items: [CottageItem] {
-        if category == "旧衣柜" {
-            return CottageItem.all.filter { !$0.isCollection && CottageItem.slots.contains($0.slot) }
-        }
-        return CottageItem.all.filter { $0.slot == category && ($0.isCollection || !CottageItem.slots.contains(category)) }
+        CottageItem.wardrobe.filter { $0.slot == category }
             .sorted { $0.target < $1.target }
 
     }
@@ -121,7 +118,7 @@ struct ReadAlongStars: View {
                     }.buttonStyle(.plain)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            ForEach(["套装","帽子","衣服","鞋子","伙伴","房间","旧衣柜"], id: \.self) { slot in
+                            ForEach(["套装","帽子","衣服","鞋子","伙伴","房间"], id: \.self) { slot in
                                 Button {
                                     preview = nil
                                     category = slot
@@ -160,8 +157,8 @@ struct ReadAlongStars: View {
                     if activity.stars.isEmpty { Text("听完第一本故事，就能领一件纪念品。") }
                     ForEach(activity.stars, id: \.self) { id in
                         if let title = titles[id] {
-                            let key = activity.souvenirs?[id] ?? CottageItem.reward(id, title: title)
-                            LabeledContent(title, value: CottageItem.all.first { $0.id == key }?.name ?? "故事星")
+                            let key = activity.keepsake(id, title: title)
+                            LabeledContent(title, value: CottageItem.wardrobe.first { $0.id == key }?.name ?? "故事星")
                         }
                     }
                 }.padding(18).frame(maxWidth: 600).frame(maxWidth: .infinity)
@@ -320,11 +317,11 @@ struct StoryLookCard: View {
 
     private func slotMenu(_ slot: String) -> some View {
         let activity = prefs.activity
-        let items = CottageItem.all.filter {
-            $0.slot == slot && (!CottageItem.slots.contains(slot) || $0.isCollection == look.modern)
+        let items = CottageItem.wardrobe.filter {
+            $0.slot == slot
                 && activity.unlocked($0, books: [:])
         }
-        let current = CottageItem.all.first { $0.id == look.chosen(slot) }
+        let current = CottageItem.wardrobe.first { $0.id == look.chosen(slot) }
         return Menu {
             Button("恢复默认") { wardrobe.worn[slot] = nil }
             ForEach(items) { item in

@@ -702,7 +702,7 @@ private struct ReadAlongDetailsContent: View {
                 Text(book.title).font(SproutTheme.heading)
                 seriesLinks
                 if let profile = store.family?.profileID,
-                   let look = ReadAlongLocalPreferences(profile: profile).storyOutfit(book.versionID) {
+                   let look = ReadAlongLocalPreferences(profile: profile).storyOutfit(book.versionID), look.modern {
                     StoryLookRestore(look: look, profile: profile).id(book.versionID)
                 }
                 Text("\(book.languageLabel) · \(book.readAlongAge) · \(ReadAlongDuration.label(book, profile: store.family?.profileID, months: store.ageMonths, edition: preferred)) · \(book.pages.count) 页")

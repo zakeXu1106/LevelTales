@@ -342,7 +342,7 @@ extension ReadAlongDiscoveryTests {
         }
         XCTAssertEqual(log.starCount, 4)
         XCTAssertEqual(log.lastSurprise, today)
-        XCTAssertTrue(log.unlocked(try XCTUnwrap(CottageItem.all.first { $0.id == "bunny" }), books: [:]))
+        XCTAssertTrue(log.unlocked(try XCTUnwrap(CottageItem.all.first { $0.id == "bunnyPal" }), books: [:]))
         for n in 1...4 {
             let day = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: n, to: today))
             XCTAssertTrue(log.record(book: ids[0], revision: ids[0], page: 0, pageCount: 1, from: 0, to: 1, now: day))
@@ -467,6 +467,26 @@ extension ReadAlongDiscoveryTests {
         XCTAssertNil(CottageWardrobe.snapshot(portrait: 0, layers: ["body0","dino","feet3"]))
     }
 
+    func testRetiredApparelIsNotSelectableOrAwarded() throws {
+        let retired = CottageItem.all.filter { !$0.isCollection && CottageItem.slots.contains($0.slot) }
+        XCTAssertFalse(retired.isEmpty)
+        var activity = ReadAlongActivity()
+        activity.earned = 100
+        for item in retired {
+            XCTAssertFalse(CottageItem.wardrobe.contains { $0.id == item.id })
+            XCTAssertFalse(activity.unlocked(item, books: [:]))
+        }
+        for key in ["bunny", "boots", "skates", "raincoat", "tiger", "pilot"] {
+            let id = UUID()
+            activity.stars = [id]
+            activity.souvenirs = [id: key]
+            let reward = activity.keepsake(id, title: nil)
+            let partner = try XCTUnwrap(CottageItem.wardrobe.first { $0.id == reward })
+            XCTAssertEqual(partner.slot, "伙伴")
+            XCTAssertTrue(activity.unlocked(partner, books: [:]))
+        }
+    }
+
     func testV5MigrationKeepsOldBooks() throws {
         let prefs = ReadAlongLocalPreferences(profile: UUID())
         defer { prefs.clear() }
@@ -477,6 +497,11 @@ extension ReadAlongDiscoveryTests {
         let version = UUID()
         prefs.remember(old, version: version)
         XCTAssertEqual(prefs.storyOutfit(version)?.sprites, old.sprites)
+        prefs.preferences.set(try JSONEncoder().encode(old), forKey: prefs.activityKey + ".look5")
+        XCTAssertEqual(prefs.outfit.layers, ["body4", "hat4", "feet4", "bird"])
+        XCTAssertEqual(prefs.outfit.worn["房间"], "night")
+        prefs.outfit = old
+        XCTAssertTrue(prefs.outfit.modern)
         prefs.outfit = old.previewing(CottageItem.sets[7])
         XCTAssertEqual(prefs.outfit.layers, ["body7","hat7","feet7","bird"])
         prefs.clear()

@@ -394,12 +394,17 @@ struct ReadAlongActivity: Codable {
     var starCount: Int { earned ?? stars.count }
     var hasMastery: Bool { completions?.values.contains { $0.count >= 5 } ?? false }
 
+    func keepsake(_ id: UUID, title: String?) -> String? {
+        if let saved = souvenirs?[id] { return CottageItem.currentReward(saved) }
+        return title.map { CottageItem.reward(id, title: $0) }
+    }
+
     func unlocked(_ item: CottageItem, books: [UUID: String]) -> Bool {
         if item.isCollection { return starCount >= item.target }
-        if item.target == -1 { return hasMastery }
+        guard item.selectable else { return false }
         if item.target > 0 && item.target <= starCount { return true }
         return stars.contains { id in
-            (souvenirs?[id] ?? books[id].map(CottageItem.souvenir)) == item.id
+            keepsake(id, title: books[id]) == item.id
         }
     }
 
@@ -539,20 +544,33 @@ struct CottageItem: Identifiable {
         .init("shoes","冠军鞋","鞋子",-1)
     ]
 
+    // Legacy apparel stays in all only for decoding frozen book snapshots.
+    var selectable: Bool { isCollection || slot == "伙伴" || slot == "房间" }
+    static let wardrobe = all.filter { $0.selectable }
+
+    static func currentReward(_ key: String) -> String {
+        switch key {
+        case "bunny": return "bunnyPal"
+        case "boots", "skates", "raincoat": return "bird"
+        case "tiger", "pilot": return "bear"
+        default: return key
+        }
+    }
+
     private static let rewards: [String: String] = [
-        "c1593f4c-0308-5743-aef2-207d2eb8cbc2": "bunny", // 龟兔赛跑
+        "c1593f4c-0308-5743-aef2-207d2eb8cbc2": "bunnyPal", // 龟兔赛跑
         "ee565e44-f47c-55bb-aca3-3cd276612695": "turtle", // The Tortoise and the Hare
-        "60327815-96de-573c-8b81-92998d66b912": "boots", // 乌鸦喝水
-        "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1": "boots", // The Crow and the Pitcher
+        "60327815-96de-573c-8b81-92998d66b912": "bird", // 乌鸦喝水
+        "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1": "bird", // The Crow and the Pitcher
         "c4c6dba6-5c7d-50f0-8353-3118997231f9": "bunnyPal", // 猴子捞月
-        "1d5cc609-4d26-50c6-961c-589d7c7834fe": "pilot", // 三只小猪
-        "66e42eb5-1fd0-5265-bbf0-56da28301c20": "tiger", // 狐假虎威
-        "ebeded4a-94a6-5faf-a3b0-7a548e5dfc32": "skates", // 画龙点睛
-        "b2f6e0f6-4925-5c20-b9ed-7a4697b7b35a": "pilot", // The Three Little Pigs
+        "1d5cc609-4d26-50c6-961c-589d7c7834fe": "bear", // 三只小猪
+        "66e42eb5-1fd0-5265-bbf0-56da28301c20": "bear", // 狐假虎威
+        "ebeded4a-94a6-5faf-a3b0-7a548e5dfc32": "bird", // 画龙点睛
+        "b2f6e0f6-4925-5c20-b9ed-7a4697b7b35a": "bear", // The Three Little Pigs
         "8aea5c98-2d7b-5bc7-9d9f-77c50fb58f9d": "bird", // The Little Red Hen
         "36f38117-0294-5d33-a77e-2c974bd26b78": "bear", // The Lion and the Mouse
         "264e29dc-665a-5d6a-a141-325e728ce48a": "bird", // The Ugly Duckling
-        "01cbaa69-34ca-5a56-9a14-23c8737abd14": "raincoat", // The North Wind and the Sun
+        "01cbaa69-34ca-5a56-9a14-23c8737abd14": "bird", // The North Wind and the Sun
         "b72b00f2-8171-43bc-988e-ebabcf107134": "turtle", // 龟兔赛跑 · 完整版
     ]
 
@@ -561,14 +579,14 @@ struct CottageItem: Identifiable {
     }
 
     static func souvenir(_ title: String) -> String {
-        if title.contains("龟兔") || title.contains("Tortoise") { return "bunny" }
-        if title.contains("虎") || title.contains("Lion") { return "tiger" }
-        if title.contains("乌鸦") || title.contains("Crow") { return "boots" }
+        if title.contains("龟兔") || title.contains("Tortoise") { return "bunnyPal" }
+        if title.contains("虎") || title.contains("Lion") { return "bear" }
+        if title.contains("乌鸦") || title.contains("Crow") { return "bird" }
         if title.contains("月") { return "bunnyPal" }
-        if title.contains("猪") || title.contains("Pigs") { return "pilot" }
+        if title.contains("猪") || title.contains("Pigs") { return "bear" }
         if title.contains("Duckling") || title.contains("Hen") { return "bird" }
-        if title.contains("Sun") { return "raincoat" }
-        if title.contains("龙") { return "skates" }
+        if title.contains("Sun") { return "bird" }
+        if title.contains("龙") { return "bird" }
         return "bear"
     }
 }
@@ -718,10 +736,14 @@ extension ReadAlongLocalPreferences {
             guard let data = current ?? preferences.data(forKey: activityKey + ".look"),
                   var value = try? JSONDecoder().decode(CottageWardrobe.self, from: data),
                   CottageWardrobe.names.indices.contains(value.portrait) else { return .init() }
-            if current == nil { value.resetClothing() }
+            if current == nil || !value.modern { value.resetClothing() }
             return value
         }
-        nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".look5") }
+        nonmutating set {
+            var value = newValue
+            if !value.modern { value.resetClothing() }
+            preferences.set(try? JSONEncoder().encode(value), forKey: activityKey + ".look5")
+        }
     }
 }
 
