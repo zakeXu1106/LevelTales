@@ -516,3 +516,35 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(prefs.outfit.layers, ["body0","hat0","feet0"])
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testTrainSampleAndLocalPacing() throws {
+        let book = CottageSample.train
+        XCTAssertEqual(book.lines.count, 16)
+        let han = book.lines.joined().unicodeScalars.filter { (0x4e00...0x9fff).contains($0.value) }.count
+        XCTAssertTrue((650...800).contains(han))
+        XCTAssertEqual(book.lines.indices.filter { book.question($0) != nil }, [5, 12])
+        let files = [book.cover] + book.lines.indices.map { book.image($0) }
+        let images = try files.map { try Data(contentsOf: XCTUnwrap(ReadAlongBook.media($0))) }
+        XCTAssertEqual(Set(images).count, 17)
+        XCTAssertTrue(images.allSatisfy { $0.starts(with: [255,216]) && $0.count > 10000 })
+        XCTAssertLessThan(CottageSample.nextTrainRate(0.40, elapsed: 6, spoken: 50, total: 800), 0.40)
+        XCTAssertGreaterThan(CottageSample.nextTrainRate(0.40, elapsed: 22, spoken: 50, total: 800), 0.40)
+    }
+
+    func testSharedStoryInterestsAndProfileIsolation() {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        prefs.preferences.set(["魔法","魔法","无效","森林"], forKey: "preview.interests." + prefs.profile.uuidString)
+        XCTAssertEqual(prefs.storyInterests, ["魔法", "森林"])
+        prefs.storyInterests = ["火车","恐龙","彩虹","魔法"]
+        XCTAssertEqual(ReadAlongLocalPreferences(profile: prefs.profile).storyInterests, ["火车","恐龙","彩虹"])
+        XCTAssertTrue(ReadAlongLocalPreferences(profile: UUID()).storyInterests.isEmpty)
+        prefs.storyInterests = []
+        XCTAssertTrue(prefs.storyInterests.isEmpty)
+        #if DEBUG
+        let book = PreviewStory(scenario: FamilyScenario.all[1], english: false, portrait: 1)
+        XCTAssertTrue(book.pages.first?.text.contains("桃桃") == true)
+        #endif
+    }
+}

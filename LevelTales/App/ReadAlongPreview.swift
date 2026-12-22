@@ -19,7 +19,7 @@ struct PreviewStory {
         let art = "Cottage/" + setting + ".jpg"
 
         var lines = (english ? scenario.english : scenario.chinese).map {
-            $0.replacingOccurrences(of: "@", with: english ? "Sunny" : "小芽")
+            $0.replacingOccurrences(of: "@", with: CottageWardrobe(portrait: portrait).heroName(english: english))
         }
         let pals = english ? ["Bear","Fox","Panda","Rabbit","Otter","Puppy"] : ["小熊","狐狸","熊猫","兔子","海獭","小狗"]
         let pal = pals[variant % pals.count]
@@ -236,8 +236,6 @@ struct PreviewStoryStudio: View {
     @State private var initialized = false
     @State private var portrait = 0
     @State private var look = CottageWardrobe()
-    @State private var confirmedLook = ""
-    @State private var automaticOutfit = false
     @State private var prequelID: UUID?
     @State private var story: PreviewStory?
     @State private var reviewing = false
@@ -270,20 +268,19 @@ struct PreviewStoryStudio: View {
             guard !initialized else { return }
             initialized = true
             if let profile = store.family?.profileID {
-                look = ReadAlongLocalPreferences(profile: profile).outfit
+                let prefs = ReadAlongLocalPreferences(profile: profile)
+                look = prefs.outfit
+                interests = prefs.storyInterests
                 portrait = look.portrait
             }
             length = FamilyLength.suggested(months: store.ageMonths)
-            interests = UserDefaults.standard.stringArray(forKey: tagKey) ?? []
         }
-        .onChange(of: interests) { UserDefaults.standard.set(interests, forKey: tagKey) }
         .background(palette.background.ignoresSafeArea())
         .foregroundStyle(palette.ink)
         .navigationTitle(stepTitle)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var tagKey: String { "preview.interests." + (store.family?.profileID.uuidString ?? "guest") }
     private func choose(_ choice: FamilyScenario) {
         if let story {
             history.insert(story, at: 0)
@@ -318,10 +315,9 @@ struct PreviewStoryStudio: View {
                 }
             }.padding(12).modifier(SproutCard())
 
-            FamilyChoices(selection: $scenario, portrait: $portrait, english: language == .english)
-            if let profile = store.family?.profileID {
-                StoryLookCard(look: dressed, profile: profile, wardrobe: $look, automatic: $automaticOutfit, confirmation: $confirmedLook)
-            }
+            StoryProfileSummary(look: dressed, interests: interests)
+            TrainSpotlight()
+            FamilyChoices(selection: $scenario, english: language == .english)
             if !previousBooks.isEmpty {
                 Picker("续集体验", selection: $prequelID) {
                     Text("独立故事").tag(nil as UUID?)
@@ -330,17 +326,13 @@ struct PreviewStoryStudio: View {
                     }
                 }
             }
-            FamilyFormatPicker(pages: $length, interests: $interests)
+            FamilyFormatPicker(pages: $length, showDuration: false)
             Label("本机体验 · 本地模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             OutlineThemePicker(selection: $scenario, english: language == .english)
             if let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
-                if let profile = store.family?.profileID {
-                    Button(lookReady ? "先看故事大纲" : "确认造型并看大纲") {
-                        if !lookReady {
-                            ReadAlongLocalPreferences(profile: profile).confirm(dressed)
-                            confirmedLook = dressed.fingerprint
-                        }
+                if store.family?.profileID != nil {
+                    Button("先看故事大纲") {
                         choose(choice)
                     }.buttonStyle(ReadAlongJelly(tone: .honey))
                 } else {
@@ -391,7 +383,7 @@ struct PreviewStoryStudio: View {
             Text(reviewing ? "确认后会加入本机体验书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
-                Button("换一个故事创意") { choose(choice) }.buttonStyle(.bordered)
+                Button("换一个出场伙伴") { choose(choice) }.buttonStyle(.bordered)
                 if !history.isEmpty {
                     Menu("找回之前的大纲") {
                         ForEach(history.indices, id: \.self) { i in
@@ -467,16 +459,7 @@ struct PreviewStoryStudio: View {
         narrator = ""
     }
 
-    private var lookReady: Bool {
-        guard let profile = store.family?.profileID else { return false }
-        return confirmedLook == dressed.fingerprint || ReadAlongLocalPreferences(profile: profile).confirmed(dressed)
-    }
-
-    private var dressed: CottageWardrobe {
-        var snapshot = look
-        snapshot.portrait = portrait
-        return snapshot.forStory(scenario, automatic: automaticOutfit)
-    }
+    private var dressed: CottageWardrobe { look.forStory(scenario, automatic: false) }
 
     private func publish(_ draft: PreviewStory) {
         guard let profile = store.family?.profileID, published == nil else { return }

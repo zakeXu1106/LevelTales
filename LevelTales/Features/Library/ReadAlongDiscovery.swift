@@ -225,6 +225,20 @@ struct ReadAlongLocalPreferences {
 
     var activityKey: String { "readAlong.activity." + profile.uuidString }
 
+    var storyInterests: [String] {
+        get {
+            let stored = preferences.stringArray(forKey: activityKey + ".tags")
+                ?? preferences.stringArray(forKey: "preview.interests." + profile.uuidString) ?? []
+            return Self.validInterests(stored)
+        }
+        nonmutating set { preferences.set(Self.validInterests(newValue), forKey: activityKey + ".tags") }
+    }
+
+    private static func validInterests(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array(values.filter { FamilyLength.tags.contains($0) && seen.insert($0).inserted }.prefix(3))
+    }
+
     var activity: ReadAlongActivity {
         get {
             guard let data = preferences.data(forKey: activityKey) else { return .init() }
@@ -263,6 +277,8 @@ struct ReadAlongLocalPreferences {
         try? FileManager.default.removeItem(at: goodnightFile)
         preferences.removeObject(forKey: "preview.interests." + profile.uuidString)
         preferences.removeObject(forKey: activityKey + ".tags")
+        preferences.removeObject(forKey: activityKey + ".cartoon")
+        preferences.removeObject(forKey: activityKey + ".heroName")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
         for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".look5", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
@@ -595,6 +611,11 @@ struct CottageWardrobe: Codable {
     var portrait = 0
     var worn: [String: String] = [:]
     static let names = ["芽芽", "桃桃", "月宝"]
+
+    func heroName(english: Bool) -> String {
+        let names = english ? ["Yaya", "Taotao", "Yuebao"] : Self.names
+        return names[names.indices.contains(portrait) ? portrait : 0]
+    }
 
     var vintage: Bool?
     var modern: Bool {

@@ -183,7 +183,31 @@ struct CottageSample: Identifiable {
     let id: Int
     let title: String
     let lines: [String]
-    func image(_ page: Int) -> String { "Cottage/sample\(id)-\(page).png" }
+    static let train: Self = {
+        let data = ReadAlongBook.media("Family/Train/pages.json").flatMap { try? Data(contentsOf: $0) }
+        let pages = data.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        return Self(id: 4, title: "泡泡火车最后一站", lines: pages)
+    }()
+    var cover: String { id == 4 ? "Family/Train/cover.jpg" : image(0) }
+    func image(_ page: Int) -> String {
+        id == 4 ? "Family/Train/\(page + 1).jpg" : "Cottage/sample\(id)-\(page).png"
+    }
+    // Keep page transitions gentle. Adapt in small steps to the installed voice.
+    static func nextTrainRate(_ current: Float, elapsed: Double, spoken: Int, total: Int) -> Float {
+        guard total > 0, spoken > 0, elapsed.isFinite, elapsed > 0 else { return current }
+        let expected = 230 * Double(spoken) / Double(total)
+        let delta = Float((elapsed / expected - 1) * 0.07)
+        return min(0.48, max(0.35, current + min(0.012, max(-0.012, delta))))
+    }
+
+    func question(_ page: Int) -> String? {
+        guard id == 4 else { return nil }
+        switch page {
+        case 5: return "如果你是司机，想往哪边开？"
+        case 12: return "你和爸爸妈妈想约定什么暂停手势？"
+        default: return nil
+        }
+    }
     static let examples = [
         Self(id: 0, title: "Zane 和牙齿里的小怪兽", lines: [
             "Zane 的牙刷旁，蹲着一只小恐龙。", "“救命，我的牙齿里藏了一只小怪兽！”",

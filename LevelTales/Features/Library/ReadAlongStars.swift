@@ -64,6 +64,7 @@ struct ReadAlongStars: View {
     @State private var activity = ReadAlongActivity()
     @State private var preview: CottageItem?
     @State private var category = "套装"
+    @State private var interests: [String] = []
     private var preferences: ReadAlongLocalPreferences { .init(profile: profile) }
     private var titles: [UUID: String] {
         Dictionary(books.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
@@ -153,6 +154,12 @@ struct ReadAlongStars: View {
                     Text("每天同一本只得一颗星，每天最多三颗。装扮不会花掉星星。")
                         .font(.footnote).foregroundStyle(palette.secondary)
                     Divider()
+                    DisclosureGroup("宝贝的兴趣 · " + (interests.isEmpty ? "未设置" : interests.joined(separator: "、"))) {
+                        StoryInterestPicker(interests: Binding(
+                            get: { interests },
+                            set: { interests = $0; preferences.storyInterests = $0 }
+                        ))
+                    }.padding(14).modifier(SproutCard())
                     Text("故事纪念册").font(SproutTheme.heading)
                     if activity.stars.isEmpty { Text("听完第一本故事，就能领一件纪念品。") }
                     ForEach(activity.stars, id: \.self) { id in
@@ -171,6 +178,7 @@ struct ReadAlongStars: View {
         .toolbar(.visible, for: .navigationBar)
         .onAppear {
             look = preferences.outfit
+            interests = preferences.storyInterests
             activity = preferences.activity
             if let day = activity.lastSurprise, day < Calendar.current.startOfDay(for: Date()) {
                 activity.lastSurprise = nil
@@ -275,68 +283,18 @@ struct ReadAlongStars: View {
     }
 }
 
-struct StoryLookCard: View {
+struct StoryProfileSummary: View {
     let look: CottageWardrobe
-    let profile: UUID
-    @Binding var wardrobe: CottageWardrobe
-    @Binding var automatic: Bool
-    @Binding var confirmation: String
-    private var prefs: ReadAlongLocalPreferences { .init(profile: profile) }
-
+    let interests: [String]
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("这次的故事主角").font(.headline)
-            Picker("穿搭", selection: $automatic) {
-                Text("穿我的搭配").tag(false)
-                Text("按主题搭配").tag(true)
-            }.pickerStyle(.segmented)
-            HStack {
-                CottageAvatar(outfit: look).frame(width: 106)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(look.description).font(.subheadline.bold())
-                    Text("全书沿用这套装扮，伙伴按情节出场。").font(.footnote)
-                }
-            }
-            if !automatic {
-                DisclosureGroup("换一身 · 只改这本书") {
-                    ForEach(["帽子", "衣服", "鞋子", "伙伴"], id: \.self) { slot in
-                        slotMenu(slot)
-                    }
-                }
-            }
-            if confirmation == look.fingerprint || prefs.confirmed(look) {
-                Label("已确认造型", systemImage: "checkmark.seal.fill").font(.footnote)
-            } else {
-                Button {
-                    prefs.confirm(look)
-                    confirmation = look.fingerprint
-                } label: {
-                    Text("就穿这身").foregroundStyle(Color.white)
-                }.buttonStyle(.borderedProminent).tint(SproutTheme.day.accent)
+        HStack(spacing: 12) {
+            CottagePortrait(portrait: look.portrait, size: 52, hat: look.chosen("帽子"))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(CottageWardrobe.names[look.portrait] + (interests.isEmpty ? "" : " · " + interests.joined(separator: "、")))
+                    .font(.subheadline.bold())
+                Text("沿用故事小屋的装扮和兴趣，可在小屋里修改。").font(.footnote)
             }
         }
-    }
-
-    private func slotMenu(_ slot: String) -> some View {
-        let activity = prefs.activity
-        let items = CottageItem.wardrobe.filter {
-            $0.slot == slot
-                && activity.unlocked($0, books: [:])
-        }
-        let current = CottageItem.wardrobe.first { $0.id == look.chosen(slot) }
-        return Menu {
-            Button("恢复默认") { wardrobe.worn[slot] = nil }
-            ForEach(items) { item in
-                Button(item.name) { wardrobe = wardrobe.previewing(item) }
-            }
-        } label: {
-            HStack {
-                Text(slot)
-                Spacer()
-                Text(current?.name ?? (items.isEmpty ? "听故事解锁" : "默认"))
-                Image(systemName: "chevron.up.chevron.down")
-            }.frame(minHeight: 44)
-        }.disabled(items.isEmpty && current == nil)
     }
 }
 

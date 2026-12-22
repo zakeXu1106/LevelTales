@@ -127,8 +127,6 @@ struct ReadAlongStudioView: View {
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
     @State private var storyLook = CottageWardrobe()
-    @State private var confirmedLook = ""
-    @State private var automaticOutfit = false
     @State private var portrait = 0
     @State private var portraitID: String?
     private static let route = "/read-along/stories"
@@ -152,14 +150,17 @@ struct ReadAlongStudioView: View {
         .navigationTitle(plan != nil ? "故事预览" : (libraryFirst ? "我的作品与进度" : "宝贝当主角"))
         .task(id: outlineTaskID) { await monitorOutline() }
         .privacySensitive()
-        .task(id: client.isParentSession) {
+        .task(id: "\(client.generation)-\(client.isParentSession)-\(store.family?.profileID.uuidString ?? "guest")") {
             guard client.isParentSession else { return }
             pageCount = FamilyLength.suggested(months: store.ageMonths)
-            interests = UserDefaults.standard.stringArray(forKey: interestKey) ?? []
             if let profile = store.family?.profileID {
-                storyLook = ReadAlongLocalPreferences(profile: profile).outfit
+                let prefs = ReadAlongLocalPreferences(profile: profile)
+                interests = prefs.storyInterests
+                storyLook = prefs.outfit
                 portrait = storyLook.portrait
-            } else { portrait = UserDefaults.standard.integer(forKey: portraitKey) }
+                portraitID = prefs.preferences.string(forKey: prefs.activityKey + ".cartoon")
+                character = prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
+            }
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
@@ -223,6 +224,9 @@ struct ReadAlongStudioView: View {
             theme = ""
             portraitID = nil
             character = ""
+            interests = []
+            storyLook = CottageWardrobe()
+            portrait = 0
             request = UUID()
             providerDisclosure = false
             problem = nil
@@ -262,7 +266,10 @@ struct ReadAlongStudioView: View {
             } else if let job {
                 workflow(job)
             } else {
-                if libraryFirst { cloudLibrary } else { creationForm }
+                if libraryFirst {
+                    cloudLibrary
+                    if let profile = store.family?.profileID { profileSettings(profile) }
+                } else { creationForm }
                 if !plans.isEmpty {
                     Section("已有大纲") {
                         ForEach(plans) { entry in
@@ -514,13 +521,6 @@ struct ReadAlongStudioView: View {
         ReadAlongHomePresentation.ageBand(months: store.ageMonths)
     }
 
-    private var interestKey: String {
-        guard let profile = store.family?.profileID else { return portraitKey + ".tags" }
-        return ReadAlongLocalPreferences(profile: profile).activityKey + ".tags"
-    }
-
-    private var portraitKey: String { "story.portrait.v1." + (client.narrationCacheScope ?? "guest") }
-
     @ViewBuilder private var seriesPicker: some View {
         let ready = jobs.filter { $0.state == "ready" && $0.bookId != nil }
         if !ready.isEmpty {
@@ -531,38 +531,42 @@ struct ReadAlongStudioView: View {
                 }
             }.onChange(of: previousStory) { request = UUID() }
             if !previousStory.isEmpty {
-                Text("延续上本的结尾，造型按本次选择。续集按新书计名额。").font(.footnote)
+                Text("延续上本的结尾，造型沿用当前档案。续集按新书计名额。").font(.footnote)
             }
         }
     }
 
-    private var finalLook: CottageWardrobe {
-        var choice = storyLook
-        choice.portrait = portrait
-        return choice.forStory(theme, automatic: automaticOutfit)
-    }
-    private var lookReady: Bool {
-        if portraitID != nil { return true }
-        guard let profile = store.family?.profileID else { return false }
-        return confirmedLook == finalLook.fingerprint || ReadAlongLocalPreferences(profile: profile).confirmed(finalLook)
+    private func profileSettings(_ profile: UUID) -> some View {
+        let prefs = ReadAlongLocalPreferences(profile: profile)
+        return Section("家庭创作档案") {
+            TextField("虚构主角名字（选填）", text: Binding(get: { character }, set: { name in
+                guard client.isParentSession, store.family?.profileID == profile else { return }
+                character = name
+                prefs.preferences.set(name, forKey: prefs.activityKey + ".heroName")
+            }))
+            FamilyPortraitEditor(client: client, selected: Binding(get: { portraitID }, set: { id in
+                guard client.isParentSession, store.family?.profileID == profile else { return }
+                portraitID = id
+                prefs.preferences.set(id, forKey: prefs.activityKey + ".cartoon")
+            }))
+            Text("请勿填写真实姓名。名字和卡通形象沿用到下次云端创作。未选择专属卡通图时使用故事小屋的角色。").font(.footnote)
+        }
     }
 
+    private var finalLook: CottageWardrobe { storyLook.forStory(theme, automatic: false) }
+
     private var creationForm: some View {
-        Section("选择主角和主题") {
-            FamilyChoices(selection: $theme, portrait: Binding(
-                get: { portraitID == nil ? portrait : -1 },
-                set: { portraitID = nil; portrait = $0 }), english: language.hasPrefix("en"))
-            seriesPicker
-            FamilyFormatPicker(pages: $pageCount, interests: $interests)
-            Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
-            if portraitID == nil, let profile = store.family?.profileID {
-                StoryLookCard(look: finalLook, profile: profile, wardrobe: $storyLook, automatic: $automaticOutfit, confirmation: $confirmedLook)
-                    .onChange(of: automaticOutfit) { request = UUID() }
-            } else if portraitID != nil {
-                Text("自定义肖像使用自己的造型，不叠加小屋装扮。").font(.footnote)
+        Section("选择故事主题") {
+            if portraitID == nil {
+                StoryProfileSummary(look: finalLook, interests: interests)
+            } else {
+                Text("沿用家庭创作档案中的专属卡通形象。").font(.footnote)
             }
-            FamilyPortraitEditor(client: client, selected: $portraitID)
-            TextField("虚构主角名字（选填）", text: $character)
+            TrainSpotlight()
+            FamilyChoices(selection: $theme, english: language.hasPrefix("en"))
+            seriesPicker
+            FamilyFormatPicker(pages: $pageCount, showDuration: true)
+            Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
             DisclosureGroup("更多设置 · \(language == "en" ? "英文" : "中文") · \(pageCount) 页") {
                 Picker("语言", selection: $language) {
                     Text("中文").tag("zh-Hans")
@@ -580,7 +584,7 @@ struct ReadAlongStudioView: View {
             if let selected = client.activeVoices.first(where: { $0.voiceRevisionId == narrator }) {
                 Text("计划用\(selected.label)讲故事，可在更多设置中换声。").font(.footnote)
             }
-            Toggle("同意发送主题、年龄段与虚构角色名用于创作", isOn: $providerDisclosure)
+            Toggle("同意发送主题、年龄段、兴趣、虚构名字和角色造型用于创作", isOn: $providerDisclosure)
             Text("国内服务使用千问，海外服务使用 GPT。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
             if let allowance {
@@ -593,12 +597,7 @@ struct ReadAlongStudioView: View {
             if !providerDisclosure {
                 Text("查看云端大纲前，请先阅读并同意上方的创作授权。").font(.footnote)
             }
-            Button(lookReady ? "先看故事大纲" : "确认造型并看大纲") {
-                if !lookReady {
-                    guard let profile = store.family?.profileID else { return }
-                    ReadAlongLocalPreferences(profile: profile).confirm(finalLook)
-                    confirmedLook = finalLook.fingerprint
-                }
+            Button("先看故事大纲") {
                 run {
                     var input: [String: Any] = [
                         "theme": theme, "template": theme, "portrait": portrait, "language": language,
@@ -607,9 +606,12 @@ struct ReadAlongStudioView: View {
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
                     if portraitID == nil && finalLook.modern { input["referenceVersion"] = 5 }
                     input["layers"] = portraitID == nil ? finalLook.layers : []
-                    input["autoDress"] = portraitID == nil && automaticOutfit
+                    input["autoDress"] = false
                     let nickname = character.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nickname.isEmpty { input["character"] = nickname }
+                    else if portraitID == nil {
+                        input["character"] = finalLook.heroName(english: language == "en")
+                    }
                     if let portraitID { input["portraitID"] = portraitID }
                     if !narrator.isEmpty { input["voiceRevisionId"] = narrator }
                     showOutline(try await sendPlan("", input))
@@ -617,18 +619,9 @@ struct ReadAlongStudioView: View {
             }
             .disabled(!providerDisclosure || theme.isEmpty || operation != nil || (portraitID == nil && store.family?.profileID == nil))
         }
-        .onChange(of: interests) {
-            request = UUID()
-            UserDefaults.standard.set(interests, forKey: interestKey)
-        }
+        .onChange(of: interests) { request = UUID() }
         .onChange(of: storyLook.fingerprint) { request = UUID() }
         .onChange(of: portraitID) { request = UUID() }
-        .onChange(of: portrait) {
-            storyLook.portrait = portrait
-            portraitID = nil
-            request = UUID()
-            UserDefaults.standard.set(portrait, forKey: portraitKey)
-        }
         .onChange(of: theme) { request = UUID() }
         .onChange(of: character) { request = UUID() }
         .onChange(of: language) { request = UUID() }
@@ -1222,7 +1215,6 @@ struct OutlineThemePicker: View {
 
 struct FamilyChoices: View {
     @Binding var selection: String
-    @Binding var portrait: Int
     let english: Bool
     private let palette = SproutTheme.day
 
@@ -1242,19 +1234,6 @@ struct FamilyChoices: View {
                         .background(item.id == selection ? palette.accent : palette.lavender,
                                     in: RoundedRectangle(cornerRadius: 18))
                     }.buttonStyle(.plain).accessibilityAddTraits(item.id == selection ? .isSelected : [])
-                }
-            }
-            Text("选一个小主角").font(.headline)
-            HStack {
-                ForEach(0..<3, id: \.self) { i in
-                    Button { portrait = i } label: {
-                        VStack {
-                            CottageAvatar(outfit: .init(portrait: i))
-                            Text(CottageWardrobe.names[i]).font(.caption.bold())
-                        }.padding(5)
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent, lineWidth: i == portrait ? 3 : 0))
-                    }.buttonStyle(.plain).accessibilityLabel(CottageWardrobe.names[i])
-                        .accessibilityAddTraits(i == portrait ? .isSelected : [])
                 }
             }
         }
@@ -1309,11 +1288,15 @@ private struct FamilyPortraitEditor: View {
         }
         .disabled(processing)
         .task(id: client.generation) {
-            selected = nil
             candidate = nil
             shelf = nil
             choice = nil
-            do { shelf = try await client.decode(PortraitShelf.self, route) }
+            do {
+                let loaded = try await client.decode(PortraitShelf.self, route)
+                try Task.checkCancellation()
+                shelf = loaded
+                if let id = selected, !loaded.items.contains(where: { $0.id == id }) { selected = nil }
+            }
             catch { message = "专属形象暂不可用，可选上方预设主角。" }
         }
         .task(id: choice) {
@@ -1376,7 +1359,8 @@ private struct FamilyPortraitEditor: View {
             guard generation == client.generation else { return }
             let updated = try JSONDecoder().decode(PortraitShelf.self, from: JSONSerialization.data(withJSONObject: response))
             shelf = updated
-            selected = body["revoke"] == nil ? updated.items.first?.id : nil
+            if body["revoke"] == nil { selected = updated.items.first?.id }
+            else if let id = selected, !updated.items.contains(where: { $0.id == id }) { selected = nil }
             candidate = nil
             choice = nil
             message = nil
@@ -1386,13 +1370,25 @@ private struct FamilyPortraitEditor: View {
 
 struct FamilyFormatPicker: View {
     @Binding var pages: Int
+    let showDuration: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(showDuration ? "今晚想听多久？" : "本地短篇演示").font(.subheadline.bold())
+            Picker("故事长度", selection: $pages) {
+                ForEach([8,12,16], id: \.self) { n in
+                    Text(showDuration ? "约 \(n / 2 - 2) 分钟" : "\(n) 页").tag(n)
+                }
+            }.pickerStyle(.segmented)
+            if showDuration { Text("预计时长，实际以旁白为准。").font(.footnote) }
+        }
+    }
+}
+
+struct StoryInterestPicker: View {
     @Binding var interests: [String]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("故事长度", selection: $pages) {
-                ForEach([8,12,16], id: \.self) { Text("\($0) 页").tag($0) }
-            }.pickerStyle(.segmented)
-            Text("宝贝喜欢什么？可跳过，最多选三项").font(.subheadline.bold())
+            Text("最多三项，之后创作会自动沿用").font(.subheadline.bold())
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 75))]) {
                 ForEach(FamilyLength.tags, id: \.self) { tag in
                     let active = interests.contains(tag)
@@ -1439,33 +1435,138 @@ private func sampleArt(_ book: CottageSample, _ index: Int) -> some View {
     }
 }
 
+struct TrainSpotlight: View {
+    @State private var showing = false
+    private let book = CottageSample.train
+
+    var body: some View {
+        if book.lines.count == 16 {
+            Button { showing = true } label: {
+                HStack(spacing: 12) {
+                    if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image).resizable().scaledToFill().frame(width: 104, height: 88)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("官方样书 · 爱上刷牙").font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                        Text(book.title).font(.headline)
+                        Text("16 页 · 约 4 分钟 · 本机朗读").font(.caption)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }.padding(10).modifier(SproutCard())
+            }.buttonStyle(.plain)
+                .sheet(isPresented: $showing) { SampleReader(book: book) }
+        }
+    }
+}
+
 private struct SampleReader: View {
     let book: CottageSample
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
-    @State private var speaker = AVSpeechSynthesizer()
+    @State private var speaker = DevicePageNarrator()
+    @State private var playback: Task<Void, Never>?
+    @State private var errorText: String?
+    @State private var finished = false
+    @State private var interactive = false
+    @State private var waiting = false
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                Button("关闭") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
-                Text(book.title).font(.title.bold())
-                sampleArt(book, page)
-                Text(book.lines[page]).font(.title3).lineSpacing(6)
-                HStack(spacing: 18) {
-                    Button("上一页") { page -= 1 }.disabled(page == 0)
-                    Text("\(page+1) / 8")
-                    Button("下一页") { page += 1 }.disabled(page == 7)
-                }.buttonStyle(.bordered)
-                Button("本机试听这一页") {
-                    speaker.stopSpeaking(at: .immediate)
-                    let line = AVSpeechUtterance(string: book.lines[page])
-                    line.voice = AVSpeechSynthesisVoice(language: "zh-CN")
-                    line.rate = 0.43
-                    speaker.speak(line)
+        VStack(spacing: 12) {
+            HStack {
+                Button("关闭") { stop(); dismiss() }.frame(minHeight: 44)
+                Spacer()
+                Text("\(page + 1) / \(book.lines.count)").font(.subheadline.bold()).monospacedDigit()
+            }
+            ProgressView(value: Double(page + 1), total: Double(book.lines.count))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(book.title).font(SproutTheme.bookTitle)
+                    sampleArt(book, page).accessibilityHidden(true)
+                    Text(book.lines[page]).font(.title3).lineSpacing(6)
+                    if interactive, let question = book.question(page) {
+                        Label(question, systemImage: "bubble.left.and.bubble.right.fill")
+                            .padding(12).modifier(SproutCard())
+                    }
+                    if let errorText { Text(errorText).font(.footnote) }
+                }.frame(maxWidth: 650, alignment: .leading)
+            }.id(page)
+            if book.id == 4 {
+                Toggle("亲子共读 · 提问时停一停", isOn: $interactive).font(.footnote)
+            }
+            HStack {
+                Button { move(-1) } label: {
+                    Image(systemName: "backward.end.fill").frame(width: 44, height: 52)
+                }.disabled(page == 0).accessibilityLabel("上一页")
+                Button {
+                    if playback != nil { stop() }
+                    else {
+                        if finished { page = 0 }
+                        else if waiting { page += 1 }
+                        play()
+                    }
+                } label: {
+                    Label(playback != nil ? "停止朗读" : (finished ? "再听一次" : (waiting ? "继续听" : (page == 0 ? "听完整本" : "从本页听"))),
+                          systemImage: playback != nil ? "stop.fill" : "play.fill")
+                        .frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly(tone: .honey))
-            }.padding(22)
-        }.background(SproutTheme.day.background).foregroundStyle(SproutTheme.day.ink)
-        .onChange(of: page) { speaker.stopSpeaking(at: .immediate) }
-        .onDisappear { speaker.stopSpeaking(at: .immediate) }
+                Button { move(1) } label: {
+                    Image(systemName: "forward.end.fill").frame(width: 44, height: 52)
+                }.disabled(page + 1 >= book.lines.count).accessibilityLabel("下一页")
+            }
+            Button("只听这一页") { play(single: true) }.frame(minHeight: 44)
+        }.padding(.horizontal, 18).padding(.vertical, 10)
+            .background(SproutTheme.day.background).foregroundStyle(SproutTheme.day.ink)
+            .tint(SproutTheme.day.accent).fontDesign(.rounded)
+            .onDisappear { stop() }
+    }
+
+    private func stop() {
+        playback?.cancel()
+        playback = nil
+        speaker.stop()
+        waiting = false
+        finished = false
+        errorText = nil
+    }
+
+    private func move(_ offset: Int) {
+        guard book.lines.indices.contains(page + offset) else { return }
+        let resume = playback != nil
+        stop()
+        page += offset
+        if resume { play() }
+    }
+
+    private func play(single: Bool = false) {
+        stop()
+        playback = Task { @MainActor in
+            defer { if !Task.isCancelled { playback = nil } }
+            do {
+                let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
+                var rate: Float = book.id == 4 ? 0.39 : 0.43
+                let total = book.lines.joined().count
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(100))
+                    let line = book.lines[page]
+                    let start = ProcessInfo.processInfo.systemUptime
+                    try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
+                    try Task.checkCancellation()
+                    if book.id == 4 {
+                        rate = CottageSample.nextTrainRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
+                                                           spoken: line.count, total: total)
+                    }
+                    if single { return }
+                    if page + 1 == book.lines.count { finished = true; return }
+                    if interactive && book.question(page) != nil { waiting = true; return }
+                    try await Task.sleep(for: .milliseconds(550))
+                    page += 1
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled { errorText = "本机朗读不可用，请检查普通话音色。仍可手动翻页。" }
+            }
+        }
     }
 }
