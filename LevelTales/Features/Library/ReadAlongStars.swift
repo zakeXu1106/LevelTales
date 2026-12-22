@@ -307,10 +307,12 @@ struct StoryLookCard: View {
             if confirmation == look.fingerprint || prefs.confirmed(look) {
                 Label("已确认造型", systemImage: "checkmark.seal.fill").font(.footnote)
             } else {
-                Button("就穿这身") {
+                Button {
                     prefs.confirm(look)
                     confirmation = look.fingerprint
-                }.buttonStyle(.borderedProminent)
+                } label: {
+                    Text("就穿这身").foregroundStyle(Color.white)
+                }.buttonStyle(.borderedProminent).tint(SproutTheme.day.accent)
             }
         }
     }

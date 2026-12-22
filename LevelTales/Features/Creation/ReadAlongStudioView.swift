@@ -551,7 +551,7 @@ struct ReadAlongStudioView: View {
         Section("选择主角和主题") {
             FamilyChoices(selection: $theme, portrait: Binding(
                 get: { portraitID == nil ? portrait : -1 },
-                set: { portraitID = nil; portrait = $0 }))
+                set: { portraitID = nil; portrait = $0 }), english: language.hasPrefix("en"))
             seriesPicker
             FamilyFormatPicker(pages: $pageCount, interests: $interests)
             Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
@@ -589,7 +589,16 @@ struct ReadAlongStudioView: View {
                      : "可用绘本名额 \(allowance.availableStories) / \(allowance.storyLimit)")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Button("先看故事大纲") {
+            OutlineThemePicker(selection: $theme, english: language.hasPrefix("en"))
+            if !providerDisclosure {
+                Text("查看云端大纲前，请先阅读并同意上方的创作授权。").font(.footnote)
+            }
+            Button(lookReady ? "先看故事大纲" : "确认造型并看大纲") {
+                if !lookReady {
+                    guard let profile = store.family?.profileID else { return }
+                    ReadAlongLocalPreferences(profile: profile).confirm(finalLook)
+                    confirmedLook = finalLook.fingerprint
+                }
                 run {
                     var input: [String: Any] = [
                         "theme": theme, "template": theme, "portrait": portrait, "language": language,
@@ -606,7 +615,7 @@ struct ReadAlongStudioView: View {
                     showOutline(try await sendPlan("", input))
                 }
             }
-            .disabled(!lookReady || !providerDisclosure || theme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || operation != nil)
+            .disabled(!providerDisclosure || theme.isEmpty || operation != nil || (portraitID == nil && store.family?.profileID == nil))
         }
         .onChange(of: interests) {
             request = UUID()
@@ -1185,9 +1194,36 @@ private struct ReadAlongIllustrationPreview: View {
     }
 }
 
+struct OutlineThemePicker: View {
+    @Binding var selection: String
+    let english: Bool
+
+    var body: some View {
+        if FamilyScenario.all.isEmpty {
+            Text("故事模板未安装，请更新应用。")
+        } else {
+            Menu {
+                ForEach(FamilyScenario.all) { item in
+                    Button(english ? item.en : item.zh) { selection = item.id }
+                }
+            } label: {
+                HStack {
+                    if let choice = FamilyScenario.all.first(where: { $0.id == selection }) {
+                        Text(english ? choice.en : choice.zh)
+                    } else {
+                        Text("先选一个故事主题")
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                }.font(.subheadline.bold()).frame(minHeight: 44)
+            }.accessibilityHint("选择故事主题后可查看大纲")
+        }
+    }
+}
+
 struct FamilyChoices: View {
     @Binding var selection: String
     @Binding var portrait: Int
+    let english: Bool
     private let palette = SproutTheme.day
 
     var body: some View {
@@ -1199,7 +1235,7 @@ struct FamilyChoices: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Image(systemName: item.id == selection ? "checkmark.circle.fill" : item.icon)
                             Text(item.title).font(.headline)
-                            Text(item.zh).font(.caption).fixedSize(horizontal: false, vertical: true)
+                            Text(english ? item.en : item.zh).font(.caption).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(12).frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
                         .foregroundStyle(item.id == selection ? Color.white : palette.ink)

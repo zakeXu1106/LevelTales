@@ -299,6 +299,14 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(item.chinese.count, 8)
             XCTAssertEqual(item.english.count, 8)
             #if DEBUG
+            for count in [8, 12, 16] {
+                let story = PreviewStory(scenario: item, english: true, portrait: 1, count: count,
+                                         interests: ["恐龙", "魔法", "彩虹"])
+                XCTAssertEqual(story.source.title, item.en)
+                XCTAssertEqual(story.source.language, "en-US")
+                XCTAssertEqual(story.pages.count, count)
+                XCTAssertTrue(story.pages.allSatisfy { !$0.outline.isEmpty && !$0.outline.contains("@") })
+            }
             for english in [true, false] {
                 for portrait in 0..<3 {
                     let draft = PreviewStory(scenario: item, english: english, portrait: portrait)

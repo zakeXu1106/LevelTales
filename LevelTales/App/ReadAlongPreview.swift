@@ -318,7 +318,7 @@ struct PreviewStoryStudio: View {
                 }
             }.padding(12).modifier(SproutCard())
 
-            FamilyChoices(selection: $scenario, portrait: $portrait)
+            FamilyChoices(selection: $scenario, portrait: $portrait, english: language == .english)
             if let profile = store.family?.profileID {
                 StoryLookCard(look: dressed, profile: profile, wardrobe: $look, automatic: $automaticOutfit, confirmation: $confirmedLook)
             }
@@ -333,10 +333,20 @@ struct PreviewStoryStudio: View {
             FamilyFormatPicker(pages: $length, interests: $interests)
             Label("本机体验 · 本地模板与角色示意图，不调用 AI 或扣额度", systemImage: "leaf.fill")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
-            Button("先看故事大纲") {
-                guard let choice = FamilyScenario.all.first(where: { $0.id == scenario }) else { return }
-                choose(choice)
-            }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(scenario.isEmpty || !lookReady)
+            OutlineThemePicker(selection: $scenario, english: language == .english)
+            if let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
+                if let profile = store.family?.profileID {
+                    Button(lookReady ? "先看故事大纲" : "确认造型并看大纲") {
+                        if !lookReady {
+                            ReadAlongLocalPreferences(profile: profile).confirm(dressed)
+                            confirmedLook = dressed.fingerprint
+                        }
+                        choose(choice)
+                    }.buttonStyle(ReadAlongJelly(tone: .honey))
+                } else {
+                    Text("暂时无法读取家庭档案，请返回首页后重试。")
+                }
+            }
             CottageSamples()
         }
     }
