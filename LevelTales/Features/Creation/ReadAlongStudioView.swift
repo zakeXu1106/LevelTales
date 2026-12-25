@@ -1438,10 +1438,18 @@ struct FamilyStoryShelf: View {
     @State private var sample: CottageSample?
     private let books = CottageSample.collection.filter { $0.lines.count == 16 }
 
+    private var shelfSubtitle: String {
+        let hasAnyRecorded = books.contains(where: \.hasRecordedAudio)
+        let allRecorded = !books.isEmpty && books.allSatisfy(\.hasRecordedAudio)
+        if allRecorded { return "每本 16 页 · 约 4 分钟 · AI 朗读" }
+        if hasAnyRecorded { return "每本 16 页 · 约 4 分钟 · AI 朗读 / 本机朗读" }
+        return "每本 16 页 · 约 4 分钟 · 本机朗读"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("家庭故事 · 中文精选").font(.headline)
-            Text("每本 16 页 · 约 4 分钟 · 本机朗读").font(.caption)
+            Text(shelfSubtitle).font(.caption)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
@@ -1449,7 +1457,13 @@ struct FamilyStoryShelf: View {
                             Button { sample = book } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     sampleArt(book.cover)
-                                    Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                                    HStack(spacing: 6) {
+                                        Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                                        Spacer(minLength: 0)
+                                        Text(book.narrationLabel)
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(book.hasRecordedAudio ? SproutTheme.day.accent : SproutTheme.day.secondary)
+                                    }
                                     Text(book.title).font(.subheadline.bold())
                                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                                 }.frame(width: 184, alignment: .leading).padding(10).modifier(SproutCard())
@@ -1473,22 +1487,130 @@ func sampleArt(_ path: String) -> some View {
     }
 }
 
+@MainActor
+private final class SampleAudioPlayer: NSObject, AVAudioPlayerDelegate {
+    private struct ActivePlayback {
+        let id: ObjectIdentifier
+        let player: AVAudioPlayer
+        let continuation: CheckedContinuation<Void, Error>
+    }
+
+    private var active: ActivePlayback?
+    var isActive: Bool { active != nil }
+
+    func play(url: URL) async throws {
+        try Task.checkCancellation()
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio)
+        try session.setActive(true)
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.prepareToPlay()
+        let id = ObjectIdentifier(player)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                stop()
+                player.delegate = self
+                active = ActivePlayback(id: id, player: player, continuation: continuation)
+                guard player.play() else {
+                    settle(id, result: .failure(CocoaError(.fileReadCorruptFile)))
+                    return
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.settle(id, result: .failure(CancellationError()))
+            }
+        }
+        try Task.checkCancellation()
+    }
+
+    func pause() {
+        active?.player.pause()
+    }
+
+    func resume() -> Bool {
+        guard let player = active?.player else { return false }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+        return player.play()
+    }
+
+    func stop() {
+        guard let active else { return }
+        settle(active.id, result: .failure(CancellationError()))
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let id = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in
+            if flag {
+                self?.settle(id, result: .success(()))
+            } else {
+                self?.settle(id, result: .failure(CocoaError(.fileReadUnknown)))
+            }
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        let id = ObjectIdentifier(player)
+        let failure: any Error = error ?? CocoaError(.fileReadCorruptFile)
+        Task { @MainActor [weak self] in
+            self?.settle(id, result: .failure(failure))
+        }
+    }
+
+    private func settle(_ id: ObjectIdentifier, result: Result<Void, Error>) {
+        guard let current = active, current.id == id else { return }
+        active = nil
+        current.player.delegate = nil
+        current.player.stop()
+        current.continuation.resume(with: result)
+    }
+}
+
 struct SampleReader: View {
     let book: CottageSample
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
+    @State private var audioPlayer = SampleAudioPlayer()
     @State private var speaker = DevicePageNarrator()
     @State private var playback: Task<Void, Never>?
+    @State private var playingRecordedAudio = false
+    @State private var paused = false
     @State private var errorText: String?
     @State private var finished = false
     @State private var interactive = false
     @State private var waiting = false
 
+    private var isPlaying: Bool { playback != nil && !paused }
+
+    private var primaryControlTitle: String {
+        if isPlaying { return playingRecordedAudio ? "暂停朗读" : "停止朗读" }
+        if paused || waiting { return "继续听" }
+        if finished { return "再听一次" }
+        return page == 0 ? "听完整本" : "从本页听"
+    }
+
+    private var primaryControlSymbol: String {
+        if isPlaying { return playingRecordedAudio ? "pause.fill" : "stop.fill" }
+        return "play.fill"
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 8) {
                 Button("关闭") { stop(); dismiss() }.frame(minHeight: 44)
                 Spacer()
+                Text(book.narrationLabel)
+                    .font(.caption.bold())
+                    .foregroundStyle(book.hasRecordedAudio ? SproutTheme.day.accent : SproutTheme.day.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        book.hasRecordedAudio ? SproutTheme.day.mint : SproutTheme.day.secondarySurface,
+                        in: Capsule()
+                    )
                 Text("\(page + 1) / \(book.lines.count)").font(.subheadline.bold()).monospacedDigit()
             }
             ProgressView(value: Double(page + 1), total: Double(book.lines.count))
@@ -1510,15 +1632,26 @@ struct SampleReader: View {
                     Image(systemName: "backward.end.fill").frame(width: 44, height: 52)
                 }.disabled(page == 0).accessibilityLabel("上一页")
                 Button {
-                    if playback != nil { stop() }
-                    else {
+                    if playback != nil {
+                        if paused {
+                            if audioPlayer.resume() {
+                                paused = false
+                            } else {
+                                play()
+                            }
+                        } else if playingRecordedAudio && audioPlayer.isActive {
+                            audioPlayer.pause()
+                            paused = true
+                        } else {
+                            stop()
+                        }
+                    } else {
                         if finished { page = 0 }
                         else if waiting { page += 1 }
                         play()
                     }
                 } label: {
-                    Label(playback != nil ? "停止朗读" : (finished ? "再听一次" : (waiting ? "继续听" : (page == 0 ? "听完整本" : "从本页听"))),
-                          systemImage: playback != nil ? "stop.fill" : "play.fill")
+                    Label(primaryControlTitle, systemImage: primaryControlSymbol)
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly(tone: .honey))
                 Button { move(1) } label: {
@@ -1529,12 +1662,29 @@ struct SampleReader: View {
         }.padding(.horizontal, 18).padding(.vertical, 10)
             .background(SproutTheme.day.background).foregroundStyle(SproutTheme.day.ink)
             .tint(SproutTheme.day.accent).fontDesign(.rounded)
-            .onDisappear { stop() }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+                .receive(on: DispatchQueue.main)) { note in
+                if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                    if isPlaying && playingRecordedAudio && audioPlayer.isActive {
+                        audioPlayer.pause()
+                        paused = true
+                    } else if playback != nil {
+                        stop()
+                    }
+                }
+            }
+            .onDisappear {
+                stop()
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
     }
 
     private func stop() {
         playback?.cancel()
         playback = nil
+        paused = false
+        playingRecordedAudio = false
+        audioPlayer.stop()
         speaker.stop()
         waiting = false
         finished = false
@@ -1543,28 +1693,53 @@ struct SampleReader: View {
 
     private func move(_ offset: Int) {
         guard book.lines.indices.contains(page + offset) else { return }
-        let resume = playback != nil
+        let resume = playback != nil && !paused
         stop()
         page += offset
         if resume { play() }
     }
 
+    private func playPage(at index: Int, voice: String?, rate: inout Float, total: Int) async throws {
+        if let audioURL = book.audioURL(for: index) {
+            playingRecordedAudio = true
+            do {
+                try await audioPlayer.play(url: audioURL)
+                return
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                audioPlayer.stop()
+                playingRecordedAudio = false
+            }
+        } else {
+            playingRecordedAudio = false
+        }
+        try Task.checkCancellation()
+        let line = book.lines[index]
+        let start = ProcessInfo.processInfo.systemUptime
+        try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
+        try Task.checkCancellation()
+        rate = CottageSample.nextRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
+                                      spoken: line.count, total: total)
+    }
+
     private func play(single: Bool = false) {
         stop()
         playback = Task { @MainActor in
-            defer { if !Task.isCancelled { playback = nil } }
+            defer {
+                if !Task.isCancelled {
+                    playback = nil
+                    paused = false
+                    playingRecordedAudio = false
+                }
+            }
             do {
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
                 var rate: Float = 0.39
                 let total = book.lines.joined().count
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(100))
-                    let line = book.lines[page]
-                    let start = ProcessInfo.processInfo.systemUptime
-                    try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
-                    try Task.checkCancellation()
-                    rate = CottageSample.nextRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
-                                                  spoken: line.count, total: total)
+                    try await playPage(at: page, voice: voice, rate: &rate, total: total)
                     if single { return }
                     if page + 1 == book.lines.count { finished = true; return }
                     if interactive && book.question(page) != nil { waiting = true; return }

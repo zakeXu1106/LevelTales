@@ -43,8 +43,12 @@ struct ReadAlongBook: Decodable {
     }()
 
     static func media(_ filename: String) -> URL? {
-        guard !filename.isEmpty, let bundle = Bundle.main.resourceURL else { return nil }
-        let path = bundle.appending(path: "ReadAlongMedia", directoryHint: .isDirectory).appending(path: filename)
+        media(filename, in: .main)
+    }
+
+    static func media(_ filename: String, in bundle: Bundle) -> URL? {
+        guard !filename.isEmpty, let root = bundle.resourceURL else { return nil }
+        let path = root.appending(path: "ReadAlongMedia", directoryHint: .isDirectory).appending(path: filename)
         return FileManager.default.fileExists(atPath: path.path) ? path : nil
     }
 
@@ -199,6 +203,21 @@ struct CottageSample: Identifiable {
     var topic: String { FamilyScenario.all.first { $0.id == id }?.title ?? "" }
     var cover: String { "\(directory)/cover.jpg" }
     func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
+    func audioPath(for pageIndex: Int) -> String {
+        "\(directory)/audio/\(String(format: "%02d", pageIndex + 1)).m4a"
+    }
+    func audioURL(for pageIndex: Int, in bundle: Bundle = .main) -> URL? {
+        guard pageIndex >= 0 else { return nil }
+        let path = audioPath(for: pageIndex)
+        if let url = ReadAlongBook.media(path, in: bundle) { return url }
+        guard bundle == .main else { return nil }
+        for candidate in Bundle.allBundles where candidate != .main {
+            if let url = ReadAlongBook.media(path, in: candidate) { return url }
+        }
+        return nil
+    }
+    var hasRecordedAudio: Bool { audioURL(for: 0) != nil }
+    var narrationLabel: String { hasRecordedAudio ? "AI 朗读" : "本机朗读" }
     func question(_ page: Int) -> String? { questions[page] }
 
     // Question keys use the reader's zero-based page index.

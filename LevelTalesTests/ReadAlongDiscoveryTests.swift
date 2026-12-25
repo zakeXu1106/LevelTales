@@ -554,6 +554,45 @@ extension ReadAlongDiscoveryTests {
         XCTAssertGreaterThan(CottageSample.nextRate(0.40, elapsed: 22, spoken: 50, total: 800), 0.40)
     }
 
+    func testFamilySampleAudioPathsAndDetection() throws {
+        let trip = try XCTUnwrap(CottageSample.collection.first { $0.id == "trip" })
+        let brush = try XCTUnwrap(CottageSample.collection.first { $0.id == "brush" })
+        XCTAssertEqual(trip.audioPath(for: 0), "Family/Trip/audio/01.m4a")
+        XCTAssertEqual(trip.audioPath(for: 15), "Family/Trip/audio/16.m4a")
+        XCTAssertEqual(brush.audioPath(for: 0), "Family/Train/audio/01.m4a")
+        XCTAssertEqual(brush.audioPath(for: 9), "Family/Train/audio/10.m4a")
+        XCTAssertNil(trip.audioURL(for: -1))
+
+        for book in CottageSample.collection {
+            for page in book.lines.indices {
+                let expectedSuffix = "/audio/\(String(format: "%02d", page + 1)).m4a"
+                XCTAssertTrue(book.audioPath(for: page).hasSuffix(expectedSuffix), book.title)
+            }
+            let firstURL = book.audioURL(for: 0)
+            XCTAssertEqual(book.hasRecordedAudio, firstURL != nil, book.title)
+            XCTAssertEqual(book.narrationLabel, book.hasRecordedAudio ? "AI 朗读" : "本机朗读", book.title)
+            if let firstURL {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: firstURL.path), book.title)
+            }
+        }
+
+        let tempBundleDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SampleAudioTest-\(UUID().uuidString).bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempBundleDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempBundleDir) }
+
+        let testBundle = try XCTUnwrap(Bundle(url: tempBundleDir))
+        XCTAssertNil(trip.audioURL(for: 0, in: testBundle))
+
+        let audioDir = tempBundleDir.appendingPathComponent("ReadAlongMedia/Family/Trip/audio", isDirectory: true)
+        try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
+        let page1Audio = audioDir.appendingPathComponent("01.m4a")
+        try Data([0x00, 0x00, 0x00, 0x18]).write(to: page1Audio)
+
+        XCTAssertEqual(trip.audioURL(for: 0, in: testBundle)?.standardizedFileURL, page1Audio.standardizedFileURL)
+        XCTAssertNil(trip.audioURL(for: 1, in: testBundle))
+    }
+
     func testSharedStoryInterestsAndProfileIsolation() {
         let prefs = ReadAlongLocalPreferences(profile: UUID())
         defer { prefs.clear() }

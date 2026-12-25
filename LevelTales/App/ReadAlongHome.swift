@@ -274,7 +274,7 @@ struct ReadAlongHome<Parent: View>: View {
                         .font(SproutTheme.bookTitle)
                         .foregroundStyle(ink)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    Text("16 页 · 约 4 分钟 · 本机朗读")
+                    Text("16 页 · 约 4 分钟 · \(book.narrationLabel)")
                         .font(.caption)
                         .foregroundStyle(muted)
                         .lineLimit(1)
@@ -294,7 +294,7 @@ struct ReadAlongHome<Parent: View>: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(topicLabel)，\(book.title)，16 页，约 4 分钟，本机朗读，立即翻看")
+        .accessibilityLabel("\(topicLabel)，\(book.title)，16 页，约 4 分钟，\(book.narrationLabel)，立即翻看")
     }
 
     private func shelf(_ recommendation: UUID?, greeting: ReadAlongGreeting, revision: UUID?) -> some View {
