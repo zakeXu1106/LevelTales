@@ -30,7 +30,7 @@ enum ReadAlongCatalogAccess {
     static let previewRevisions: Set<UUID> = Set([
         "8a42dc0e-23af-57af-ad78-8a7570b3fab2",
         "919efede-0699-58c4-a1c8-404226aedb23",
-        "edd55ccf-969e-5a15-93f1-a35277f34fb3",
+        "343987a9-df19-5f14-8d98-58785ce590b0",
     ].compactMap(UUID.init(uuidString:)))
 
     static func permits(_ version: UUID, bundled: Bool, signedIn: Bool) -> Bool {
@@ -576,12 +576,8 @@ struct CottageItem: Identifiable {
     private static let rewards: [String: String] = [
         "c1593f4c-0308-5743-aef2-207d2eb8cbc2": "bunnyPal", // 龟兔赛跑
         "ee565e44-f47c-55bb-aca3-3cd276612695": "turtle", // The Tortoise and the Hare
-        "60327815-96de-573c-8b81-92998d66b912": "bird", // 乌鸦喝水
-        "92016bf9-d9b1-5bd4-a1e1-ca10afc190c1": "bird", // The Crow and the Pitcher
         "c4c6dba6-5c7d-50f0-8353-3118997231f9": "bunnyPal", // 猴子捞月
         "1d5cc609-4d26-50c6-961c-589d7c7834fe": "bear", // 三只小猪
-        "66e42eb5-1fd0-5265-bbf0-56da28301c20": "bear", // 狐假虎威
-        "ebeded4a-94a6-5faf-a3b0-7a548e5dfc32": "bird", // 画龙点睛
         "b2f6e0f6-4925-5c20-b9ed-7a4697b7b35a": "bear", // The Three Little Pigs
         "8aea5c98-2d7b-5bc7-9d9f-77c50fb58f9d": "bird", // The Little Red Hen
         "36f38117-0294-5d33-a77e-2c974bd26b78": "bear", // The Lion and the Mouse

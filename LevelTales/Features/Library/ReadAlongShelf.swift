@@ -317,11 +317,11 @@ struct ReadAlongShelf<Creation: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Source: String, CaseIterable, Identifiable {
-        case existing = "现有绘本"
-        case created = "我的绘本"
+        case existing = "内置绘本"
+        case created = "AI 绘本"
 
         var id: Self { self }
-        var icon: String { self == .existing ? "books.vertical" : "paintbrush" }
+        var icon: String { self == .existing ? "books.vertical.fill" : "sparkles" }
     }
 
     private var language: ReadAlongLanguageRange {
@@ -336,6 +336,12 @@ struct ReadAlongShelf<Creation: View>: View {
     private var isSourceChooser: Bool { topic == nil && !favoritesOnly && !creationsOnly }
     private var isExistingCatalog: Bool { isSourceChooser && source == .existing }
     private var isCreatedShelf: Bool { creationsOnly || (isSourceChooser && source == .created) }
+
+    private var createdBooksTotal: Int {
+        store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).filter {
+            $0.source.hasPrefix("本机家庭创作") && $0.shelvedAt != nil
+        }.count
+    }
 
     private var shelfBooks: [LibraryBook] {
         var visible = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess)
@@ -370,7 +376,7 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var title: String {
-        if creationsOnly { return "我的绘本" }
+        if creationsOnly { return "我的 AI 绘本" }
         if favoritesOnly { return "我的收藏" }
         if let topic { return topic.title }
         return "故事乐园"
@@ -378,23 +384,33 @@ struct ReadAlongShelf<Creation: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 if isSourceChooser { sourceTabs }
-                if isCreatedShelf && ProductScope.current.localPreview {
-                    Text("体验作品只保存在本机，退出体验模式后会切回原书架。").font(SproutTheme.meta)
-                } else if isCreatedShelf {
-                    ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
-                        ReadAlongStudioView(store: store, libraryFirst: true)
-                    }.font(.subheadline.bold()).frame(minHeight: 44)
-                    Text("这里只展示家长已确认的作品。恢复作品和继续审核需要家长验证。")
-                        .font(SproutTheme.meta).foregroundStyle(theme.secondary)
+                if isCreatedShelf {
+                    if createdBooksTotal == 0 {
+                        aiCreationEmptyCard
+                    } else {
+                        aiCreationCompactBanner
+                        if isSourceChooser { filterBar }
+                        if expandedFilters || !isSourceChooser { filters }
+                        shelfSectionHeader("家庭 AI 绘本", subtitle: "仅展示家长已确认上架的作品", count: filtered.count)
+                        if filtered.isEmpty { empty }
+                        else { bookGrid }
+                    }
+                } else {
+                    if isSourceChooser { filterBar }
+                    if expandedFilters || !isSourceChooser { filters }
+                    if isExistingCatalog && !hasFilters && language.includes(.chinese) {
+                        featuredFamilySection
+                    }
+                    if isExistingCatalog {
+                        shelfSectionHeader("经典故事馆", subtitle: "内置中英文经典绘本", count: filtered.count)
+                            .padding(.top, (!hasFilters && language.includes(.chinese)) ? 4 : 0)
+                    }
+                    if filtered.isEmpty { empty }
+                    else { bookGrid }
+                    if isExistingCatalog && !client.fullCatalogAccess { catalogTrialNotice }
                 }
-                if isSourceChooser { filterBar }
-                if expandedFilters || !isSourceChooser { filters }
-                if isExistingCatalog && !hasFilters && language.includes(.chinese) { FamilyStoryShelf() }
-                if filtered.isEmpty { empty }
-                else { bookGrid }
-                if isExistingCatalog && !client.fullCatalogAccess { catalogTrialNotice }
             }.padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .foregroundStyle(theme.ink)
@@ -405,6 +421,123 @@ struct ReadAlongShelf<Creation: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+
+    private func shelfSectionHeader(_ title: String, subtitle: String? = nil, count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(SproutTheme.bookTitle)
+                    .foregroundStyle(theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(SproutTheme.meta)
+                        .foregroundStyle(theme.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            Text("\(count) 本")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(theme.secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(theme.secondarySurface, in: Capsule())
+        }
+    }
+
+    private var featuredFamilySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("内置中文精选", systemImage: "sparkles")
+                .font(.caption.bold())
+                .foregroundStyle(theme.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(theme.card, in: Capsule())
+            FamilyStoryShelf()
+        }
+        .padding(12)
+        .background(theme.cream.opacity(0.45), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(theme.outline))
+    }
+
+    private var aiCreationEmptyCard: some View {
+        VStack(spacing: 14) {
+            SproutMascot(pose: .paint, size: 84)
+            VStack(spacing: 6) {
+                Text("还没有家庭 AI 绘本")
+                    .font(SproutTheme.heading)
+                    .foregroundStyle(theme.ink)
+                Text("把宝贝设为主角，搭配爸妈的声音，创作属于你们的第一本专属绘本。")
+                    .font(SproutTheme.meta)
+                    .foregroundStyle(theme.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            ParentAccessLink("创作第一本 AI 绘本", systemImage: "sparkles", readAlongTone: .purple, destination: creation)
+                .frame(maxWidth: .infinity)
+            if ProductScope.current.localPreview {
+                Text("体验作品只保存在本机，退出体验模式后会切回原书架。")
+                    .font(SproutTheme.meta)
+                    .foregroundStyle(theme.secondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Divider()
+                ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
+                    ReadAlongStudioView(store: store, libraryFirst: true)
+                }
+                .font(.subheadline.bold())
+                .frame(minHeight: 44)
+                Text("这里只展示家长已确认上架的作品，恢复或审核需要家长验证。")
+                    .font(SproutTheme.meta)
+                    .foregroundStyle(theme.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(theme.lavender.opacity(0.55), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(theme.ai.opacity(0.2)))
+    }
+
+    private var aiCreationCompactBanner: some View {
+        let headerLayout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return VStack(alignment: .leading, spacing: 10) {
+            headerLayout {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("家庭 AI 专属创作")
+                        .font(SproutTheme.bookTitle)
+                        .foregroundStyle(theme.ink)
+                    Text(ProductScope.current.localPreview
+                         ? "本机体验作品 · 退出体验模式后会切回原书架"
+                         : "与系统内置绘本分开管理，随时再创作新故事")
+                        .font(SproutTheme.meta)
+                        .foregroundStyle(theme.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ParentAccessLink("再创作一本", systemImage: "plus.circle.fill", destination: creation)
+                    .font(.subheadline.bold())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(SproutTheme.hex(0x63419E), in: Capsule())
+                    .fixedSize()
+            }
+            if !ProductScope.current.localPreview {
+                Divider()
+                ParentAccessLink("找回云端作品与创作进度", systemImage: "icloud.and.arrow.down") {
+                    ReadAlongStudioView(store: store, libraryFirst: true)
+                }
+                .font(.subheadline.bold())
+                .frame(minHeight: 44)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.lavender.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(theme.ai.opacity(0.2)))
     }
 
     private var hasFilters: Bool {

@@ -143,12 +143,12 @@ final class ReadAlongDiscoveryTests: XCTestCase {
                                                         tonight: [hidden], daily: hidden, evening: true))
     }
 
-    func testCatalogGrantsExactlyThreeGuestClassicsAndTwelveAfterSignIn() {
+    func testCatalogGrantsExactlyThreeGuestClassicsAndNineAfterSignIn() {
         let originals = ReadAlongBook.shelf.map(\.versionID)
         let trial = originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: false) }
         XCTAssertEqual(Set(trial), ReadAlongCatalogAccess.previewRevisions)
         XCTAssertEqual(trial.count, 3)
-        XCTAssertEqual(originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: true) }.count, 12)
+        XCTAssertEqual(originals.filter { ReadAlongCatalogAccess.permits($0, bundled: true, signedIn: true) }.count, 9)
         XCTAssertTrue(ReadAlongCatalogAccess.permits(UUID(), bundled: false, signedIn: false))
     }
 

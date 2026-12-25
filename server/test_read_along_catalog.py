@@ -154,7 +154,7 @@ class ClayCatalogTests(TestCase):
         with self.assertRaisesRegex(core.APIError, "invalid_pages"):
             core._normalize_book(dict(body, pages=body["pages"] * 2), bundled=True)
 
-    def test_only_twelve_classics_visible_but_all_revisions_retained(self):
+    def test_only_nine_classics_visible_but_all_revisions_retained(self):
         from contextlib import closing
         from server import app, core, classic_tracks
         with closing(core.connect(":memory:")) as db:
@@ -163,4 +163,4 @@ class ClayCatalogTests(TestCase):
             _, catalog = core._item_list(db, {"role": "parent", "family": None}, "catalog", {"limit": "50"})
             self.assertEqual({b["versionId"] for b in catalog["items"]},
                              {b["versionID"] for b in classic_tracks.catalogue()})
-            self.assertEqual(len(core.read_along_books()), 29)
+            self.assertEqual(len(core.read_along_books()), 25)

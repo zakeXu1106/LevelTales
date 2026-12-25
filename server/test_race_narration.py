@@ -115,7 +115,7 @@ class ClassicTrackTests(unittest.TestCase):
     def test_english_variants_are_separate_and_cached(self):
         from . import classic_tracks
         books = classic_tracks.catalogue()
-        self.assertEqual(len(books), 12)
+        self.assertEqual(len(books), 9)
         book = next(b for b in books if b["title"] == "The Little Red Hen")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
