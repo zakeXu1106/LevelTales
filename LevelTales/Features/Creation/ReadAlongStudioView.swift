@@ -1,5 +1,6 @@
 import Combine
 import AVFoundation
+import os
 import SwiftUI
 import UIKit
 import PhotosUI
@@ -1434,8 +1435,11 @@ struct StoryInterestPicker: View {
 }
 
 struct FamilyStoryShelf: View {
-    var topic = ""
+    var topic: String? = nil
+    var store: LibraryStore? = nil
+    var onCreateSameTopic: ((String) -> Void)? = nil
     @State private var sample: CottageSample?
+    @State private var pendingCreationTopic: String?
     private let books = CottageSample.collection.filter { $0.lines.count == 16 }
 
     private var shelfSubtitle: String {
@@ -1472,10 +1476,24 @@ struct FamilyStoryShelf: View {
                     }.padding(.vertical, 6)
                 }
                 .onChange(of: topic, initial: true) {
-                    if !topic.isEmpty { proxy.scrollTo(topic, anchor: .leading) }
+                    if let topic, !topic.isEmpty { proxy.scrollTo(topic, anchor: .leading) }
                 }
             }
-        }.sheet(item: $sample) { SampleReader(book: $0) }
+        }.sheet(item: $sample, onDismiss: {
+            if let pending = pendingCreationTopic {
+                pendingCreationTopic = nil
+                onCreateSameTopic?(pending)
+            }
+        }) {
+            SampleReader(
+                book: $0,
+                store: store,
+                onCreateSameTopic: onCreateSameTopic == nil ? nil : { topic in
+                    pendingCreationTopic = topic
+                    sample = nil
+                }
+            )
+        }
     }
 }
 
@@ -1483,6 +1501,462 @@ func sampleArt(_ path: String) -> some View {
     Group {
         if let url = ReadAlongBook.media(path), let art = UIImage(contentsOfFile: url.path) {
             Image(uiImage: art).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+enum SampleAmbienceMode: String, CaseIterable, Identifiable, Sendable {
+    case off
+    case breeze
+    case rain
+    case lullaby
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "无氛围音"
+        case .breeze: "晚安微风"
+        case .rain: "温柔小雨"
+        case .lullaby: "摇篮风铃"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .off: "关闭"
+        case .breeze: "微风"
+        case .rain: "小雨"
+        case .lullaby: "风铃"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .off: "speaker.slash"
+        case .breeze: "wind"
+        case .rain: "cloud.drizzle"
+        case .lullaby: "sparkles"
+        }
+    }
+
+    /// Subtle bedtime bed gain kept in 0.06–0.10 so narration remains effortless to hear.
+    var baseGain: Float {
+        switch self {
+        case .off: 0
+        case .breeze: 0.08
+        case .rain: 0.07
+        case .lullaby: 0.065
+        }
+    }
+
+    var isActive: Bool { self != .off }
+}
+
+enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
+    case listen
+    case parentRead
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .listen: "听朗读"
+        case .parentRead: "爸妈亲读"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .listen: "headphones"
+        case .parentRead: "person.2.fill"
+        }
+    }
+}
+
+enum SampleReaderDefaults {
+    /// Evening window 20:30–06:00 defaults to eye-care night reading.
+    static func isDefaultNightReading(minuteOfDay: Int) -> Bool {
+        let normalized = ((minuteOfDay % 1440) + 1440) % 1440
+        return normalized >= 20 * 60 + 30 || normalized < 6 * 60
+    }
+
+    static func isDefaultNightReading(date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return isDefaultNightReading(minuteOfDay: (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+    }
+}
+
+enum SampleCompletionRecorder {
+    /// Stable deterministic UUID per CottageSample.id so stars and companionship history persist reliably.
+    static func bookID(for sampleID: String) -> UUID {
+        let input = Array(("leveltales.familySample." + sampleID).utf8)
+        var bytes = [UInt8](repeating: 0, count: 16)
+        var h1: UInt64 = 0xcbf29ce484222325
+        var h2: UInt64 = 0x100000001b3
+        for byte in input {
+            h1 ^= UInt64(byte)
+            h1 = h1 &* 0x100000001b3
+            h2 = (h2 &* 31) &+ UInt64(byte) &+ 0x9e3779b97f4a7c15
+        }
+        for i in 0..<8 {
+            bytes[i] = UInt8((h1 >> (i * 8)) & 0xff)
+            bytes[8 + i] = UInt8((h2 >> (i * 8)) & 0xff)
+        }
+        bytes[6] = (bytes[6] & 0x0f) | 0x50
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    @discardableResult
+    static func recordCompletion(
+        sampleID: String,
+        title: String,
+        profile: UUID,
+        quiet: Bool = false,
+        now: Date = .now,
+        preferences: UserDefaults = .standard
+    ) -> Bool {
+        let id = bookID(for: sampleID)
+        let local = ReadAlongLocalPreferences(profile: profile, preferences: preferences)
+        var activity = local.activity
+        let awarded = activity.record(
+            book: id,
+            revision: id,
+            page: 0,
+            pageCount: 1,
+            from: 0,
+            to: 1,
+            now: now,
+            title: title,
+            quiet: quiet
+        )
+        local.activity = activity
+        var coReading = local.coReading
+        coReading.finish(id, at: now)
+        local.coReading = coReading
+        return awarded
+    }
+}
+
+/// Real-time audio-thread synthesizer for soft procedural bedtime ambience.
+/// All DSP state is mutated exclusively on the AVAudioSourceNode render thread;
+/// cross-thread control parameters are synchronized via OSAllocatedUnfairLock.
+private final class BedtimeAmbienceSynth: @unchecked Sendable {
+    private struct Control: Sendable {
+        var mode: SampleAmbienceMode = .off
+        var targetGain: Float = 0
+    }
+
+    private let control = OSAllocatedUnfairLock(initialState: Control())
+    private let sampleRate: Float
+    private let pentatonicHz: [Float] = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50]
+
+    // Audio-thread-only DSP state (never accessed from MainActor).
+    private var cachedControl = Control()
+    private var currentGain: Float = 0
+    private var rng: UInt64 = 0x517cc1b727220a95
+    private var lp1L: Float = 0
+    private var lp2L: Float = 0
+    private var lp1R: Float = 0
+    private var lp2R: Float = 0
+    private var rainHP: Float = 0
+    private var rainPrev: Float = 0
+    private var lfoPhase: Float = 0
+    private var chimePhase: Float = 0
+    private var chimeHarmonicPhase: Float = 0
+    private var chimeFreq: Float = 523.25
+    private var chimeEnv: Float = 0
+    private var chimeCountdown: Int = 22050
+    private var dropPhase: Float = 0
+    private var dropFreq: Float = 1400
+    private var dropEnv: Float = 0
+    private var dropCountdown: Int = 18000
+
+    init(sampleRate: Double = 44100) {
+        self.sampleRate = Float(max(8000, sampleRate))
+    }
+
+    func update(mode: SampleAmbienceMode, targetGain: Float) {
+        control.withLock { state in
+            state.mode = mode
+            state.targetGain = max(0, min(0.12, targetGain))
+        }
+    }
+
+    nonisolated func makeSourceNode(format: AVAudioFormat) -> AVAudioSourceNode {
+        AVAudioSourceNode(format: format) { [self] _, _, frameCount, audioBufferList in
+            self.render(frameCount: Int(frameCount), audioBufferList: audioBufferList)
+        }
+    }
+
+    private func nextNoise() -> Float {
+        var x = rng
+        x ^= x << 13
+        x ^= x >> 7
+        x ^= x << 17
+        rng = x
+        let unit = Float(x & 0x00ff_ffff) / Float(0x0080_0000)
+        return unit - 1.0
+    }
+
+    private func render(frameCount: Int, audioBufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
+        if let latest = control.withLockIfAvailable({ $0 }) {
+            cachedControl = latest
+        }
+        let mode = cachedControl.mode
+        let target = cachedControl.targetGain
+        let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+        guard !buffers.isEmpty, frameCount > 0 else { return noErr }
+
+        let twoPi: Float = .pi * 2
+        let invRate = 1.0 / sampleRate
+        let leftBuf = buffers[0].mData?.assumingMemoryBound(to: Float.self)
+        let rightBuf = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
+
+        for i in 0..<frameCount {
+            currentGain += (target - currentGain) * 0.0005
+            if currentGain < 0.00001 && mode == .off {
+                leftBuf?[i] = 0
+                rightBuf?[i] = 0
+                continue
+            }
+
+            let white = nextNoise()
+            var outL: Float = 0
+            var outR: Float = 0
+
+            switch mode {
+            case .off:
+                outL = 0
+                outR = 0
+
+            case .breeze:
+                lfoPhase += twoPi * 0.08 * invRate
+                if lfoPhase >= twoPi { lfoPhase -= twoPi }
+                let swell = 0.65 + 0.35 * sinf(lfoPhase)
+                let alpha: Float = 0.018 + 0.012 * swell
+                lp1L += alpha * (white - lp1L)
+                lp2L += (alpha * 0.85) * (lp1L - lp2L)
+                let whiteR = nextNoise()
+                lp1R += (alpha * 0.94) * (whiteR - lp1R)
+                lp2R += (alpha * 0.80) * (lp1R - lp2R)
+                outL = lp2L * 2.4 * swell
+                outR = lp2R * 2.4 * swell
+
+            case .rain:
+                let alpha: Float = 0.16
+                lp1L += alpha * (white - lp1L)
+                let hp = 0.96 * (rainHP + lp1L - rainPrev)
+                rainPrev = lp1L
+                rainHP = hp
+                lp2L += 0.24 * (hp - lp2L)
+
+                dropCountdown -= 1
+                if dropCountdown <= 0 {
+                    let jitter = Int(abs(nextNoise()) * sampleRate * 1.4)
+                    dropCountdown = Int(sampleRate * 0.35) + jitter
+                    dropFreq = 950 + abs(nextNoise()) * 900
+                    dropEnv = 0.18
+                    dropPhase = 0
+                }
+                var droplet: Float = 0
+                if dropEnv > 0.0005 {
+                    dropPhase += twoPi * dropFreq * invRate
+                    if dropPhase >= twoPi { dropPhase -= twoPi }
+                    droplet = sinf(dropPhase) * dropEnv
+                    dropEnv *= 0.9982
+                }
+                let whiteR = nextNoise()
+                lp1R += 0.15 * (whiteR - lp1R)
+                outL = lp2L * 1.15 + droplet
+                outR = (lp2L * 0.7 + lp1R * 0.45) + droplet * 0.85
+
+            case .lullaby:
+                // Soft warm air bed underneath gentle pentatonic chimes.
+                lp1L += 0.015 * (white - lp1L)
+                lp2L += 0.012 * (lp1L - lp2L)
+
+                chimeCountdown -= 1
+                if chimeCountdown <= 0 {
+                    let noteIndex = Int(rng % UInt64(pentatonicHz.count))
+                    chimeFreq = pentatonicHz[noteIndex]
+                    chimePhase = 0
+                    chimeHarmonicPhase = 0
+                    chimeEnv = 0.85
+                    let extra = Int(abs(nextNoise()) * sampleRate * 1.6)
+                    chimeCountdown = Int(sampleRate * 2.2) + extra
+                }
+                var chime: Float = 0
+                if chimeEnv > 0.0004 {
+                    chimePhase += twoPi * chimeFreq * invRate
+                    chimeHarmonicPhase += twoPi * (chimeFreq * 2.0) * invRate
+                    if chimePhase >= twoPi { chimePhase -= twoPi }
+                    if chimeHarmonicPhase >= twoPi { chimeHarmonicPhase -= twoPi }
+                    chime = (sinf(chimePhase) + 0.16 * sinf(chimeHarmonicPhase)) * chimeEnv
+                    chimeEnv *= 0.99992
+                }
+                let bed = lp2L * 0.55
+                outL = bed + chime * 0.72
+                outR = bed + chime * 0.66
+            }
+
+            leftBuf?[i] = max(-1, min(1, outL * currentGain))
+            rightBuf?[i] = max(-1, min(1, outR * currentGain))
+        }
+        return noErr
+    }
+}
+
+@MainActor
+final class BedtimeAmbienceEngine: ObservableObject {
+    nonisolated static let sleepTailDuration = 300
+
+    @Published private(set) var mode: SampleAmbienceMode = .off
+    @Published private(set) var sleepTailRemaining: Int = 0
+
+    var isSleepTailActive: Bool { sleepTailRemaining > 0 }
+
+    private let synth = BedtimeAmbienceSynth(sampleRate: 44100)
+    private var engine: AVAudioEngine?
+    private var sourceNode: AVAudioSourceNode?
+    private var sleepTailTask: Task<Void, Never>?
+
+    nonisolated static func formattedCountdown(_ seconds: Int) -> String {
+        let clamped = max(0, seconds)
+        return String(format: "%d:%02d", clamped / 60, clamped % 60)
+    }
+
+    nonisolated static func sleepTailGainFactor(remainingSeconds: Int, fadeWindowSeconds: Int = 60) -> Float {
+        guard remainingSeconds > 0 else { return 0 }
+        guard fadeWindowSeconds > 0, remainingSeconds < fadeWindowSeconds else { return 1 }
+        return Float(remainingSeconds) / Float(fadeWindowSeconds)
+    }
+
+    func setMode(_ newMode: SampleAmbienceMode) {
+        sleepTailTask?.cancel()
+        sleepTailTask = nil
+        sleepTailRemaining = 0
+        mode = newMode
+        if newMode == .off {
+            teardownEngine()
+            return
+        }
+        synth.update(mode: newMode, targetGain: newMode.baseGain)
+        startEngineIfNeeded()
+    }
+
+    func cancelSleepTailKeepPlaying() {
+        guard sleepTailTask != nil || sleepTailRemaining > 0 else { return }
+        sleepTailTask?.cancel()
+        sleepTailTask = nil
+        sleepTailRemaining = 0
+        if mode != .off {
+            synth.update(mode: mode, targetGain: mode.baseGain)
+            startEngineIfNeeded()
+        }
+    }
+
+    func beginSleepTail(fallbackMode: SampleAmbienceMode = .breeze, duration: Int = BedtimeAmbienceEngine.sleepTailDuration) {
+        let activeMode = mode == .off ? fallbackMode : mode
+        guard activeMode != .off, duration > 0 else { return }
+        sleepTailTask?.cancel()
+        mode = activeMode
+        sleepTailRemaining = duration
+        synth.update(mode: activeMode, targetGain: activeMode.baseGain)
+        startEngineIfNeeded()
+
+        sleepTailTask = Task { @MainActor [weak self] in
+            var remaining = duration
+            while remaining > 0 && !Task.isCancelled {
+                guard let self else { return }
+                self.sleepTailRemaining = remaining
+                let fade = Self.sleepTailGainFactor(remainingSeconds: remaining)
+                self.synth.update(mode: activeMode, targetGain: activeMode.baseGain * fade)
+                try? await Task.sleep(for: .seconds(1))
+                remaining -= 1
+            }
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    func stop() {
+        sleepTailTask?.cancel()
+        sleepTailTask = nil
+        sleepTailRemaining = 0
+        mode = .off
+        teardownEngine()
+    }
+
+    private func startEngineIfNeeded() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+
+        if let engine, engine.isRunning { return }
+        teardownEngine()
+
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2) else { return }
+        let newEngine = AVAudioEngine()
+        let node = synth.makeSourceNode(format: format)
+        newEngine.attach(node)
+        newEngine.connect(node, to: newEngine.mainMixerNode, format: format)
+        newEngine.prepare()
+        do {
+            try newEngine.start()
+            engine = newEngine
+            sourceNode = node
+        } catch {
+            newEngine.stop()
+        }
+    }
+
+    private func teardownEngine() {
+        synth.update(mode: .off, targetGain: 0)
+        if let engine {
+            engine.stop()
+            if let sourceNode {
+                engine.detach(sourceNode)
+            }
+            engine.reset()
+        }
+        sourceNode = nil
+        engine = nil
+    }
+}
+
+private struct SampleIllustrationView: View {
+    let path: String
+    let animate: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var zoomed = false
+
+    private var shouldAnimate: Bool { animate && !reduceMotion }
+
+    var body: some View {
+        Group {
+            if let url = ReadAlongBook.media(path), let art = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(shouldAnimate && zoomed ? 1.05 : 1.0)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+            }
+        }
+        .task(id: "\(path)-\(shouldAnimate)") {
+            zoomed = false
+            guard shouldAnimate else { return }
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) {
+                zoomed = true
+            }
         }
     }
 }
@@ -1571,7 +2045,12 @@ private final class SampleAudioPlayer: NSObject, AVAudioPlayerDelegate {
 
 struct SampleReader: View {
     let book: CottageSample
+    var store: LibraryStore? = nil
+    var onCreateSameTopic: ((String) -> Void)? = nil
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var ambienceEngine = BedtimeAmbienceEngine()
     @State private var page = 0
     @State private var audioPlayer = SampleAudioPlayer()
     @State private var speaker = DevicePageNarrator()
@@ -1582,8 +2061,15 @@ struct SampleReader: View {
     @State private var finished = false
     @State private var interactive = false
     @State private var waiting = false
+    @State private var readingMode: SampleReadingMode = .listen
+    @State private var nightMode = SampleReaderDefaults.isDefaultNightReading()
+    @State private var gentleMotionEnabled = true
+    @State private var awardedCompletion = false
+    @State private var earnedStarThisRead = false
 
+    private var activeTheme: SproutTheme { nightMode ? .bedtime : .day }
     private var isPlaying: Bool { playback != nil && !paused }
+    private var isLastPage: Bool { !book.lines.isEmpty && page == book.lines.count - 1 }
 
     private var primaryControlTitle: String {
         if isPlaying { return playingRecordedAudio ? "暂停朗读" : "停止朗读" }
@@ -1598,39 +2084,259 @@ struct SampleReader: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Button("关闭") { stop(); dismiss() }.frame(minHeight: 44)
-                Spacer()
-                Text(book.narrationLabel)
-                    .font(.caption.bold())
-                    .foregroundStyle(book.hasRecordedAudio ? SproutTheme.day.accent : SproutTheme.day.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        book.hasRecordedAudio ? SproutTheme.day.mint : SproutTheme.day.secondarySurface,
-                        in: Capsule()
-                    )
-                Text("\(page + 1) / \(book.lines.count)").font(.subheadline.bold()).monospacedDigit()
+        VStack(spacing: 10) {
+            topBar
+            ProgressView(value: Double(page + 1), total: Double(max(1, book.lines.count)))
+            controlsStrip
+            if ambienceEngine.isSleepTailActive {
+                sleepTailBanner
             }
-            ProgressView(value: Double(page + 1), total: Double(book.lines.count))
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(book.title).font(SproutTheme.bookTitle)
-                    sampleArt(book.image(page)).accessibilityHidden(true)
-                    Text(book.lines[page]).font(.title3).lineSpacing(6)
+                    SampleIllustrationView(path: book.image(page), animate: gentleMotionEnabled)
+                        .accessibilityHidden(true)
+                    if readingMode == .parentRead {
+                        Label("爸妈亲读模式 · 已暂停人声朗读，轻按翻页共读", systemImage: "person.2.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(activeTheme.secondary)
+                    }
+                    if book.lines.indices.contains(page) {
+                        Text(book.lines[page])
+                            .font(readingMode == .parentRead ? .title2.weight(.medium) : .title3)
+                            .lineSpacing(readingMode == .parentRead ? 9 : 6)
+                    }
                     if interactive, let question = book.question(page) {
                         Label(question, systemImage: "bubble.left.and.bubble.right.fill")
                             .padding(12).modifier(SproutCard())
+                    }
+                    if isLastPage {
+                        completionCard
                     }
                     if let errorText { Text(errorText).font(.footnote) }
                 }.frame(maxWidth: 650, alignment: .leading)
             }.id(page)
             Toggle("亲子共读 · 提问时停一停", isOn: $interactive).font(.footnote)
-            HStack {
-                Button { move(-1) } label: {
-                    Image(systemName: "backward.end.fill").frame(width: 44, height: 52)
-                }.disabled(page == 0).accessibilityLabel("上一页")
+            bottomBar
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(activeTheme.background.ignoresSafeArea())
+        .foregroundStyle(activeTheme.ink)
+        .tint(activeTheme.accent)
+        .fontDesign(.rounded)
+        .environment(\.sproutTheme, activeTheme)
+        .preferredColorScheme(activeTheme.scheme)
+        .onChange(of: page, initial: true) {
+            if isLastPage { recordCompletionIfNeeded() }
+        }
+        .onChange(of: readingMode) { _, newMode in
+            if newMode == .parentRead {
+                stopNarration()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                if isPlaying && playingRecordedAudio && audioPlayer.isActive {
+                    audioPlayer.pause()
+                    paused = true
+                } else if playback != nil {
+                    stopNarration()
+                }
+                ambienceEngine.stop()
+            }
+        }
+        .onDisappear {
+            stopNarration()
+            ambienceEngine.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Button("关闭") {
+                stopNarration()
+                ambienceEngine.stop()
+                dismiss()
+            }.frame(minHeight: 44)
+            Spacer()
+            Button {
+                nightMode.toggle()
+            } label: {
+                Label(nightMode ? "护眼夜读" : "日间纸感",
+                      systemImage: nightMode ? "moon.stars.fill" : "sun.max.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(activeTheme.secondarySurface, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
+            Text(book.narrationLabel)
+                .font(.caption.bold())
+                .foregroundStyle(book.hasRecordedAudio ? activeTheme.accent : activeTheme.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    book.hasRecordedAudio ? activeTheme.selectionSurface : activeTheme.secondarySurface,
+                    in: Capsule()
+                )
+            Text("\(page + 1) / \(book.lines.count)")
+                .font(.subheadline.bold())
+                .monospacedDigit()
+        }
+    }
+
+    private var controlsStrip: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    ForEach(SampleReadingMode.allCases) { mode in
+                        let selected = readingMode == mode
+                        Button {
+                            readingMode = mode
+                        } label: {
+                            Label(mode.title, systemImage: mode.symbolName)
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(selected ? SproutTheme.hex(0x28251C) : activeTheme.ink)
+                                .background(selected ? activeTheme.green : .clear, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(activeTheme.secondarySurface, in: Capsule())
+
+                Spacer(minLength: 4)
+
+                Button {
+                    gentleMotionEnabled.toggle()
+                } label: {
+                    Label(gentleMotionEnabled && !reduceMotion ? "微动效" : "静态图",
+                          systemImage: gentleMotionEnabled && !reduceMotion ? "sparkles" : "photo")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(activeTheme.ink)
+                        .background(activeTheme.secondarySurface, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(reduceMotion)
+                .opacity(reduceMotion ? 0.5 : 1)
+                .accessibilityLabel(gentleMotionEnabled ? "关闭插画微动效" : "开启插画微动效")
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("氛围音")
+                        .font(.caption.bold())
+                        .foregroundStyle(activeTheme.secondary)
+                    ForEach(SampleAmbienceMode.allCases) { item in
+                        let selected = ambienceEngine.mode == item
+                        Button {
+                            ambienceEngine.setMode(item)
+                        } label: {
+                            Label(item.shortTitle, systemImage: item.symbolName)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .foregroundStyle(selected ? SproutTheme.hex(0x28251C) : activeTheme.ink)
+                                .background(selected ? activeTheme.homeAction : activeTheme.secondarySurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                    }
+                }
+            }
+        }
+    }
+
+    private var sleepTailBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "moon.zzz.fill")
+                .foregroundStyle(activeTheme.accent)
+            Text("哄睡氛围音续播 · 剩余 \(BedtimeAmbienceEngine.formattedCountdown(ambienceEngine.sleepTailRemaining))")
+                .font(.caption.bold())
+                .monospacedDigit()
+            Spacer(minLength: 4)
+            Button("立即停止") {
+                ambienceEngine.stop()
+            }
+            .font(.caption.bold())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(activeTheme.secondarySurface, in: Capsule())
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .modifier(SproutCard(radius: 16))
+    }
+
+    private var completionCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "star.fill")
+                    .foregroundStyle(activeTheme.star)
+                Text("听完啦 · 已为故事小屋点亮故事星 ⭐")
+                    .font(.subheadline.bold())
+            }
+            Text(earnedStarThisRead ? "今天的故事星已经收入小屋，晚安好梦。" : "这篇温暖的家庭故事读完啦，可以再听一次或定制宝贝专属版。")
+                .font(.caption)
+                .foregroundStyle(activeTheme.secondary)
+            HStack(spacing: 10) {
+                Button {
+                    replayFromStart()
+                } label: {
+                    Label("再听一次", systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(activeTheme.secondarySurface, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            if let onCreateSameTopic {
+                Button {
+                    stopNarration()
+                    ambienceEngine.stop()
+                    dismiss()
+                    onCreateSameTopic(book.id)
+                } label: {
+                    Label("让宝贝当主角 · 定制同主题绘本", systemImage: "wand.and.stars")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(ReadAlongJelly(tone: .honey))
+            }
+        }
+        .padding(14)
+        .modifier(SproutCard(radius: 20))
+    }
+
+    @ViewBuilder
+    private var bottomBar: some View {
+        HStack {
+            Button { move(-1) } label: {
+                Image(systemName: "backward.end.fill").frame(width: 44, height: 52)
+            }.disabled(page == 0).accessibilityLabel("上一页")
+
+            if readingMode == .parentRead {
+                Button {
+                    if isLastPage {
+                        page = 0
+                        finished = false
+                    } else {
+                        move(1)
+                    }
+                } label: {
+                    Label(isLastPage ? "从第一页重读" : "翻到下一页",
+                          systemImage: isLastPage ? "arrow.counterclockwise" : "book.pages.fill")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(ReadAlongJelly(tone: .green))
+            } else {
                 Button {
                     if playback != nil {
                         if paused {
@@ -1643,9 +2349,10 @@ struct SampleReader: View {
                             audioPlayer.pause()
                             paused = true
                         } else {
-                            stop()
+                            stopNarration()
                         }
                     } else {
+                        ambienceEngine.cancelSleepTailKeepPlaying()
                         if finished { page = 0 }
                         else if waiting { page += 1 }
                         play()
@@ -1654,32 +2361,54 @@ struct SampleReader: View {
                     Label(primaryControlTitle, systemImage: primaryControlSymbol)
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(ReadAlongJelly(tone: .honey))
-                Button { move(1) } label: {
-                    Image(systemName: "forward.end.fill").frame(width: 44, height: 52)
-                }.disabled(page + 1 >= book.lines.count).accessibilityLabel("下一页")
             }
-            Button("只听这一页") { play(single: true) }.frame(minHeight: 44)
-        }.padding(.horizontal, 18).padding(.vertical, 10)
-            .background(SproutTheme.day.background).foregroundStyle(SproutTheme.day.ink)
-            .tint(SproutTheme.day.accent).fontDesign(.rounded)
-            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
-                .receive(on: DispatchQueue.main)) { note in
-                if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                    if isPlaying && playingRecordedAudio && audioPlayer.isActive {
-                        audioPlayer.pause()
-                        paused = true
-                    } else if playback != nil {
-                        stop()
-                    }
-                }
-            }
-            .onDisappear {
-                stop()
-                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            }
+
+            Button { move(1) } label: {
+                Image(systemName: "forward.end.fill").frame(width: 44, height: 52)
+            }.disabled(page + 1 >= book.lines.count).accessibilityLabel("下一页")
+        }
+        if readingMode == .listen {
+            Button("只听这一页") {
+                ambienceEngine.cancelSleepTailKeepPlaying()
+                play(single: true)
+            }.frame(minHeight: 44)
+        }
     }
 
-    private func stop() {
+    private func recordCompletionIfNeeded() {
+        guard !awardedCompletion, !book.lines.isEmpty, page == book.lines.count - 1 else { return }
+        awardedCompletion = true
+        if let profile = store?.family?.profileID {
+            let awarded = SampleCompletionRecorder.recordCompletion(
+                sampleID: book.id,
+                title: book.title,
+                profile: profile,
+                quiet: nightMode
+            )
+            earnedStarThisRead = awarded
+            if awarded && !nightMode {
+                SproutFeedback.shared.play(.star, theme: activeTheme)
+            }
+        }
+    }
+
+    private func handleStoryFinished() {
+        finished = true
+        recordCompletionIfNeeded()
+        if ambienceEngine.mode != .off || nightMode {
+            ambienceEngine.beginSleepTail(fallbackMode: .breeze)
+        }
+    }
+
+    private func replayFromStart() {
+        ambienceEngine.cancelSleepTailKeepPlaying()
+        readingMode = .listen
+        page = 0
+        finished = false
+        play()
+    }
+
+    private func stopNarration() {
         playback?.cancel()
         playback = nil
         paused = false
@@ -1693,8 +2422,8 @@ struct SampleReader: View {
 
     private func move(_ offset: Int) {
         guard book.lines.indices.contains(page + offset) else { return }
-        let resume = playback != nil && !paused
-        stop()
+        let resume = readingMode == .listen && playback != nil && !paused
+        stopNarration()
         page += offset
         if resume { play() }
     }
@@ -1724,7 +2453,8 @@ struct SampleReader: View {
     }
 
     private func play(single: Bool = false) {
-        stop()
+        guard readingMode == .listen else { return }
+        stopNarration()
         playback = Task { @MainActor in
             defer {
                 if !Task.isCancelled {
@@ -1741,7 +2471,10 @@ struct SampleReader: View {
                     try await Task.sleep(for: .milliseconds(100))
                     try await playPage(at: page, voice: voice, rate: &rate, total: total)
                     if single { return }
-                    if page + 1 == book.lines.count { finished = true; return }
+                    if page + 1 == book.lines.count {
+                        handleStoryFinished()
+                        return
+                    }
                     if interactive && book.question(page) != nil { waiting = true; return }
                     try await Task.sleep(for: .milliseconds(550))
                     page += 1

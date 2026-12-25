@@ -314,6 +314,7 @@ struct ReadAlongShelf<Creation: View>: View {
     @State private var source: Source = .existing
     @State private var expandedFilters = false
     @State private var chosenTopic: ReadAlongTopic?
+    @State private var creationTopic: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Source: String, CaseIterable, Identifiable {
@@ -421,6 +422,9 @@ struct ReadAlongShelf<Creation: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .navigationDestination(item: $creationTopic) { topic in
+            ReadAlongCreationHub(store: store, suggestedTopic: topic)
+        }
     }
 
     private func shelfSectionHeader(_ title: String, subtitle: String? = nil, count: Int) -> some View {
@@ -454,7 +458,9 @@ struct ReadAlongShelf<Creation: View>: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(theme.card, in: Capsule())
-            FamilyStoryShelf()
+            FamilyStoryShelf(store: store, onCreateSameTopic: { topic in
+                creationTopic = topic
+            })
         }
         .padding(12)
         .background(theme.cream.opacity(0.45), in: RoundedRectangle(cornerRadius: 22, style: .continuous))

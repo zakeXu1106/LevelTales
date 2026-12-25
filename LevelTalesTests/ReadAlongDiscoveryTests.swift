@@ -640,3 +640,97 @@ extension ReadAlongDiscoveryTests {
         #endif
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testSampleAmbienceModesAndSleepTailHelpers() {
+        XCTAssertEqual(SampleAmbienceMode.allCases, [.off, .breeze, .rain, .lullaby])
+        XCTAssertEqual(SampleAmbienceMode.off.title, "无氛围音")
+        XCTAssertEqual(SampleAmbienceMode.breeze.title, "晚安微风")
+        XCTAssertEqual(SampleAmbienceMode.rain.title, "温柔小雨")
+        XCTAssertEqual(SampleAmbienceMode.lullaby.title, "摇篮风铃")
+        XCTAssertFalse(SampleAmbienceMode.off.isActive)
+        XCTAssertEqual(SampleAmbienceMode.off.baseGain, 0)
+
+        for mode in [SampleAmbienceMode.breeze, .rain, .lullaby] {
+            XCTAssertTrue(mode.isActive, mode.rawValue)
+            XCTAssertTrue((0.06...0.10).contains(mode.baseGain), mode.rawValue)
+            XCTAssertFalse(mode.shortTitle.isEmpty)
+            XCTAssertFalse(mode.symbolName.isEmpty)
+        }
+
+        XCTAssertEqual(BedtimeAmbienceEngine.sleepTailDuration, 300)
+        XCTAssertEqual(BedtimeAmbienceEngine.formattedCountdown(300), "5:00")
+        XCTAssertEqual(BedtimeAmbienceEngine.formattedCountdown(65), "1:05")
+        XCTAssertEqual(BedtimeAmbienceEngine.formattedCountdown(0), "0:00")
+        XCTAssertEqual(BedtimeAmbienceEngine.formattedCountdown(-5), "0:00")
+
+        XCTAssertEqual(BedtimeAmbienceEngine.sleepTailGainFactor(remainingSeconds: 300), 1.0)
+        XCTAssertEqual(BedtimeAmbienceEngine.sleepTailGainFactor(remainingSeconds: 60), 1.0)
+        XCTAssertEqual(BedtimeAmbienceEngine.sleepTailGainFactor(remainingSeconds: 30), 0.5, accuracy: 0.001)
+        XCTAssertEqual(BedtimeAmbienceEngine.sleepTailGainFactor(remainingSeconds: 0), 0.0)
+
+        XCTAssertFalse(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 20 * 60 + 29))
+        XCTAssertTrue(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 20 * 60 + 30))
+        XCTAssertTrue(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 23 * 60 + 59))
+        XCTAssertTrue(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 0))
+        XCTAssertTrue(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 5 * 60 + 59))
+        XCTAssertFalse(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 6 * 60))
+        XCTAssertFalse(SampleReaderDefaults.isDefaultNightReading(minuteOfDay: 14 * 60))
+    }
+
+    func testSampleCompletionAwardsStarOncePerDayAndUpdatesCompanionship() throws {
+        let suite = "ReadAlongDiscoveryTests.SampleCompletion." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let ids = CottageSample.collection.map { SampleCompletionRecorder.bookID(for: $0.id) }
+        XCTAssertEqual(Set(ids).count, 8)
+        XCTAssertEqual(SampleCompletionRecorder.bookID(for: "sleep"), SampleCompletionRecorder.bookID(for: "sleep"))
+
+        let profile = UUID()
+        let otherProfile = UUID()
+        let today = Calendar.current.startOfDay(for: Date())
+        let first = try XCTUnwrap(CottageSample.collection.first)
+        let second = CottageSample.collection[1]
+
+        XCTAssertTrue(SampleCompletionRecorder.recordCompletion(
+            sampleID: first.id,
+            title: first.title,
+            profile: profile,
+            quiet: true,
+            now: today,
+            preferences: defaults
+        ))
+        // Re-reading the same sample on the same day does not double-award a star.
+        XCTAssertFalse(SampleCompletionRecorder.recordCompletion(
+            sampleID: first.id,
+            title: first.title,
+            profile: profile,
+            quiet: true,
+            now: today,
+            preferences: defaults
+        ))
+
+        let prefs = ReadAlongLocalPreferences(profile: profile, preferences: defaults)
+        XCTAssertEqual(prefs.activity.starCount, 1)
+        XCTAssertTrue(prefs.activity.stars.contains(SampleCompletionRecorder.bookID(for: first.id)))
+        XCTAssertEqual(prefs.coReading.counts.first?.books, 1)
+
+        // Reading a second distinct sample awards another star and increments co-reading count.
+        XCTAssertTrue(SampleCompletionRecorder.recordCompletion(
+            sampleID: second.id,
+            title: second.title,
+            profile: profile,
+            quiet: false,
+            now: today,
+            preferences: defaults
+        ))
+        XCTAssertEqual(prefs.activity.starCount, 2)
+        XCTAssertEqual(prefs.coReading.counts.first?.books, 2)
+
+        // Isolated per profile.
+        let otherPrefs = ReadAlongLocalPreferences(profile: otherProfile, preferences: defaults)
+        XCTAssertEqual(otherPrefs.activity.starCount, 0)
+        XCTAssertTrue(otherPrefs.coReading.counts.isEmpty)
+    }
+}
