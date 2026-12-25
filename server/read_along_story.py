@@ -797,7 +797,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
     def reference():
         if brief.get("portraitID"):
             return family_story.portrait(db, row, brief["portraitID"])["image"]
-        return family_story.reference(brief)
+        return family_story.story_reference(brief)
     scene = family_story.scene(brief, index, pages)
     correction = "identity and action"
     first = db.execute("SELECT image FROM read_along_art WHERE story=? AND page=1",
@@ -839,7 +839,8 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                 sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
                 panels = [json.loads(family_story.scene(brief, n, pages)) for n in sorted(batch)]
                 criteria = json.dumps({
-                    "review": "Check every panel in reading order, four per row. Same child, same outfit, "
+                    "review": "Check every panel in reading order, four per row. Same child identity, "
+                              "consistent companion when present, scene-appropriate clothing, "
                               "scene continuity, no repeated panels, no text, and safety.",
                     "lockedAppearance": family_story.appearance(brief),
                     "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
@@ -853,8 +854,8 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                 if result != "pass":
                     raise core.APIError(422, "art_check")
             return image
-        source = image if result in ("hat", "clothes", "shoes", "companion", "identity") else None
-        correction = result if result in ("style", "scene", "identity", "hat", "clothes", "shoes", "companion") else "distinct page composition"
+        source = image if result in ("companion", "identity") else None
+        correction = result if result in ("style", "scene", "identity", "companion") else "distinct page composition"
     raise core.APIError(422, "art_check")
 
 

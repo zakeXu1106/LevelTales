@@ -262,7 +262,7 @@ struct ReadAlongStudioView: View {
         Form {
             if !libraryFirst && job == nil {
                 StoryFeatureHeader(action: .create, title: "今天，宝贝遇到了什么？",
-                                   detail: "选好主题和装扮，先看看故事大纲。")
+                                   detail: "选好主题和主角，先看看故事大纲。")
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if !client.connected || !client.isParentSession {
@@ -326,7 +326,7 @@ struct ReadAlongStudioView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
                 if let look = entry.brief.snapshot {
-                    Label(look.description, systemImage: "lock.fill").font(.footnote)
+                    Label("锁定主角与伙伴：" + look.storyCastDescription + "（服装随故事场景自然搭配）", systemImage: "lock.fill").font(.footnote)
                     if portraitID == nil && look.portrait != storyLook.portrait {
                         Text("这份大纲创建时锁定了「\(CottageWardrobe.names[look.portrait])」，不会改动故事小屋当前的「\(CottageWardrobe.names[storyLook.portrait])」。如需用当前主角，请返回重新查看大纲。")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -558,7 +558,7 @@ struct ReadAlongStudioView: View {
                 }
             }.onChange(of: previousStory) { request = UUID() }
             if !previousStory.isEmpty {
-                Text("延续上本的结尾，造型沿用当前档案。续集按新书计名额。").font(.footnote)
+                Text("延续上本的结尾，主角形象沿用当前档案。续集按新书计名额。").font(.footnote)
             }
         }
     }
@@ -610,7 +610,7 @@ struct ReadAlongStudioView: View {
             if let selected = client.activeVoices.first(where: { $0.voiceRevisionId == narrator }) {
                 Text("计划用\(selected.label)讲故事，可在更多设置中换声。").font(.footnote)
             }
-            Toggle("同意发送主题、年龄段、兴趣、虚构名字和角色造型用于创作", isOn: $providerDisclosure)
+            Toggle("同意发送主题、年龄段、兴趣、虚构名字、主角形象与伙伴用于创作", isOn: $providerDisclosure)
             Text("国内服务使用千问，海外服务使用 GPT。请勿输入孩子的真实姓名或个人信息。")
                 .font(.footnote).foregroundStyle(.secondary)
             if let allowance {
@@ -659,9 +659,12 @@ struct ReadAlongStudioView: View {
         Group {
             storyProgress(story)
             if let look = story.brief.snapshot {
-                HStack {
-                    CottageAvatar(outfit: look).frame(width: 84)
-                    Text("本书造型 · " + look.description).font(.subheadline)
+                HStack(spacing: 12) {
+                    CottagePortrait(portrait: look.portrait, size: 52, hat: look.chosen("帽子"))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("本书角色 · " + look.storyCastDescription).font(.subheadline.bold())
+                        Text("绘本锁定主角形象与陪伴伙伴，服装随故事场景自然搭配。").font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             if story.state == "sample" {
@@ -758,10 +761,8 @@ struct ReadAlongStudioView: View {
         } else if story.candidatePage == nil && story.canRedraw != false {
             Menu("修改第 \(page) 页 · 全书一次，不另扣") {
                 repairButton("人物不像", "identity", story, page)
-                repairButton("帽子不对", "hat", story, page)
-                repairButton("衣服不对", "clothes", story, page)
-                repairButton("鞋子不对", "shoes", story, page)
                 repairButton("伙伴不对", "companion", story, page)
+                repairButton("服装不搭", "clothes", story, page)
                 repairButton("场景不对", "scene", story, page)
                 Button("整页重绘") { run { select(try await update(story, "redraw/\(page)")) } }
             }

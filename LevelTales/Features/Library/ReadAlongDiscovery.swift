@@ -646,6 +646,19 @@ struct CottageWardrobe: Codable {
         vintage = nil
     }
 
+    var companionName: String? {
+        guard let key = worn["伙伴"] else { return nil }
+        return CottageItem.all.first { $0.id == key }?.name
+    }
+
+    var storyCastDescription: String {
+        let hero = Self.names[Self.names.indices.contains(portrait) ? portrait : 0]
+        if let companionName {
+            return hero + " · " + companionName
+        }
+        return hero
+    }
+
     var description: String {
         ([Self.names[portrait]] + layers.compactMap { key in
             CottageItem.all.first { $0.id == key }?.name

@@ -569,4 +569,35 @@ extension ReadAlongDiscoveryTests {
         XCTAssertTrue(book.pages.first?.text.contains("桃桃") == true)
         #endif
     }
+
+    func testNaturalInterestWeavingAndStoryCastDecoupling() throws {
+        let bareHero = CottageWardrobe(portrait: 0)
+        XCTAssertNil(bareHero.companionName)
+        XCTAssertEqual(bareHero.storyCastDescription, "芽芽")
+
+        let dressedWithCompanion = try XCTUnwrap(
+            CottageWardrobe.snapshot(portrait: 2, layers: ["body1", "hat5", "feet4", "turtle"])
+        )
+        XCTAssertEqual(dressedWithCompanion.companionName, "小乌龟")
+        XCTAssertEqual(dressedWithCompanion.storyCastDescription, "月宝 · 小乌龟")
+        XCTAssertFalse(dressedWithCompanion.storyCastDescription.contains("水手服"))
+        XCTAssertFalse(dressedWithCompanion.storyCastDescription.contains("小熊发带"))
+        XCTAssertTrue(dressedWithCompanion.description.contains("水手服"))
+
+        #if DEBUG
+        let scenario = try XCTUnwrap(FamilyScenario.all.first)
+        for tag in FamilyLength.tags {
+            let zh = PreviewStory(scenario: scenario, english: false, portrait: 0, count: 8, interests: [tag])
+            let en = PreviewStory(scenario: scenario, english: true, portrait: 1, count: 8, interests: [tag])
+            XCTAssertFalse(zh.pages.contains { $0.text.contains("贴纸") }, tag)
+            XCTAssertFalse(en.pages.contains { $0.text.lowercased().contains("sticker") }, tag)
+            XCTAssertTrue(zh.pages[1].text.contains("芽芽"), tag)
+            XCTAssertTrue(en.pages[1].text.contains("Taotao"), tag)
+        }
+        let dinoZh = PreviewStory(scenario: scenario, english: false, portrait: 0, count: 8, interests: ["恐龙"])
+        let dinoEn = PreviewStory(scenario: scenario, english: true, portrait: 0, count: 8, interests: ["恐龙"])
+        XCTAssertTrue(dinoZh.pages[1].text.contains("恐龙小玩具"))
+        XCTAssertTrue(dinoEn.pages[1].text.contains("dinosaur toy"))
+        #endif
+    }
 }

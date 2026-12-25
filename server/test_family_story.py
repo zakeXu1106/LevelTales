@@ -43,9 +43,10 @@ class FamilyTests(TestCase):
                 return
         self.fail("job did not settle")
 
-    def test_outfit_repair_uses_failed_page_and_original_reference(self):
+    def test_companion_repair_uses_failed_page_and_identity_reference(self):
         path = self.create(layers=["raincoat", "boots", "dino", "turtle"])
-        engine = Check("hat")
+        engine = Check("companion")
+        expected_ref = family_story.story_reference(dict(portrait=1, layers=["turtle"]))
         with patch.object(engine, "illustrate", wraps=engine.illustrate) as draw:
             self.drain(engine)
             sample = self.call("GET", path)
@@ -54,9 +55,9 @@ class FamilyTests(TestCase):
             self.drain(engine)
             self.assertEqual(self.call("GET", path)["state"], "review_art")
             self.assertEqual(draw.call_count, 9)
-            self.assertEqual(len(set(engine.references)), 1)
+            self.assertEqual(set(engine.references), {expected_ref})
             repair = draw.call_args_list[1]
-            self.assertEqual(repair.args[2], "hat")
+            self.assertEqual(repair.args[2], "companion")
             self.assertTrue(repair.kwargs["original"])
             self.assertIsNone(repair.kwargs["sample"])
             self.assertEqual(len({c.kwargs["sample"] for c in draw.call_args_list[2:]}), 1)
@@ -66,25 +67,34 @@ class FamilyTests(TestCase):
             self.assertEqual(scenes[-1]["plushPresence"], "required")
             for scene in scenes:
                 self.assertEqual(scene["lockedAppearance"], scenes[0]["lockedAppearance"])
-                self.assertIn("green knitted", scene["lockedAppearance"]["hat"])
+                self.assertNotIn("hat", scene["lockedAppearance"])
+                self.assertNotIn("clothes", scene["lockedAppearance"])
+                self.assertNotIn("shoes", scene["lockedAppearance"])
+                self.assertIn("green plush turtle", scene["lockedAppearance"]["companion"])
+                self.assertIn("attire", scene["lockedAppearance"])
 
-    def test_missing_mismatched_and_occluded_gear(self):
+    def test_vlm_ignores_wardrobe_slots_and_enforces_companion(self):
         for cls in (story_provider.GPTStoryProvider, story_provider.DashScopeStoryProvider):
             engine = cls("unused")
             checks = dict(safe=True, scene=True, identity=True, style=True)
-            def inspect():
+            def inspect(presence="required"):
                 response = {"choices": [{"message": {"content": json.dumps(checks)}}]}
                 with patch.object(engine, "_request", return_value=json.dumps(response)):
-                    return engine.inspect(b"", b"", '{"plushPresence":"required"}')
+                    return engine.inspect(b"", b"", json.dumps({"plushPresence": presence}))
             self.assertEqual(inspect(), "identity")
-            slots = dict(hat="match", clothes="match", shoes="occluded", companion="match")
-            checks["slots"] = slots
-            self.assertEqual(inspect(), "pass")
-            for key in slots:
-                checks["slots"] = dict(slots, **{key: "absent"})
-                self.assertEqual(inspect(), key)
-                checks["slots"] = dict(slots, **{key: "mismatch"})
-                self.assertEqual(inspect(), key)
+            # Cottage hat/clothes/shoes mismatches or absences must not block storybook pages.
+            checks["slots"] = dict(hat="absent", clothes="mismatch", shoes="absent", companion="match")
+            self.assertEqual(inspect("required"), "pass")
+            for bad in ("absent", "mismatch", "occluded"):
+                checks["slots"] = dict(hat="match", clothes="match", shoes="match", companion=bad)
+                self.assertEqual(inspect("required"), "companion")
+            for ok in ("match", "absent", "occluded"):
+                checks["slots"] = dict(companion=ok)
+                self.assertEqual(inspect("optional"), "pass")
+                self.assertEqual(inspect("none"), "pass")
+            checks["slots"] = dict(companion="mismatch")
+            self.assertEqual(inspect("optional"), "companion")
+            self.assertEqual(inspect("none"), "companion")
 
     def test_templates(self):
         self.assertEqual(len(family_story.SCENES), 8)
@@ -288,7 +298,9 @@ class FamilyTests(TestCase):
         brief = family_story.configure(dict(pageCount=8), body)
         self.assertEqual(brief["layers"], ["pajamas", "boots", "bird"])
         self.assertTrue(family_story.reference(brief).startswith(b"\xff\xd8"))
-        self.assertIn("Lock the reference", family_story.scene(brief, 1, ["one"]))
+        scene = family_story.scene(brief, 1, ["one"])
+        self.assertIn("Keep the reference child's identity consistent", scene)
+        self.assertNotIn("Lock the reference outfit", scene)
         for invalid in (["../kid0"], ["cape", "raincoat"], ["bear", "bear"]):
             with self.assertRaises(core.APIError):
                 family_story.configure(dict(pageCount=8), dict(body, layers=invalid))
@@ -410,8 +422,15 @@ class DressUpTests(TestCase):
             plan = family_story.configure(dict(pageCount=12), dict(template="sleep", portrait=i,
                                           layers=layers, autoDress=True, referenceVersion=5))
             self.assertEqual(plan["layers"], layers)
-            self.assertIn("sailor", family_story.appearance(plan)["hat"])
+            locked = family_story.appearance(plan)
+            self.assertNotIn("hat", locked)
+            self.assertNotIn("clothes", locked)
+            self.assertNotIn("shoes", locked)
+            self.assertIn("yellow plush chick", locked["companion"])
+            self.assertIn("pajamas", locked["attire"])
             with Image.open(BytesIO(family_story.reference(plan))) as art:
+                self.assertEqual(art.size, (720, 720))
+            with Image.open(BytesIO(family_story.story_reference(plan))) as art:
                 self.assertEqual(art.size, (720, 720))
         self.assertEqual(len(masks), 45)
 
@@ -421,3 +440,89 @@ class DressUpTests(TestCase):
             with self.assertRaises(core.APIError):
                 family_story.configure(dict(pageCount=12), dict(template="trip", portrait=0,
                                        referenceVersion=5, layers=layers))
+
+    def test_companion_only_and_legacy_payloads_are_compatible(self):
+        for payload in (
+            dict(template="sleep", portrait=0, referenceVersion=5, layers=["body2", "hat2", "feet2", "bunnyPal"]),
+            dict(template="sleep", portrait=0, referenceVersion=5, layers=["bunnyPal"]),
+            dict(template="sleep", portrait=0, referenceVersion=5, layers=[]),
+            dict(template="sleep", portrait=0, companion="bunnyPal"),
+        ):
+            brief = family_story.configure(dict(pageCount=8), payload)
+            self.assertTrue(family_story.reference(brief).startswith(b"\xff\xd8"))
+            self.assertTrue(family_story.story_reference(brief).startswith(b"\xff\xd8"))
+            expected = "bunnyPal" if payload.get("layers") or payload.get("companion") else None
+            self.assertEqual(family_story.selected_companion(brief), expected)
+        legacy_full = family_story.configure(dict(pageCount=8), dict(
+            template="sleep", portrait=0, referenceVersion=5, layers=["body2", "hat2", "feet2", "turtle"]))
+        companion_only = family_story.configure(dict(pageCount=8), dict(
+            template="sleep", portrait=0, referenceVersion=5, layers=["turtle"]))
+        self.assertEqual(family_story.story_reference(legacy_full), family_story.story_reference(companion_only))
+        self.assertEqual(family_story.appearance(legacy_full), family_story.appearance(companion_only))
+
+    def test_companion_participates_in_fixture_outline_and_cloud_prompts(self):
+        expected_names = {
+            "bunnyPal": ("月光兔", "Moonlight Bunny"),
+            "turtle": ("小乌龟", "Little Turtle"),
+            "bear": ("勇气小熊", "Brave Bear"),
+            "bird": ("小黄鸟", "Little Yellow Bird"),
+        }
+        for comp_id, (zh_name, en_name) in expected_names.items():
+            for lang, expected_name in (("zh-Hans", zh_name), ("en", en_name)):
+                brief = family_story.configure(
+                    dict(pageCount=8, language=lang, ageBand="0-23"),
+                    dict(template="school", portrait=0, layers=["body0", "hat0", "feet0", comp_id], referenceVersion=5),
+                )
+                pages = family_story.outline(brief)
+                self.assertEqual(len(pages), 8)
+                self.assertIn(expected_name, pages[0])
+                self.assertIn(expected_name, pages[4])
+                self.assertIn(expected_name, pages[7])
+                stories._validate_text(pages, brief, family_story.SCENES["school"]["en" if lang == "en" else "zh"])
+                mid_scene = json.loads(family_story.scene(brief, 5, pages))
+                self.assertEqual(mid_scene["plushPresence"], "required")
+                self.assertEqual(mid_scene["companion"]["name"], expected_name)
+                self.assertNotIn("wardrobeAndCompanion", mid_scene)
+
+        for cls in (story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider):
+            engine = cls("unused")
+            brief = family_story.configure(
+                dict(pageCount=8, language="zh-Hans", ageBand="24-47"),
+                dict(template="sleep", portrait=1, interests=["恐龙"],
+                     layers=["body2", "hat2", "feet2", "turtle"], autoDress=True, referenceVersion=5),
+            )
+            fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({"pages": ["一。"] * 8})}}]})
+            with patch.object(engine, "_request", return_value=fake_outline) as req:
+                engine.outline(brief)
+                msgs = req.call_args.kwargs["body"]["messages"]
+                self.assertIn("sticker", msgs[0]["content"].lower())
+                self.assertIn("companion", msgs[0]["content"].lower())
+                user_data = json.loads(msgs[1]["content"])
+                self.assertNotIn("layers", user_data)
+                self.assertNotIn("autoDress", user_data)
+                self.assertEqual(user_data["companion"]["nameZh"], "小乌龟")
+                self.assertEqual(user_data["companion"]["nameEn"], "Little Turtle")
+                self.assertTrue(user_data["companion"]["personality"])
+            fake_book = json.dumps({"choices": [{"message": {"content": json.dumps(
+                {"title": "晚安", "anchor": "小芽", "pages": ["一。"] * 8})}}]})
+            with patch.object(engine, "_request", return_value=fake_book) as req:
+                engine.write(brief)
+                msgs = req.call_args.kwargs["body"]["messages"]
+                self.assertIn("sticker", msgs[0]["content"].lower())
+                self.assertIn("companion", msgs[0]["content"].lower())
+                user_data = json.loads(msgs[1]["content"])
+                self.assertNotIn("layers", user_data)
+                self.assertEqual(user_data["companion"]["id"], "turtle")
+
+    def test_interests_are_natural_props_never_clothing_stickers(self):
+        for tag in family_story.INTEREST_PROPS:
+            for lang in ("zh-Hans", "en"):
+                brief = dict(language=lang, template="brush", pageCount=8, portrait=0,
+                             ageBand="0-23", interests=[tag])
+                pages = family_story.outline(brief)
+                joined = "\n".join(pages)
+                self.assertNotIn("贴纸", joined)
+                self.assertNotIn("衣角", joined)
+                self.assertNotIn("sticker", joined.lower())
+                stories._validate_text(pages, brief, family_story.SCENES["brush"]["en" if lang == "en" else "zh"])
+

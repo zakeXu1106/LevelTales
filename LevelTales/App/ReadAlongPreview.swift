@@ -70,6 +70,47 @@ struct PreviewStory {
         return companions[(start + offset) % companions.count]
     }
 
+    static func interestDetail(for interest: String, hero: String, english: Bool) -> String {
+        switch interest {
+        case "恐龙":
+            return english
+                ? " \(hero) brought along a favorite little dinosaur toy to share the adventure."
+                : "\(hero)还带着最喜欢的恐龙小玩具，一路上和它说说悄悄话。"
+        case "太空":
+            return english
+                ? " \(hero) held a tiny space rocket toy, ready to zoom among the stars."
+                : "\(hero)轻轻摸了摸手里的小火箭玩具，假装正准备飞向闪亮的太空。"
+        case "火车":
+            return english
+                ? " \(hero) rolled a favorite toy train along, humming a cheerful choo-choo tune."
+                : "\(hero)推着心爱的小火车玩具，呜呜地给接下来的旅程配音。"
+        case "动物":
+            return english
+                ? " \(hero) carried a favorite animal picture book to spot friendly critters along the way."
+                : "\(hero)抱着一本小动物绘本，一路数着书里可爱的小家伙。"
+        case "海洋":
+            return english
+                ? " \(hero) held a smooth ocean seashell, listening for gentle waves."
+                : "\(hero)把一枚圆溜溜的小贝壳握在手心，好像听见了温柔的海洋波浪声。"
+        case "魔法":
+            return english
+                ? " \(hero) waved a little magic wand, sure that something wonderful was about to happen."
+                : "\(hero)晃了晃手里的小魔法棒，觉得今天一定会发生奇妙的好事。"
+        case "森林":
+            return english
+                ? " \(hero) tucked a pretty forest leaf into a pocket like a tiny woodland treasure."
+                : "\(hero)捡起一片好看的小树叶当书签，想象自己正走进安静的森林。"
+        case "彩虹":
+            return english
+                ? " \(hero) spun a bright rainbow pinwheel that twirled happily in the breeze."
+                : "\(hero)摇了摇手里的小彩虹风车，七彩的小叶片转得开心极了。"
+        default:
+            return english
+                ? " \(hero) brought along a favorite little toy for the adventure."
+                : "\(hero)还带上了自己最喜欢的\(interest)小玩具，准备一起玩。"
+        }
+    }
+
     let source: ReadAlongBook
     let pages: [Page]
     let companion: Companion
@@ -85,11 +126,9 @@ struct PreviewStory {
         var lines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: hero)
         }
-        let motif = interests.first ?? "森林"
-        let subject = english ? ["恐龙":"dinosaurs","太空":"space","火车":"trains","动物":"animals","海洋":"oceans","魔法":"magic","森林":"forests","彩虹":"rainbows"][motif] ?? "forests" : motif
         let details = english ? scenario.extraEnglish : scenario.extraChinese
-        if !interests.isEmpty {
-            lines[0] += english ? " A sticker showed " + subject + "." : "衣角贴着一张" + subject + "贴纸。"
+        if let motif = interests.first, lines.indices.contains(1) {
+            lines[1] += Self.interestDetail(for: motif, hero: hero, english: english)
         }
         let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
         let middle = (english ? selectedCompanion.enMiddle : selectedCompanion.zhMiddle).replacingOccurrences(of: "@", with: hero)
@@ -456,7 +495,7 @@ struct PreviewStoryStudio: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("主角：\(look.heroName(english: language == .english))")
                         .font(.subheadline.bold())
-                    Text("出场伙伴：\(draft.companion.name(english: language == .english))")
+                    Text("出场伙伴：\(draft.companion.name(english: language == .english)) · 服装随故事场景自然搭配")
                         .font(.footnote).foregroundStyle(palette.secondary)
                 }
                 Spacer()

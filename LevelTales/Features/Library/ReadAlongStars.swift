@@ -96,7 +96,7 @@ struct ReadAlongStars: View {
                             unlockHint(preview)
                         }.padding(.horizontal, 12)
                     } else {
-                        ParentAccessLink("穿这身去冒险", systemImage: "wand.and.stars", readAlongTone: .honey) {
+                        ParentAccessLink("带主角去冒险", systemImage: "wand.and.stars", readAlongTone: .honey) {
                             ReadAlongStudioView(store: store)
                         }
                     }
@@ -151,7 +151,7 @@ struct ReadAlongStars: View {
                             .font(.subheadline.bold())
                         ProgressView(value: Double(activity.starCount), total: Double(next.target)).tint(palette.accent)
                     }
-                    Text("每天同一本只得一颗星，每天最多三颗。装扮不会花掉星星。")
+                    Text("每天同一本只得一颗星，每天最多三颗。小屋装扮不会花掉星星，绘本里的服装会随故事场景自然搭配。")
                         .font(.footnote).foregroundStyle(palette.secondary)
                     Divider()
                     DisclosureGroup("宝贝的兴趣 · " + (interests.isEmpty ? "未设置" : interests.joined(separator: "、"))) {
@@ -290,9 +290,10 @@ struct StoryProfileSummary: View {
         HStack(spacing: 12) {
             CottagePortrait(portrait: look.portrait, size: 52, hat: look.chosen("帽子"))
             VStack(alignment: .leading, spacing: 4) {
-                Text(CottageWardrobe.names[look.portrait] + (interests.isEmpty ? "" : " · " + interests.joined(separator: "、")))
+                Text(look.storyCastDescription + (interests.isEmpty ? "" : " · " + interests.joined(separator: "、")))
                     .font(.subheadline.bold())
-                Text("沿用故事小屋的装扮和兴趣，可在小屋里修改。").font(.footnote)
+                Text("绘本会锁定主角形象与陪伴伙伴，服装随故事场景自然搭配。可在故事小屋更换主角、伙伴与兴趣。")
+                    .font(.footnote)
             }
         }
     }
@@ -305,9 +306,11 @@ struct StoryLookRestore: View {
     var body: some View {
         HStack {
             CottageAvatar(outfit: look).frame(width: 84)
-            VStack(alignment: .leading) {
-                Text(look.description).font(.subheadline.bold())
-                Button(applied ? "已穿回故事小屋" : "穿回这套装扮") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("本书角色 · " + look.storyCastDescription).font(.subheadline.bold())
+                Text("绘本服装随故事场景自然搭配；可把创作时的小屋装扮穿回小屋。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button(applied ? "已穿回故事小屋" : "在小屋穿回当时装扮") {
                     let prefs = ReadAlongLocalPreferences(profile: profile)
                     var copy = look
                     copy.worn["房间"] = prefs.outfit.worn["房间"]
