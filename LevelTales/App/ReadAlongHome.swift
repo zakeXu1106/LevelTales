@@ -20,13 +20,14 @@ struct ReadAlongHome<Parent: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var books: [LibraryBook] { store.playableReadAlongBooks(signedIn: client.fullCatalogAccess) }
+    private var homeBooks: [LibraryBook] { books.filter { !$0.title.hasSuffix(" · 体验版") } }
     private var tonightBooks: [LibraryBook] {
-        tonight.compactMap { version in books.first { $0.versionID == version } }
+        tonight.compactMap { version in homeBooks.first { $0.versionID == version } }
     }
-    @State private var bannerSelection: UUID?
-    @ScaledMetric(relativeTo: .body) private var resumeHeight: CGFloat = 112
-
-    @AppStorage(ReadAlongPlaybackRate.key) private var rate = 1.0
+    private let featuredSamples = CottageSample.collection.filter { $0.lines.count == 16 }
+    @State private var selectedSampleID = CottageSample.collection.first?.id ?? ""
+    @State private var activeSample: CottageSample?
+    @ScaledMetric(relativeTo: .body) private var bannerHeight: CGFloat = 248
 
     private let ink = SproutTheme.day.ink
     private let muted = SproutTheme.day.secondary
@@ -48,6 +49,7 @@ struct ReadAlongHome<Parent: View>: View {
                 LibraryReaderView(store: store, book: book, autoplay: true)
             }
         }
+        .sheet(item: $activeSample) { SampleReader(book: $0) }
         .navigationTitle("小芽伴读")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
@@ -98,45 +100,13 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, suggestion: UUID?) -> some View {
-        let catalog = books
-        let accessible = store.historyBooks(signedIn: client.fullCatalogAccess)
-        let resume = store.recentListening(in: accessible)
-        let familyBook = books.first { item in
-            guard !item.isOriginalReadAlong, listeningRange.includes(.init(locale: item.language)) else { return false }
-            let preferred = item.preferredNarration(profile: store.family?.profileID)
-            if let preferred, preferred != "device" {
-                return client.offlineNarration(preferred, book: item.readAlongVoiceBook) != nil
-            }
-            return item.listeningAudio.available
-        }
-        let visible = resume.isEmpty ? catalog : accessible
-        let order = ReadAlongHomePresentation.bannerOrder(
-            visible: visible.map(\.versionID), recent: resume.map(\.versionID),
-            tonight: tonight, daily: familyBook?.versionID ?? suggestion, evening: evening)
-        let revision = bannerSelection.flatMap { order.contains($0) ? $0 : nil } ?? order.first
-        return ScrollView(.vertical) {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
-                StoryCreationActions(store: store)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(resume.isEmpty ? (evening ? "睡前推荐" : "小芽推荐") : "最近收听")
-                            .font(SproutTheme.bookTitle).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if !resume.isEmpty {
-                            ParentAccessLink("全部记录", systemImage: "clock") { ReadAlongListeningHistory(store: store) }
-                                .font(.footnote.bold()).foregroundStyle(accent).frame(minHeight: 44)
-                                .accessibilityHint("需要家长验证")
-                        }
-                    }
-                    if let featured = visible.first(where: { $0.versionID == revision }) {
-                        listeningCard(featured, order: order, visible: visible, visits: resume, evening: evening)
-                            .onChange(of: order.first) { bannerSelection = nil }
-                            .onChange(of: store.family?.profileID) { bannerSelection = nil }
-                    } else {
-                        Text("还没有可听的绘本。").foregroundStyle(muted)
-                    }
+                if !featuredSamples.isEmpty {
+                    featuredStoryBanner
                 }
-                NavigationLink { shelf(suggestion, greeting: greeting, revision: revision) } label: {
+                StoryCreationActions(store: store)
+                NavigationLink { shelf(suggestion, greeting: greeting, revision: suggestion) } label: {
                     StoryGardenLink(books: books.filter { $0.isOriginalReadAlong },
                                     trial: !client.fullCatalogAccess)
                 }.buttonStyle(.plain).accessibilityIdentifier("readAlong.existingBooks")
@@ -184,7 +154,7 @@ struct ReadAlongHome<Parent: View>: View {
                 .background(paper)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            navigationBar(suggestion, greeting: greeting, revision: revision)
+            navigationBar(suggestion, greeting: greeting, revision: suggestion)
         }
         .foregroundStyle(ink)
         .tint(accent)
@@ -216,108 +186,115 @@ struct ReadAlongHome<Parent: View>: View {
         }
     }
 
-    private func progressLine(_ book: LibraryBook, visit: ReadingVisit, edition: String?) -> some View {
-        let timings: [Double]?
-        if let edition, edition != "device" {
-            timings = ReadAlongDuration.pageDurations(book, edition: edition)
-        } else {
-            timings = book.routedVoice(months: store.ageMonths).audio.timings
-        }
-        let speed = ReadAlongPlaybackRate.allowed(rate)
-        let remaining = timings.flatMap {
-            ReadAlongTimeline.remaining(durations: $0, page: visit.page, position: visit.position, speed: speed)
-        }
-        let total = (timings?.reduce(0, +) ?? 0) / speed
-        let fallback = Double(visit.page) / Double(max(1, book.pages.count))
-        let fraction = remaining.map { 1 - Double($0) / max(total, 1) } ?? fallback
-        return HStack(spacing: 6) {
-            ProgressView(value: min(1, max(0, fraction))).tint(accent)
-            if let remaining, !typeSize.isAccessibilitySize {
-                Text(Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond)))
-                    .font(.caption2.monospacedDigit()).foregroundStyle(muted)
-                    .accessibilityLabel("剩余时间")
+    private var featuredStoryBanner: some View {
+        let currentID = featuredSamples.contains(where: { $0.id == selectedSampleID })
+            ? selectedSampleID : (featuredSamples.first?.id ?? "")
+        let currentIndex = featuredSamples.firstIndex(where: { $0.id == currentID }) ?? 0
+        let selection = Binding<String>(get: { currentID }, set: { selectedSampleID = $0 })
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("家庭故事 · 中文精选")
+                    .font(SproutTheme.bookTitle)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Text("\(currentIndex + 1) / \(featuredSamples.count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(muted)
+                    .accessibilityHidden(true)
             }
-        }
-    }
-
-    private func listeningCard(_ book: LibraryBook, order: [UUID], visible: [LibraryBook],
-                               visits: [ReadingVisit], evening: Bool) -> some View {
-        let selection = Binding<UUID>(get: { book.versionID }, set: { bannerSelection = $0 })
-        return VStack(spacing: 6) {
             TabView(selection: selection) {
-                ForEach(order, id: \.self) { id in
-                    if let item = visible.first(where: { $0.versionID == id }) {
-                        resumeRow(item, visits: visits, evening: evening).tag(id)
+                ForEach(featuredSamples) { book in
+                    Button { activeSample = book } label: {
+                        featuredSlide(book)
                     }
+                    .buttonStyle(.plain)
+                    .tag(book.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: typeSize.isAccessibilitySize ? resumeHeight * 2.1 : resumeHeight)
+            .frame(height: typeSize.isAccessibilitySize ? bannerHeight * 1.45 : bannerHeight)
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .modifier(SproutCard(radius: 22))
             .accessibilityIdentifier("readAlong.storyBanner")
-            if order.count > 1 {
+            if featuredSamples.count > 1 {
                 HStack(spacing: 5) {
-                    ForEach(order, id: \.self) { id in
-                        Capsule().fill(accent.opacity(id == book.versionID ? 1 : 0.22))
-                            .frame(width: id == book.versionID ? 16 : 6, height: 5)
+                    ForEach(featuredSamples) { item in
+                        let active = item.id == currentID
+                        Capsule().fill(accent.opacity(active ? 1 : 0.22))
+                            .frame(width: active ? 16 : 6, height: 5)
                     }
-                }.accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
             }
         }
     }
 
-    private func resumeRow(_ book: LibraryBook, visits: [ReadingVisit], evening: Bool) -> some View {
-        let visit = visits.first { $0.versionID == book.versionID }
-        let replay = visit?.finishedAt != nil
-        let edition = visit?.heardEdition ?? visit?.narrationEdition
-        let action = book.listeningAction(store: store, explicit: edition)
-        let canReplay = replay && action.play && (edition == nil || edition == "device" ||
-            edition.flatMap { client.offlineNarration($0, book: book.readAlongVoiceBook) } != nil)
-        let title = canReplay ? "再听一次" : action.title
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            NavigationLink {
-                ReadAlongBookDetails(store: store, book: book)
-            } label: {
-                HStack(spacing: 12) {
-                    if typeSize < .xxLarge {
-                        ReadAlongCover(book: book, profile: store.family?.profileID, ratio: 1.05,
-                                       bannerPage: visit?.page ?? 0)
-                            .frame(width: 78).clipShape(RoundedRectangle(cornerRadius: 14))
+    private func featuredSlide(_ book: CottageSample) -> some View {
+        let topicLabel = book.topic.isEmpty ? "成长故事" : book.topic
+        let footerLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .overlay {
+                        if let url = ReadAlongBook.media(book.cover),
+                           let art = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: art)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            SproutTheme.day.cream
+                                .overlay { SproutMascot(pose: .holdBook, size: 56) }
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(book.versionID == ReadAlongBook.trialVersion ? "龟兔赛跑 · 快速版" : book.title)
-                            .font(SproutTheme.bookTitle).lineLimit(2)
-                        Text(resumeCaption(book, visit: visit, note: action.note))
-                            .font(.caption).foregroundStyle(muted).lineLimit(2)
-                        if let visit, !replay { progressLine(book, visit: visit, edition: edition) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityHint("查看绘本详情")
-            NavigationLink {
-                LibraryReaderView(store: store, book: book, autoplay: action.play, initialEdition: edition,
-                                  bedtimeMinutes: ReadAlongHomePresentation.bedtimeMinutes(evening: evening),
-                                  quietBedtime: evening, restartStory: replay)
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: action.play ? (canReplay ? "arrow.counterclockwise" : "play.fill") : "headphones")
-                        .font(.headline).foregroundStyle(ink)
-                        .frame(width: 46, height: 46).background(SproutTheme.day.homeAction, in: Circle())
-                    if !typeSize.isAccessibilitySize {
-                        Text(action.play ? (canReplay ? "重听" : (visit == nil ? "开始听" : "继续听")) : "选旁白")
-                            .font(.caption2.bold()).foregroundStyle(ink).fixedSize()
-                    }
+                    .clipped()
+                HStack(spacing: 6) {
+                    Text(topicLabel)
+                        .font(.caption.bold())
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(SproutTheme.day.card.opacity(0.92), in: Capsule())
+                    Spacer(minLength: 0)
+                    Text("中文精选")
+                        .font(.caption2.bold())
+                        .foregroundStyle(ink)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(SproutTheme.day.cream.opacity(0.92), in: Capsule())
                 }
-            }.buttonStyle(.plain).accessibilityLabel(title + "，" + book.title)
-                .accessibilityIdentifier("readAlong.primaryListen")
-        }.padding(.horizontal, 12)
-    }
-
-    private func resumeCaption(_ book: LibraryBook, visit: ReadingVisit?, note: String) -> String {
-        guard let visit else { return book.languageLabel + " · " + note }
-        let position = visit.finishedAt == nil ? "第 \(visit.page + 1)/\(book.pages.count) 页" : "已听完"
-        return position + " · " + note
+                .padding(10)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            footerLayout {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(book.title)
+                        .font(SproutTheme.bookTitle)
+                        .foregroundStyle(ink)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    Text("16 页 · 约 4 分钟 · 本机朗读")
+                        .font(.caption)
+                        .foregroundStyle(muted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Label("立即翻看", systemImage: "play.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(SproutTheme.day.homeAction, in: Capsule())
+                    .fixedSize()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(SproutTheme.day.card)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(topicLabel)，\(book.title)，16 页，约 4 分钟，本机朗读，立即翻看")
     }
 
     private func shelf(_ recommendation: UUID?, greeting: ReadAlongGreeting, revision: UUID?) -> some View {
@@ -362,8 +339,8 @@ struct ReadAlongHome<Parent: View>: View {
     private func discoveryScreen(_ greeting: ReadAlongGreeting, revision: UUID?) -> some View {
         let theme = SproutTheme.day
         let pick = recommendation(on: Date())
-        let daily = books.first { $0.versionID == pick }
-        let suggested = tonightBooks.first ?? books.first { $0.versionID == revision } ?? daily ?? books.first
+        let daily = homeBooks.first { $0.versionID == pick }
+        let suggested = tonightBooks.first ?? homeBooks.first { $0.versionID == revision } ?? daily ?? homeBooks.first
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
@@ -427,7 +404,7 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private func dailySection(_ daily: LibraryBook?) -> some View {
-        let pool = listeningRange.pool(books) { .init(locale: $0.language) }
+        let pool = listeningRange.pool(homeBooks) { .init(locale: $0.language) }
         return VStack(alignment: .leading, spacing: 12) {
             Picker("推荐和随机听的语言", selection: $listeningRange) {
                 ForEach(ReadAlongLanguageRange.allCases) { option in Text(option.title).tag(option) }

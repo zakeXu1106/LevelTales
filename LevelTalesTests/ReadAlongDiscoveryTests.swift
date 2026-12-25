@@ -332,6 +332,19 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(book.pages.count, count)
             XCTAssertNotEqual(book.pages.first?.text, next.pages.first?.text)
         }
+        let turtleStory = PreviewStory(scenario: item, english: false, portrait: 2, count: 8, variant: 0, companionID: "turtle")
+        let bearStory = PreviewStory(scenario: item, english: false, portrait: 2, count: 8, variant: 1, companionID: "turtle")
+        XCTAssertEqual(turtleStory.companion.id, "turtle")
+        XCTAssertEqual(bearStory.companion.id, "bear")
+        XCTAssertTrue(turtleStory.pages[0].text.contains("小乌龟"))
+        XCTAssertTrue(turtleStory.pages[0].text.contains("月宝"))
+        XCTAssertTrue(turtleStory.pages[4].text.contains("花朵壳"))
+        XCTAssertTrue(turtleStory.pages[7].text.contains("小乌龟"))
+        XCTAssertTrue(bearStory.pages[0].text.contains("勇气小熊"))
+        XCTAssertTrue(bearStory.pages[4].text.contains("勇气小熊"))
+        XCTAssertTrue(bearStory.pages[7].text.contains("击了个掌"))
+        let validCompanionIDs = Set(CottageItem.wardrobe.filter { $0.slot == "伙伴" }.map(\.id))
+        XCTAssertEqual(Set(PreviewStory.companions.map(\.id)), validCompanionIDs)
         #endif
     }
 }

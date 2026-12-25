@@ -11,29 +11,92 @@ struct PreviewStory {
         let art: String
     }
 
+    struct Companion: Equatable {
+        let id: String
+        let zhName: String
+        let enName: String
+        let zhOpening: String
+        let zhMiddle: String
+        let zhClosing: String
+        let enOpening: String
+        let enMiddle: String
+        let enClosing: String
+
+        func name(english: Bool) -> String { english ? enName : zhName }
+    }
+
+    static let companions: [Companion] = [
+        Companion(
+            id: "bunnyPal", zhName: "月光兔", enName: "Moon Bunny",
+            zhOpening: "月光兔竖起长耳朵，抱着小月亮跳出来，陪@一起出发。",
+            zhMiddle: "月光兔把小月亮举高一点，温柔地替@照亮前路。",
+            zhClosing: "月光兔轻轻蹭了蹭@的手背，把今晚的勇气收进月光口袋。",
+            enOpening: "Moon Bunny perked up its long ears, hugged a little moon, and hopped beside @. ",
+            enMiddle: " Moon Bunny lifted its little moon to light the way for @.",
+            enClosing: " Moon Bunny nuzzled @'s hand and tucked tonight's courage into its moon pocket."
+        ),
+        Companion(
+            id: "turtle", zhName: "小乌龟", enName: "Little Turtle",
+            zhOpening: "小乌龟背着小花壳慢慢爬过来，点点头说：“别着急，我陪@一步一步来。”",
+            zhMiddle: "小乌龟拍拍花朵壳，稳稳当当地给@打气。",
+            zhClosing: "小乌龟探出小脑袋朝@笑，慢慢走也能走到终点。",
+            enOpening: "Little Turtle ambled over with its flower shell. 'No rush, @, one step at a time.' ",
+            enMiddle: " Little Turtle tapped its flower shell to cheer @ on.",
+            enClosing: " Little Turtle smiled at @: slow and steady gets you there."
+        ),
+        Companion(
+            id: "bear", zhName: "勇气小熊", enName: "Brave Bear",
+            zhOpening: "勇气小熊整了整红领结，张开毛茸茸的胳膊给@一个大拥抱。",
+            zhMiddle: "勇气小熊紧紧拉住@的衣角，小声说：“我们一起试试看！”",
+            zhClosing: "勇气小熊高兴地和@击了个掌，红领结晃呀晃。",
+            enOpening: "Brave Bear straightened its red bow and gave @ a big fuzzy hug. ",
+            enMiddle: " Brave Bear held onto @'s sleeve and whispered, 'Let's try together!'",
+            enClosing: " Brave Bear gave @ a proud high-five as its red bow bobbed."
+        ),
+        Companion(
+            id: "bird", zhName: "小黄鸟", enName: "Little Chick",
+            zhOpening: "小黄鸟扑棱着翅膀落在@肩头，叽叽喳喳唱起加油歌。",
+            zhMiddle: "小黄鸟在半空转了个小圈，叽叽叫着提醒@别害怕。",
+            zhClosing: "小黄鸟啾啾唱完最后一节，轻轻蹭了蹭@的脸颊。",
+            enOpening: "Little Chick fluttered onto @'s shoulder and chirped a cheerful song. ",
+            enMiddle: " Little Chick twirled in the air and chirped a bright reminder for @.",
+            enClosing: " Little Chick sang one last happy chirp and brushed @'s cheek."
+        )
+    ]
+
+    static func companion(for id: String?, variant: Int = 0) -> Companion {
+        let start = id.flatMap { target in companions.firstIndex { $0.id == target } } ?? 0
+        let offset = max(0, variant)
+        return companions[(start + offset) % companions.count]
+    }
+
     let source: ReadAlongBook
     let pages: [Page]
+    let companion: Companion
 
-    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
+    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0,
+         companionID: String? = nil, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
         let setting = ["trip", "sleep"].contains(scenario.id) ? "night" : (scenario.id == "school" ? "forest" : "room")
         let art = "Cottage/" + setting + ".jpg"
+        let hero = CottageWardrobe(portrait: portrait).heroName(english: english)
+        let selectedCompanion = Self.companion(for: companionID, variant: variant)
+        self.companion = selectedCompanion
 
         var lines = (english ? scenario.english : scenario.chinese).map {
-            $0.replacingOccurrences(of: "@", with: CottageWardrobe(portrait: portrait).heroName(english: english))
+            $0.replacingOccurrences(of: "@", with: hero)
         }
-        let pals = english ? ["Bear","Fox","Panda","Rabbit","Otter","Puppy"] : ["小熊","狐狸","熊猫","兔子","海獭","小狗"]
-        let pal = pals[variant % pals.count]
         let motif = interests.first ?? "森林"
         let subject = english ? ["恐龙":"dinosaurs","太空":"space","火车":"trains","动物":"animals","海洋":"oceans","魔法":"magic","森林":"forests","彩虹":"rainbows"][motif] ?? "forests" : motif
         let details = english ? scenario.extraEnglish : scenario.extraChinese
         if !interests.isEmpty {
             lines[0] += english ? " A sticker showed " + subject + "." : "衣角贴着一张" + subject + "贴纸。"
         }
-        if variant > 0 {
-            lines[0] = (english ? pal + " peeked from a picture book. " : pal + "从故事书里探出头。") + lines[0]
-            lines[4] += english ? " " + pal + " was listening." : pal + "也竖起耳朵听。"
-            lines[7] += english ? " " + pal + " slipped back into the book." : pal + "轻轻合上了书。"
-        }
+        let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
+        let middle = (english ? selectedCompanion.enMiddle : selectedCompanion.zhMiddle).replacingOccurrences(of: "@", with: hero)
+        let closing = (english ? selectedCompanion.enClosing : selectedCompanion.zhClosing).replacingOccurrences(of: "@", with: hero)
+        lines[0] = opening + lines[0]
+        lines[4] += middle
+        lines[7] += closing
         if series != nil {
             lines[0] = (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") + lines[0]
         }
@@ -51,6 +114,7 @@ struct PreviewStory {
         let lines = source.pages.flatMap { page in page.sentences.map { ($0, page.art) } }
         guard [6, 8, 12].contains(count), count <= lines.count else { return nil }
         self.source = source
+        self.companion = Self.companions[0]
         let separator = source.language == "zh-CN" ? "" : " "
         pages = (0..<count).map { index in
             let start = index * lines.count / count
@@ -233,8 +297,7 @@ struct PreviewStoryStudio: View {
     @State private var interests = [String]()
     @State private var variant = 0
     @State private var history = [PreviewStory]()
-    @State private var initialized = false
-    @State private var portrait = 0
+    @State private var lengthInitialized = false
     @State private var look = CottageWardrobe()
     @State private var prequelID: UUID?
     @State private var story: PreviewStory?
@@ -265,20 +328,30 @@ struct PreviewStoryStudio: View {
         }
         .id(stepTitle)
         .onAppear {
-            guard !initialized else { return }
-            initialized = true
-            if let profile = store.family?.profileID {
-                let prefs = ReadAlongLocalPreferences(profile: profile)
-                look = prefs.outfit
-                interests = prefs.storyInterests
-                portrait = look.portrait
-            }
-            length = FamilyLength.suggested(months: store.ageMonths)
+            syncProfilePreferences(resetLength: !lengthInitialized)
+            lengthInitialized = true
+        }
+        .onChange(of: store.family?.profileID) {
+            syncProfilePreferences(resetLength: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            syncProfilePreferences()
         }
         .background(palette.background.ignoresSafeArea())
         .foregroundStyle(palette.ink)
         .navigationTitle(stepTitle)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func syncProfilePreferences(resetLength: Bool = false) {
+        if let profile = store.family?.profileID {
+            let prefs = ReadAlongLocalPreferences(profile: profile)
+            look = prefs.outfit
+            interests = prefs.storyInterests
+        }
+        if resetLength {
+            length = FamilyLength.suggested(months: store.ageMonths)
+        }
     }
 
     private func choose(_ choice: FamilyScenario) {
@@ -288,8 +361,8 @@ struct PreviewStoryStudio: View {
             variant += 1
         }
         let prequel = previousBooks.first(where: { $0.id == prequelID })
-        story = PreviewStory(scenario: choice, english: language == .english, portrait: portrait,
-                             count: length, variant: variant, interests: interests,
+        story = PreviewStory(scenario: choice, english: language == .english, portrait: look.portrait,
+                             count: length, variant: variant, companionID: look.worn["伙伴"], interests: interests,
                              series: prequel.map { $0.seriesId ?? $0.id }, episode: prequel.map { ($0.episodeNo ?? 1) + 1 })
     }
 
@@ -316,7 +389,6 @@ struct PreviewStoryStudio: View {
             }.padding(12).modifier(SproutCard())
 
             StoryProfileSummary(look: dressed, interests: interests)
-            FamilyStoryShelf(topic: scenario)
             FamilyChoices(selection: $scenario, english: language == .english)
             if !previousBooks.isEmpty {
                 Picker("续集体验", selection: $prequelID) {
@@ -379,6 +451,18 @@ struct PreviewStoryStudio: View {
                     if reviewing { reviewing = false } else { reset() }
                 }.frame(minHeight: 44).foregroundStyle(palette.accent)
             }
+            HStack(spacing: 12) {
+                CottageAvatar(outfit: dressed).frame(width: 68, height: 68)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("主角：\(look.heroName(english: language == .english))")
+                        .font(.subheadline.bold())
+                    Text("出场伙伴：\(draft.companion.name(english: language == .english))")
+                        .font(.footnote).foregroundStyle(palette.secondary)
+                }
+                Spacer()
+            }
+            .padding(12)
+            .modifier(SproutCard())
             Text(reviewing ? "确认后会加入本机体验书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
@@ -386,7 +470,7 @@ struct PreviewStoryStudio: View {
                 if !history.isEmpty {
                     Menu("找回之前的大纲") {
                         ForEach(history.indices, id: \.self) { i in
-                            Button(history[i].pages.first?.text ?? "之前的故事") {
+                            Button(history[i].companion.name(english: language == .english) + " · " + (history[i].pages.first?.text ?? "之前的故事")) {
                                 let old = history.remove(at: i)
                                 history.insert(draft, at: 0)
                                 story = old
@@ -458,7 +542,13 @@ struct PreviewStoryStudio: View {
         narrator = ""
     }
 
-    private var dressed: CottageWardrobe { look.forStory(scenario, automatic: false) }
+    private var dressed: CottageWardrobe {
+        var outfit = look.forStory(scenario, automatic: false)
+        if let companion = story?.companion.id {
+            outfit.worn["伙伴"] = companion
+        }
+        return outfit
+    }
 
     private func publish(_ draft: PreviewStory) {
         guard let profile = store.family?.profileID, published == nil else { return }

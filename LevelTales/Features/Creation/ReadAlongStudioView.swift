@@ -127,7 +127,6 @@ struct ReadAlongStudioView: View {
     @State private var savedVersion: UUID?
     @State private var allowance: ReadAlongAllowance?
     @State private var storyLook = CottageWardrobe()
-    @State private var portrait = 0
     @State private var portraitID: String?
     private static let route = "/read-along/stories"
     private static let planRoute = "/read-along/plans"
@@ -144,23 +143,29 @@ struct ReadAlongStudioView: View {
         #endif
     }
 
+    private func syncProfilePreferences() {
+        guard let profile = store.family?.profileID else { return }
+        let prefs = ReadAlongLocalPreferences(profile: profile)
+        interests = prefs.storyInterests
+        storyLook = prefs.outfit
+        portraitID = prefs.preferences.string(forKey: prefs.activityKey + ".cartoon")
+        character = prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
+    }
+
     private var serviceView: some View {
         studioLifecycle
         .storyFormStyle()
         .navigationTitle(plan != nil ? "故事预览" : (libraryFirst ? "我的作品与进度" : "宝贝当主角"))
         .task(id: outlineTaskID) { await monitorOutline() }
         .privacySensitive()
+        .onAppear { syncProfilePreferences() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            syncProfilePreferences()
+        }
         .task(id: "\(client.generation)-\(client.isParentSession)-\(store.family?.profileID.uuidString ?? "guest")") {
             guard client.isParentSession else { return }
             pageCount = FamilyLength.suggested(months: store.ageMonths)
-            if let profile = store.family?.profileID {
-                let prefs = ReadAlongLocalPreferences(profile: profile)
-                interests = prefs.storyInterests
-                storyLook = prefs.outfit
-                portrait = storyLook.portrait
-                portraitID = prefs.preferences.string(forKey: prefs.activityKey + ".cartoon")
-                character = prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
-            }
+            syncProfilePreferences()
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
@@ -226,7 +231,6 @@ struct ReadAlongStudioView: View {
             character = ""
             interests = []
             storyLook = CottageWardrobe()
-            portrait = 0
             request = UUID()
             providerDisclosure = false
             problem = nil
@@ -273,8 +277,18 @@ struct ReadAlongStudioView: View {
                 if !plans.isEmpty {
                     Section("已有大纲") {
                         ForEach(plans) { entry in
-                            Button(entry.state == "discarded" ? "\(entry.brief.theme)（已归档）" : entry.brief.theme) {
+                            Button {
                                 showOutline(entry)
+                            } label: {
+                                let hero = outlineHeroName(entry)
+                                let mismatch = portraitID == nil && (entry.brief.portraitID != nil || (entry.brief.portrait != nil && entry.brief.portrait != storyLook.portrait))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.state == "discarded" ? "\(entry.brief.theme)（已归档）" : entry.brief.theme)
+                                    if let hero {
+                                        Text(mismatch ? "原主角：\(hero)（与当前小屋主角不同）" : "主角：\(hero)")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }
@@ -298,12 +312,25 @@ struct ReadAlongStudioView: View {
         }
     }
 
+    private func outlineHeroName(_ entry: ReadAlongOutline) -> String? {
+        if let look = entry.brief.snapshot { return CottageWardrobe.names[look.portrait] }
+        if entry.brief.portraitID != nil { return "专属卡通主角" }
+        if let p = entry.brief.portrait, CottageWardrobe.names.indices.contains(p) {
+            return CottageWardrobe.names[p]
+        }
+        return nil
+    }
+
     private func outlineScreen(_ entry: ReadAlongOutline) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
                 if let look = entry.brief.snapshot {
                     Label(look.description, systemImage: "lock.fill").font(.footnote)
+                    if portraitID == nil && look.portrait != storyLook.portrait {
+                        Text("这份大纲创建时锁定了「\(CottageWardrobe.names[look.portrait])」，不会改动故事小屋当前的「\(CottageWardrobe.names[storyLook.portrait])」。如需用当前主角，请返回重新查看大纲。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if entry.state == "draft" {
                     Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
@@ -562,7 +589,6 @@ struct ReadAlongStudioView: View {
             } else {
                 Text("沿用家庭创作档案中的专属卡通形象。").font(.footnote)
             }
-            FamilyStoryShelf(topic: theme)
             FamilyChoices(selection: $theme, english: language.hasPrefix("en"))
             seriesPicker
             FamilyFormatPicker(pages: $pageCount, showDuration: true)
@@ -600,7 +626,7 @@ struct ReadAlongStudioView: View {
             Button("先看故事大纲") {
                 run {
                     var input: [String: Any] = [
-                        "theme": theme, "template": theme, "portrait": portrait, "language": language,
+                        "theme": theme, "template": theme, "portrait": storyLook.portrait, "language": language,
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
@@ -1438,7 +1464,7 @@ struct FamilyStoryShelf: View {
     }
 }
 
-private func sampleArt(_ path: String) -> some View {
+func sampleArt(_ path: String) -> some View {
     Group {
         if let url = ReadAlongBook.media(path), let art = UIImage(contentsOfFile: url.path) {
             Image(uiImage: art).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18))
@@ -1446,7 +1472,7 @@ private func sampleArt(_ path: String) -> some View {
     }
 }
 
-private struct SampleReader: View {
+struct SampleReader: View {
     let book: CottageSample
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
