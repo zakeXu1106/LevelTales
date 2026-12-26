@@ -115,11 +115,11 @@ class ClassicTrackTests(unittest.TestCase):
     def test_english_variants_are_separate_and_cached(self):
         from . import classic_tracks
         books = classic_tracks.catalogue()
-        self.assertEqual(len(books), 9)
-        book = next(b for b in books if b["title"] == "The Little Red Hen")
+        self.assertEqual(len(books), 4)
+        book = next(b for b in books if b["title"] == "The Three Little Pigs")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for voice in race.NAMES:
                 args = (root/"cache", root/voice, root/(voice+".m4a"))
-                self.assertEqual(race.build(*args, fake, voice=voice, book=book), 6)
+                self.assertEqual(race.build(*args, fake, voice=voice, book=book), len(book["pages"]))
                 self.assertEqual(race.build(*args, self.fail, voice=voice, book=book), 0)

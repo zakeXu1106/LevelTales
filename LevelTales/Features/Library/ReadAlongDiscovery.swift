@@ -30,7 +30,7 @@ enum ReadAlongCatalogAccess {
     static let previewRevisions: Set<UUID> = Set([
         "8a42dc0e-23af-57af-ad78-8a7570b3fab2",
         "919efede-0699-58c4-a1c8-404226aedb23",
-        "343987a9-df19-5f14-8d98-58785ce590b0",
+        "30264c1b-c076-5d2f-8b05-bb5347270129",
     ].compactMap(UUID.init(uuidString:)))
 
     static func permits(_ version: UUID, bundled: Bool, signedIn: Bool) -> Bool {

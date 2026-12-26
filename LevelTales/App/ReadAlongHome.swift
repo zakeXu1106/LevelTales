@@ -28,11 +28,10 @@ struct ReadAlongHome<Parent: View>: View {
     @State private var selectedSampleID = "trip"
     @State private var familyProgress = [String: FamilyBookmark]()
     @State private var moonBook: CottageSample?
-    @State private var parentingTopic: CottageSample?
     @State private var activeSample: CottageSample?
     @State private var creationTopic: String?
     @State private var pendingCreationTopic: String?
-    @ScaledMetric(relativeTo: .body) private var bannerHeight: CGFloat = 248
+    @ScaledMetric(relativeTo: .body) private var bannerHeight: CGFloat = 210
 
     private let ink = SproutTheme.day.ink
     private let muted = SproutTheme.day.secondary
@@ -118,14 +117,6 @@ struct ReadAlongHome<Parent: View>: View {
                                 history: activity.recentBefore(date), at: date, range: listeningRange)
     }
 
-    private var createdBookCount: Int {
-        books.filter { $0.source.hasPrefix("本机家庭创作") && $0.shelvedAt != nil }.count
-    }
-
-    private var favoriteBookCount: Int {
-        books.filter { $0.shelvedAt != nil }.count
-    }
-
     private var resumeEntry: (book: LibraryBook, visit: ReadingVisit)? {
         let available = homeBooks
         let unfinished = store.recentListening(in: available).filter { $0.finishedAt == nil }
@@ -145,21 +136,20 @@ struct ReadAlongHome<Parent: View>: View {
 
     private func page(_ greeting: ReadAlongGreeting, evening: Bool, suggestion: UUID?) -> some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 14) {
                 if !featuredSamples.isEmpty {
                     featuredStoryBanner
                 }
-                aiCreationSection
+                StoryCreationActions(store: store, suggestedTopic: featuredSamples.first { $0.id == selectedSampleID }?.id)
+                moonLetterRow
                 contextualSection(evening: evening, suggestion: suggestion)
-                familyTopics
-                exploreSection(greeting: greeting, suggestion: suggestion)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
             .frame(maxWidth: 620)
             .frame(maxWidth: .infinity)
         }
-        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollBounceBehavior(.basedOnSize, axes: .vertical)
         .safeAreaInset(edge: .top, spacing: 0) {
             header(evening: evening)
                 .padding(.horizontal, 20).padding(.vertical, 8)
@@ -191,46 +181,16 @@ struct ReadAlongHome<Parent: View>: View {
                     }.buttonStyle(.plain)
                 } else if let resume {
                     continueListeningCard(book: resume.book, visit: resume.visit)
-                }
-                if let bedtimeBook {
+                } else if let bedtimeBook {
                     bedtimeShortcutCard(suggestion: bedtimeBook)
                 }
             }
         }
     }
 
-    private var familyTopics: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("今天，宝贝遇到了什么？")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                ForEach(featuredSamples) { item in
-                    Button {
-                        parentingTopic = item
-                    } label: {
-                        Text(item.topic).font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .padding(.horizontal, 4)
-                            .background(parentingTopic?.id == item.id ? SproutTheme.day.mint : Color.white, in: RoundedRectangle(cornerRadius: 16))
-                    }.buttonStyle(.plain)
-                }
-            }
-            if let topic = parentingTopic {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(topic.title).font(.headline)
-                    HStack {
-                        Button { activeSample = topic } label: {
-                            Label("听精选故事", systemImage: "headphones")
-                        }
-                        Spacer()
-                        Button("为宝贝定制") { creationTopic = topic.id }
-                    }.font(.subheadline.bold()).frame(minHeight: 44)
-                }.padding(12).modifier(SproutCard())
-            }
-        }
-    }
-
     private var latestFamilyRead: (CottageSample, FamilyBookmark)? {
-        let all = featuredSamples + [moonBook].compactMap { $0 }
+        // The personal book has its own persistent resume control.
+        let all = featuredSamples
         let candidates: [(CottageSample, FamilyBookmark)] = all.compactMap { book in
             guard let mark = familyProgress[book.id], !mark.complete, book.lines.indices.contains(mark.page) else { return nil }
             return (book, mark)
@@ -274,8 +234,7 @@ struct ReadAlongHome<Parent: View>: View {
                 Label(action.play ? "继续听" : action.title, systemImage: action.play ? "play.fill" : "headphones")
                     .font(.caption.bold())
                     .foregroundStyle(ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .frame(width: 38, height: 38)
                     .background(SproutTheme.day.homeAction, in: Capsule())
                     .fixedSize()
             }
@@ -341,175 +300,33 @@ struct ReadAlongHome<Parent: View>: View {
         .accessibilityIdentifier("readAlong.bedtimeShortcut")
     }
 
-    private func sectionHeader(_ title: String, subtitle: String? = nil, badge: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(SproutTheme.bookTitle)
-                    .foregroundStyle(ink)
-                    .accessibilityAddTraits(.isHeader)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(SproutTheme.meta)
-                        .foregroundStyle(muted)
-                }
-            }
-            Spacer(minLength: 8)
-            if let badge {
-                Text(badge)
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(muted)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(SproutTheme.day.secondarySurface, in: Capsule())
-                    .accessibilityHidden(true)
-            }
+    private func moonLetterAction(_ book: CottageSample) -> String {
+        if let mark = familyProgress[book.id], !mark.complete, book.lines.indices.contains(mark.page) {
+            return "月亮口袋 · 续读第" + String(mark.page + 1) + "页"
         }
+        return "读《月亮口袋》"
     }
 
-    private var aiCreationSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("AI 专属定制", subtitle: "把宝贝和爸妈的声音放进绘本")
-            StoryCreationActions(store: store)
-            if let profile = store.family?.profileID {
+    @ViewBuilder
+    private var moonLetterRow: some View {
+        if let profile = store.family?.profileID {
+            let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 if let moonBook {
                     Button { activeSample = moonBook } label: {
-                        Label("读我的专属故事 · " + moonBook.title, systemImage: "moon.stars.fill")
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 46)
-                    }.buttonStyle(.plain)
+                        Label(moonLetterAction(moonBook), systemImage: "moon.stars.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
                 }
-                ParentAccessLink(moonBook == nil ? "做一本《月亮口袋》" : "管理月亮口袋和晚安留言",
-                                 systemImage: "envelope.fill", readAlongTone: .honey) {
+                ParentAccessLink(moonBook == nil ? "做一本《月亮口袋》" : "管理留言与故事",
+                                 systemImage: "envelope.fill") {
                     MoonLetterSetup(store: store, profile: profile)
-                }
+                }.frame(minHeight: 44)
             }
-            NavigationLink {
-                ReadAlongShelf(store: store, editions: editions, creationsOnly: true) { ReadAlongStudioView(store: store) }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "sparkles.rectangle.stack.fill")
-                        .font(.title3)
-                        .foregroundStyle(SproutTheme.hex(0x63419E))
-                        .frame(width: 42, height: 42)
-                        .background(SproutTheme.day.lavender, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("我的 AI 绘本")
-                            .font(SproutTheme.bookTitle)
-                            .foregroundStyle(ink)
-                        Text(createdBookCount > 0 ? "已创作 \(createdBookCount) 本家庭专属绘本" : "查看或管理已创作的专属绘本")
-                            .font(SproutTheme.meta)
-                            .foregroundStyle(muted)
-                    }
-                    Spacer(minLength: 4)
-                    if createdBookCount > 0 {
-                        Text("\(createdBookCount) 本")
-                            .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(SproutTheme.hex(0x63419E))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(SproutTheme.day.lavender, in: Capsule())
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.bold())
-                        .foregroundStyle(muted)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(SproutCard(radius: 20))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func exploreSection(greeting: ReadAlongGreeting, suggestion: UUID?) -> some View {
-        let secondaryLayout = typeSize >= .xxLarge
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("探索与陪伴", subtitle: "内置精选绘本与小主角成长空间")
-            NavigationLink { shelf(suggestion, greeting: greeting, revision: suggestion) } label: {
-                StoryGardenLink(books: books.filter { $0.isOriginalReadAlong },
-                                trial: !client.fullCatalogAccess)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("readAlong.existingBooks")
-            secondaryLayout {
-                if let profile = store.family?.profileID {
-                    NavigationLink { ReadAlongStars(profile: profile, store: store, books: books) } label: {
-                        HStack(spacing: 10) {
-                            CottageAvatar(outfit: outfit).frame(width: 44, height: 44)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("故事小屋")
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(ink)
-                                    .lineLimit(1)
-                                if let day = activity.lastSurprise, day < Calendar.current.startOfDay(for: Date()) {
-                                    Text("昨晚的星星来啦")
-                                        .font(.caption)
-                                        .foregroundStyle(accent)
-                                        .lineLimit(1)
-                                } else {
-                                    Label("\(activity.starCount) 颗星 · 换装", systemImage: "star.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(muted)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.bold())
-                                .foregroundStyle(muted)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                        .background(SproutTheme.day.sky, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
-                }
-                NavigationLink {
-                    ReadAlongShelf(store: store, editions: editions, favoritesOnly: true) { ReadAlongStudioView(store: store) }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "heart.fill")
-                            .font(.body.bold())
-                            .foregroundStyle(SproutTheme.hex(0xD85A4A))
-                            .frame(width: 38, height: 38)
-                            .background(.white.opacity(0.85), in: Circle())
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("我的收藏")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(ink)
-                                .lineLimit(1)
-                            Text(favoriteBookCount > 0 ? "已收藏 \(favoriteBookCount) 本" : "喜欢的常听绘本")
-                                .font(.caption)
-                                .foregroundStyle(muted)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.bold())
-                            .foregroundStyle(muted)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                    .background(SproutTheme.hex(0xFFE8E2), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-            }
+            .buttonStyle(.plain).font(.subheadline.bold()).foregroundStyle(accent)
+            .padding(.horizontal, 12).padding(.vertical, 3)
+            .frame(maxWidth: .infinity)
+            .background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
@@ -542,12 +359,24 @@ struct ReadAlongHome<Parent: View>: View {
     private var featuredStoryBanner: some View {
         let currentID = featuredSamples.contains(where: { $0.id == selectedSampleID })
             ? selectedSampleID : (featuredSamples.first?.id ?? "")
-        let currentIndex = featuredSamples.firstIndex(where: { $0.id == currentID }) ?? 0
         let selection = Binding<String>(get: { currentID }, set: { selectedSampleID = $0 })
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("家庭故事 · 中文精选",
-                          subtitle: "左右滑动选故事 · 点封面听读",
-                          badge: "\(currentIndex + 1) / \(featuredSamples.count)")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("今天，宝贝遇到了什么？").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Menu {
+                    Picker("选择主题", selection: selection) {
+                        ForEach(featuredSamples) { book in
+                            Text(book.topic).tag(book.id)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("换主题")
+                        Image(systemName: "chevron.down")
+                    }.font(.subheadline.bold()).foregroundStyle(accent).frame(minHeight: 44)
+                }
+            }
             TabView(selection: selection) {
                 ForEach(featuredSamples) { book in
                     Button { activeSample = book } label: {
@@ -603,13 +432,6 @@ struct ReadAlongHome<Parent: View>: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(SproutTheme.day.card.opacity(0.92), in: Capsule())
-                    Spacer(minLength: 0)
-                    Text("中文精选")
-                        .font(.caption2.bold())
-                        .foregroundStyle(ink)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(SproutTheme.day.cream.opacity(0.92), in: Capsule())
                 }
                 .padding(10)
             }
@@ -617,7 +439,7 @@ struct ReadAlongHome<Parent: View>: View {
             footerLayout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(book.title)
-                        .font(SproutTheme.bookTitle)
+                        .font(.headline)
                         .foregroundStyle(ink)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     Text("16 页 · 约 4 分钟 · \(book.narrationLabel)")
@@ -626,11 +448,10 @@ struct ReadAlongHome<Parent: View>: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Label("立即翻看", systemImage: "play.fill")
+                Image(systemName: "play.fill")
                     .font(.caption.bold())
                     .foregroundStyle(ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .frame(width: 38, height: 38)
                     .background(SproutTheme.day.homeAction, in: Capsule())
                     .fixedSize()
             }
@@ -801,50 +622,6 @@ struct ReadAlongHome<Parent: View>: View {
     }
 }
 
-private struct StoryGardenLink: View {
-    let books: [LibraryBook]
-    let trial: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var covers: [LibraryBook] {
-        var seen = Set<String>()
-        return Array(books.filter { book in
-            guard let art = ReadAlongBook.title(book.versionID)?.pages.first?.art else { return false }
-            return seen.insert(art).inserted
-        }.prefix(3))
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("故事乐园").font(SproutTheme.bookTitle)
-                Text(trial ? "内置中英文绘本库 · 试听 3 本" : (books.isEmpty ? "内置中英文经典绘本库" : "内置中英文经典绘本 · \(books.count) 本"))
-                    .font(SproutTheme.meta).foregroundStyle(SproutTheme.day.secondary)
-            }
-            Spacer(minLength: 0)
-            if typeSize < .xxLarge {
-                HStack(spacing: -21) {
-                    ForEach(Array(covers.enumerated()), id: \.element.versionID) { index, book in
-                        ReadAlongCover(book: book, profile: nil, ratio: 4.0 / 3.0)
-                            .frame(width: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .padding(2).background(.white, in: RoundedRectangle(cornerRadius: 8))
-                            .shadow(color: .black.opacity(0.13), radius: 2, y: 2)
-                            .rotationEffect(.degrees(Double(index - 1) * 10))
-                            .offset(y: index == 1 ? -4 : 2)
-                            .zIndex(index == 1 ? 1 : 0)
-                    }
-                }.accessibilityHidden(true)
-            }
-            Image(systemName: "chevron.right").font(.subheadline.bold()).accessibilityHidden(true)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 18)
-        .background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 22))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
 private struct StoryDestination: View {
     let title: String
     let note: String
@@ -910,7 +687,7 @@ private struct StoryActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         let row = wide && !typeSize.isAccessibilitySize
-        let layout = row ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
+        let layout = row ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
         let surface = story ? SproutTheme.day.lavender : SproutTheme.day.mint
         return layout {
             VStack(alignment: .leading, spacing: 5) {
@@ -922,8 +699,8 @@ private struct StoryActionStyle: ButtonStyle {
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             ZStack {
-                Circle().fill(.white.opacity(0.55)).frame(width: 84, height: 84)
-                SproutMascot(pose: story ? .paint : .moon, size: 96)
+                Circle().fill(.white.opacity(0.55)).frame(width: wide ? 84 : 52, height: wide ? 84 : 52)
+                SproutMascot(pose: story ? .paint : .moon, size: wide ? 96 : 58)
             }.accessibilityHidden(true)
             HStack(spacing: 5) {
                 Label(action.badge, systemImage: story ? "sparkles" : "waveform")

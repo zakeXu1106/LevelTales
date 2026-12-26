@@ -31,7 +31,7 @@ final class ReadAlongTests: XCTestCase {
     }
 
     func testAllShelfBooksLoadBothBundledChildVoices() {
-        XCTAssertEqual(ReadAlongBook.shelf.count, 9)
+        XCTAssertEqual(ReadAlongBook.shelf.count, 4)
         for book in ReadAlongBook.shelf {
             let versions = ReadAlongApprovedAudio.BookDefault.editions(version: book.versionID, months: 24)
             XCTAssertEqual(versions.map(\.voice), ["longhuhu_v3", "longjielidou_v3"], book.title)
@@ -127,11 +127,11 @@ extension ReadAlongTests {
     #if DEBUG
     func testClassicsStayInStudioUntilConfirmedAndHaveBothLanguages() throws {
         let books = PreviewStory.classics
-        XCTAssertEqual(books.count, 9)
-        XCTAssertEqual(Set(books.map(\.versionID)).count, 9)
+        XCTAssertEqual(books.count, 4)
+        XCTAssertEqual(Set(books.map(\.versionID)).count, 4)
         XCTAssertTrue(Set(books.map(\.versionID)).isDisjoint(with: ReadAlongBook.bundled.map(\.versionID)))
-        XCTAssertEqual(books.filter { $0.language == "zh-CN" }.count, 3)
-        XCTAssertEqual(books.filter { $0.language == "en-US" }.count, 6)
+        XCTAssertEqual(books.filter { $0.language == "zh-CN" }.count, 2)
+        XCTAssertEqual(books.filter { $0.language == "en-US" }.count, 2)
         for book in books {
             XCTAssertTrue([6, 12].contains(book.pages.count))
             for page in book.pages { XCTAssertNotNil(ReadAlongBook.media(page.art)) }
@@ -180,15 +180,15 @@ extension ReadAlongTests {
 
 extension ReadAlongTests {
     func testCuratedShelfShowsOnlySelectedClassics() {
-        XCTAssertEqual(ReadAlongBook.shelfVersions.count, 9)
+        XCTAssertEqual(ReadAlongBook.shelfVersions.count, 4)
         XCTAssertEqual(Set(ReadAlongBook.inventory.map(\.versionID)).count, 25)
         XCTAssertTrue(ReadAlongCatalogAccess.previewRevisions.isSubset(of: ReadAlongBook.shelfVersions))
-        for (locale, expected) in [("en-US", 6), ("zh-CN", 3)] {
+        for (locale, expected) in [("en-US", 2), ("zh-CN", 2)] {
             let books = ReadAlongBook.shelf.filter { $0.language == locale }
             XCTAssertEqual(books.count, expected)
             XCTAssertTrue(books.allSatisfy { $0.storyCode == nil })
             for classic in ReadAlongBook.classics where classic.language == locale {
-                XCTAssertTrue(books.contains { $0.versionID == classic.versionID })
+                XCTAssertEqual(books.contains { $0.versionID == classic.versionID }, classic.onShelf != false)
                 XCTAssertEqual(ReadAlongBook.title(classic.versionID)?.title, classic.title)
             }
         }

@@ -267,6 +267,7 @@
   {
     "id": "c4c6dba6-5c7d-50f0-8353-3118997231f9",
     "versionID": "343987a9-df19-5f14-8d98-58785ce590b0",
+    "onShelf": false,
     "title": "猴子捞月",
     "language": "zh-CN",
     "category": "动物",
@@ -483,6 +484,7 @@
   {
     "id": "8aea5c98-2d7b-5bc7-9d9f-77c50fb58f9d",
     "versionID": "7a58f4f2-d05a-5d34-b7d5-156480b83a26",
+    "onShelf": false,
     "title": "The Little Red Hen",
     "language": "en-US",
     "category": "动物",
@@ -555,6 +557,7 @@
   {
     "id": "36f38117-0294-5d33-a77e-2c974bd26b78",
     "versionID": "1520c903-899f-56af-b383-a32f21d33105",
+    "onShelf": false,
     "title": "The Lion and the Mouse",
     "language": "en-US",
     "category": "动物",
@@ -627,6 +630,7 @@
   {
     "id": "264e29dc-665a-5d6a-a141-325e728ce48a",
     "versionID": "33657e49-5889-5704-be9f-af2de5ada6ee",
+    "onShelf": false,
     "title": "The Ugly Duckling",
     "language": "en-US",
     "category": "动物",
@@ -699,6 +703,7 @@
   {
     "id": "01cbaa69-34ca-5a56-9a14-23c8737abd14",
     "versionID": "493e0b4b-5065-55e4-bfb9-47bffc0765b4",
+    "onShelf": false,
     "title": "The North Wind and the Sun",
     "language": "en-US",
     "category": "寓言",

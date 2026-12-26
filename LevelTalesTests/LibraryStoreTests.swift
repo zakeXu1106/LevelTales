@@ -216,13 +216,13 @@ extension LibraryStoreTests {
         let old = try XCTUnwrap(store.books.first {
             $0.isOriginalReadAlong && !ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: $0.versionID))
         })
-        XCTAssertEqual(store.playableReadAlongBooks(signedIn: true).filter(\.isOriginalReadAlong).count, 9)
+        XCTAssertEqual(store.playableReadAlongBooks(signedIn: true).filter(\.isOriginalReadAlong).count, 4)
         XCTAssertEqual(store.playableReadAlongBooks(signedIn: false).filter(\.isOriginalReadAlong).count, 3)
         store.toggleShelf(old)
         let visible = store.playableReadAlongBooks(signedIn: true)
         XCTAssertFalse(visible.contains { $0.versionID == old.versionID })
         XCTAssertNotNil(old.shelvedAt)
-        XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: $0.versionID)) }.count, 9)
+        XCTAssertEqual(visible.filter { ReadAlongBook.shelfVersions.contains(ReadAlongBook.shelfVersion(for: $0.versionID)) }.count, 4)
         XCTAssertFalse(store.playableReadAlongBooks(signedIn: false).contains { $0.versionID == old.versionID })
     }
 }

@@ -163,4 +163,6 @@ class ClayCatalogTests(TestCase):
             _, catalog = core._item_list(db, {"role": "parent", "family": None}, "catalog", {"limit": "50"})
             self.assertEqual({b["versionId"] for b in catalog["items"]},
                              {b["versionID"] for b in classic_tracks.catalogue()})
+            self.assertEqual({b["title"] for b in classic_tracks.catalogue()},
+                             {"龟兔赛跑", "三只小猪", "The Three Little Pigs", "The Tortoise and the Hare"})
             self.assertEqual(len(core.read_along_books()), 25)

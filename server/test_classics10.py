@@ -35,12 +35,12 @@ class BatchTest(TestCase):
                 ns["credentials"].assert_not_called()
             with patch("builtins.input", return_value="y"):
                 archive = run()
-            self.assertEqual(fetch.call_count, 96)
+            self.assertEqual(fetch.call_count, 36)
             self.assertEqual(run(), archive)
-            self.assertEqual(fetch.call_count, 96)
+            self.assertEqual(fetch.call_count, 36)
             ns["credentials"].assert_called_once()
             with ZipFile(archive) as bundle:
-                self.assertEqual(len(bundle.namelist()), 110)
+                self.assertEqual(len(bundle.namelist()), 40)
                 self.assertTrue(all(n.startswith("LevelTales/ReadAlongMedia/Approved/") for n in bundle.namelist()))
 
     def test_bundled_classics_have_both_child_tracks(self):
