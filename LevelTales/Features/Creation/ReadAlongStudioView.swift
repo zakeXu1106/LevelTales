@@ -1495,7 +1495,7 @@ struct FamilyStoryShelf: View {
                 onCreateSameTopic?(pending)
             }
         }) {
-            SampleReader(
+            FamilyStoryEntry(
                 book: $0,
                 store: store,
                 onCreateSameTopic: onCreateSameTopic == nil ? nil : { topic in
@@ -1919,6 +1919,8 @@ struct SampleReader: View {
     var store: LibraryStore? = nil
     var onCreateSameTopic: ((String) -> Void)? = nil
 
+    var autoplay = false
+    @State private var started = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var ambienceEngine = BedtimeAmbienceEngine()
@@ -1969,7 +1971,12 @@ struct SampleReader: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(book.title).font(SproutTheme.bookTitle)
+                    HStack {
+                        if let hero = book.personalHero {
+                            CottagePortrait(portrait: hero.portrait, size: 44, hat: hero.hat)
+                        }
+                        Text(book.title).font(SproutTheme.bookTitle)
+                    }
                     SampleIllustrationView(path: book.image(page), animate: gentleMotionEnabled)
                         .accessibilityHidden(true)
                     if let friend = book.storyFriend, [3, 10, 14].contains(page),
@@ -2023,6 +2030,10 @@ struct SampleReader: View {
                !saved.complete, book.lines.indices.contains(saved.page) {
                 bookmark = saved
                 page = saved.page
+            }
+            if autoplay && !started {
+                started = true
+                play()
             }
         }
         .onChange(of: store?.family?.profileID) { dismiss() }
@@ -2298,7 +2309,7 @@ struct SampleReader: View {
         if let profile = store?.family?.profileID {
             let awarded = SampleCompletionRecorder.recordCompletion(
                 sampleID: book.id,
-                title: book.id == "moon-letter" ? "月亮口袋" : book.title,
+                title: book.personalHero == nil ? book.title : book.topic + " · 专属版",
                 profile: profile,
                 quiet: nightMode
             )

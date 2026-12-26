@@ -473,7 +473,9 @@ struct FamilyClosingSettings: View {
                     Picker("播放范围", selection: $schedule) {
                         Text("每晚").tag("all")
                         Text("仅今晚 · 到早上六点").tag("tonight")
-                        Text("仅《月亮口袋》").tag("moon-letter")
+                        ForEach(CottageSample.collection) { original in
+                            Text("仅专属版 · " + original.topic).tag(original.personalID)
+                        }
                     }
                     Text("家庭故事请打开护眼夜读，其他绘本请用睡前模式。整本自然播完才会播放。")
                         .font(.footnote)
@@ -508,7 +510,7 @@ struct FamilyClosingSettings: View {
         .onAppear {
             hasClip = FileManager.default.fileExists(atPath: preferences.goodnightFile.path)
             let scope = preferences.closingScope
-            schedule = ["all", "moon-letter"].contains(scope) ? scope : "tonight"
+            schedule = (scope == "all" || CottageSample.collection.contains { $0.personalID == scope }) ? scope : "tonight"
             choice = preferences.closingVoice
             if choice == "local" && (!hasClip || (schedule == "tonight" && !preferences.permitsLocalEnding(for: nil))) {
                 choice = "off"

@@ -208,14 +208,29 @@ struct CottageSample: Identifiable {
             .flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
-    var topic: String { FamilyScenario.all.first { $0.id == id }?.title ?? "" }
+    private(set) var personalHero: MoonLetter?
+    var originalID: String { id == "moon-letter" ? "trip" : String(id.dropFirst(id.hasPrefix("personal-") ? 9 : 0)) }
+    var goodnightPrompt: String {
+        switch originalID {
+        case "brush": return "小司机，今天辛苦啦。明晚我还陪你开泡泡火车。"
+        case "school": return "明天出门前，我再给你三个大大的抱抱。"
+        case "sleep": return "小夜灯休息啦，我就在隔壁。需要我的时候，喊一声就好。"
+        case "shot": return "害怕也没关系。谢谢你今天告诉我，你想要一个抱抱。"
+        case "share": return "谢谢你给我留了一个座位。明天我们还一起开飞船吧。"
+        case "pacifier": return "小奶嘴睡了，想它的时候，可以来抱抱我。"
+        case "baby": return "我最喜欢我们单独读书的十分钟。明天还想听哪一页？"
+        default: return "看不见月亮的时候，我也在想你。晚安，我的小宝贝。"
+        }
+    }
+    var personalID: String { originalID == "trip" ? "moon-letter" : "personal-" + originalID }
+    var topic: String { FamilyScenario.all.first { $0.id == originalID }?.title ?? "" }
     var cover: String { id == "moon-letter" ? image(3) : "\(directory)/cover.jpg" }
     func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
     func audioPath(for pageIndex: Int) -> String {
         "\(directory)/audio/\(String(format: "%02d", pageIndex + 1)).m4a"
     }
     func audioURL(for pageIndex: Int, in bundle: Bundle = .main) -> URL? {
-        guard id != "moon-letter", lines.indices.contains(pageIndex) else { return nil }
+        guard personalHero == nil, lines.indices.contains(pageIndex) else { return nil }
         let path = audioPath(for: pageIndex)
         if let url = ReadAlongBook.media(path, in: bundle) { return url }
         #if canImport(Darwin)
@@ -382,7 +397,7 @@ enum SampleCompletionRecorder {
         let id = bookID(for: sampleID)
         let local = ReadAlongLocalPreferences(profile: profile, preferences: preferences)
         guard let mark = local.familyBookmarks[sampleID],
-              let sample = sampleID == "moon-letter" ? local.moonLetter?.book : CottageSample.collection.first(where: { $0.id == sampleID }),
+              let sample = (CottageSample.collection + local.personalBooks).first(where: { $0.id == sampleID }),
               mark.qualifies(count: sample.lines.count) else { return false }
         var activity = local.activity
         let last = sample.lines.count - 1
@@ -440,12 +455,16 @@ struct MoonLetter: Codable, Equatable {
     let name: String
     let companion: String?
     let interest: String?
+    let hat: String?
+    let shortPrompts: Bool?
 
-    init(look: CottageWardrobe, nickname: String, interests: [String]) {
+    init(look: CottageWardrobe, nickname: String, interests: [String], ageMonths: Int? = nil) {
+        shortPrompts = ageMonths.map { $0 < 48 }
         portrait = (0...2).contains(look.portrait) ? look.portrait : 0
         let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
         name = trimmed.isEmpty ? look.heroName(english: false) : String(trimmed.prefix(12))
         companion = look.worn["伙伴"]
+        hat = look.chosen("帽子")
         interest = interests.first
     }
 
@@ -480,10 +499,71 @@ struct MoonLetter: Codable, Equatable {
 
 extension CottageSample {
     fileprivate init(letter: MoonLetter, original: Self) {
-        id = "moon-letter"
+        id = original.personalID
+        personalHero = letter
+        if original.id != "trip" {
+            title = letter.name + " · " + original.title
+            directory = original.directory
+            let hero: String
+            let prompts: [String]
+            switch original.id {
+            case "brush":
+                hero = "桃桃"
+                prompts = ["也想搭上泡泡火车，赶快排好队。", "小声问：“要不要先停一站，歇一歇？”", "挥挥手：“明晚还坐这班车！”"]
+            case "school":
+                hero = "芽芽"
+                prompts = ["对向日葵点点头：“早上好！”", "指着积木之间的空当：“这里正好缺一块！”", "笑了：“明天还可以带上新的抱抱。”"]
+            case "sleep":
+                hero = "月宝"
+                prompts = ["竖起耳朵听了听。", "也跟着数，数着数着，打了个哈欠。", "悄悄把声音藏进了被窝。"]
+            case "shot":
+                hero = "桃桃"
+                prompts = ["轻轻喊：“下一位，我来陪你。”", "提醒道：“紧张的时候，可以握住爸爸的手。”", "也学着说：“我想要一个抱抱。”"]
+            case "share":
+                hero = "芽芽"
+                prompts = ["好奇地问：“飞船需要几个朋友才能开起来？”", "望着窗外，给两位驾驶员报方向。", "欢呼起来：“两个人一起开，真的飞起来啦！”"]
+            case "pacifier":
+                hero = "月宝"
+                prompts = ["认真地说：“咱们帮它找一张小床吧。”", "一声不响地陪在旁边。", "也跟着轻轻哼了起来。"]
+            default:
+                hero = "桃桃"
+                prompts = ["轻轻说：“我也想有一小会儿，只属于我们。”", "把书页按住：“先帮小兔子记住这里。”", "也跟着跳过了那条大河。"]
+            }
+            func rewrite(_ line: String) -> String {
+                let source = original.id == "share" && letter.name == "桃桃"
+                    ? line.replacingOccurrences(of: "桃桃", with: "小桃子") : line
+                return source.replacingOccurrences(of: hero, with: letter.name)
+            }
+            var quiz = original.questions.mapValues(rewrite)
+            if let interest = letter.interest {
+                quiz[14] = "如果把你喜欢的" + interest + "画进《" + original.title + "》，你想画在哪一页？"
+            }
+            if letter.shortPrompts == true {
+                quiz[14] = letter.interest.map { "你想把" + $0 + "画在哪里？指一指吧。" } ?? "你最喜欢谁？指给我看看。"
+            }
+            questions = quiz
+            let friend = CottageItem.all.first { $0.id == letter.companion && $0.slot == "伙伴" }
+            storyFriend = friend?.id
+            let moments = [3: 0, 10: 1, 14: 2]
+            lines = original.lines.enumerated().map { index, line in
+                let text = rewrite(line)
+                guard let friend, let moment = moments[index] else { return text }
+                let gesture: String
+                switch friend.id {
+                case "bird": gesture = "小黄鸟扑扑翅膀，"
+                case "turtle": gesture = "小乌龟从壳里探出头，"
+                case "bunnyPal": gesture = "月光兔晃晃长耳朵，"
+                default: gesture = "勇气小熊伸出软软的爪子，"
+                }
+                return text + (moment == 0 ? gesture : friend.name) + prompts[moment]
+            }
+            return
+        }
         title = letter.name + "的月亮口袋"
         directory = original.directory + (letter.portrait == 0 ? "" : "/cast\(letter.portrait)")
-        questions = original.questions
+        var moonQuestions = original.questions
+        if letter.shortPrompts == true { moonQuestions[5] = "月亮在哪里？指一指吧。" }
+        questions = moonQuestions
         let beats = letter.beats
         storyFriend = beats.isEmpty ? nil : letter.companion
         lines = original.lines.enumerated().map { index, line in
@@ -516,4 +596,35 @@ extension ReadAlongLocalPreferences {
             }
         }
     }
+}
+
+
+extension ReadAlongLocalPreferences {
+    func personalization(for topic: String) -> MoonLetter? {
+        if topic == "trip" { return moonLetter }
+        guard let data = preferences.data(forKey: activityKey + ".personal." + topic) else { return nil }
+        return try? JSONDecoder().decode(MoonLetter.self, from: data)
+    }
+
+    func savePersonalization(_ letter: MoonLetter?, for original: CottageSample) {
+        guard original.personalHero == nil else { return }
+        if original.id == "trip" { moonLetter = letter; return }
+        guard personalization(for: original.id) != letter else { return }
+        familyBookmarks.removeValue(forKey: original.personalID)
+        let key = activityKey + ".personal." + original.id
+        if let letter { preferences.set(try? JSONEncoder().encode(letter), forKey: key) }
+        else { preferences.removeObject(forKey: key) }
+    }
+
+    var personalBooks: [CottageSample] {
+        CottageSample.collection.compactMap { original in
+            guard original.lines.count == 16, let letter = personalization(for: original.id),
+                  (0...2).contains(letter.portrait) else { return nil }
+            return original.personalized(letter)
+        }
+    }
+}
+
+extension CottageSample {
+    func personalized(_ letter: MoonLetter) -> Self { Self(letter: letter, original: self) }
 }

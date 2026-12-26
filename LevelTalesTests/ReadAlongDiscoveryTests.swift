@@ -37,9 +37,9 @@ final class ReadAlongDiscoveryTests: XCTestCase {
     }
 
     func testHomeCardsDescribePreviewAndBundleBothMascots() {
-        XCTAssertEqual(StoryHomeAction.create.spokenLabel(preview: true), "宝贝当主角，AI 创作，专属绘本演示")
-        XCTAssertEqual(StoryHomeAction.family.spokenLabel(preview: true), "爸妈的声音，AI 复刻，睡前故事模拟试听")
-        XCTAssertEqual(StoryHomeAction.family.subtitle(preview: false), "录一次，夜夜听")
+        XCTAssertEqual(StoryHomeAction.create.spokenLabel(preview: true), "宝贝当主角，专属定制，为宝贝定制一本绘本")
+        XCTAssertEqual(StoryHomeAction.family.spokenLabel(preview: true), "爸妈的声音，模拟试听，不在身边，也能说晚安")
+        XCTAssertEqual(StoryHomeAction.family.subtitle(preview: false), "不在身边，也能说晚安")
         for pose in ["paint", "moon"] {
             XCTAssertNotNil(ReadAlongBook.media("Mascots/mascot_xiaoya_\(pose).png"))
         }
@@ -760,6 +760,54 @@ extension ReadAlongDiscoveryTests {
         XCTAssertTrue(mark.read.isEmpty)
         for i in 0..<15 { mark.visit(i, count: 16, qualified: true) }
         XCTAssertFalse(mark.complete)
+    }
+
+    func testLegacyPersonalBookAndNewPrompts() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        let legacy = Data(#"{"portrait":1,"name":"小月","companion":"bear","interest":"太空"}"#.utf8)
+        prefs.preferences.set(legacy, forKey: prefs.activityKey + ".moonLetter")
+        prefs.familyBookmarks["moon-letter"] = FamilyBookmark(page: 6)
+        XCTAssertEqual(prefs.personalBooks.first?.title, "小月的月亮口袋")
+        let look = CottageWardrobe(portrait: 2)
+        let young = MoonLetter(look: look, nickname: "乐乐", interests: ["海洋"], ageMonths: 36)
+        let school = try XCTUnwrap(CottageSample.collection.first { $0.id == "school" })
+        prefs.savePersonalization(young, for: school)
+        XCTAssertEqual(school.personalized(young).question(14), "你想把海洋画在哪里？指一指吧。")
+        XCTAssertEqual(prefs.familyBookmarks["moon-letter"]?.page, 6)
+        XCTAssertEqual(Set(CottageSample.collection.map(\.goodnightPrompt)).count, 8)
+    }
+
+    func testPersonalFamilyLibrary() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        var look = CottageWardrobe(portrait: 1)
+        look.worn["伙伴"] = "bird"
+        let letter = MoonLetter(look: look, nickname: "朵朵", interests: ["太空"])
+        for source in CottageSample.collection {
+            prefs.savePersonalization(letter, for: source)
+            let book = try XCTUnwrap(prefs.personalBooks.first { $0.originalID == source.id })
+            XCTAssertEqual(book.lines.count, 16)
+            XCTAssertTrue(book.lines.joined().contains("朵朵"))
+            XCTAssertTrue(book.lines[3].contains("小黄鸟"))
+            XCTAssertNil(book.audioURL(for: 0))
+            XCTAssertNotEqual(book.id, source.id)
+            XCTAssertEqual(book.personalHero?.portrait, 1)
+            XCTAssertTrue(book.lines.indices.allSatisfy { ReadAlongBook.media(book.image($0)) != nil })
+            prefs.familyBookmarks[book.id] = FamilyBookmark(page: 3)
+            prefs.closingVoice = "local"
+            prefs.closingScope = book.id
+            XCTAssertTrue(prefs.permitsLocalEnding(for: book.id))
+            XCTAssertFalse(prefs.permitsLocalEnding(for: source.id))
+        }
+        XCTAssertEqual(Set(prefs.personalBooks.map(\.id)).count, 8)
+        XCTAssertTrue(ReadAlongLocalPreferences(profile: UUID()).personalBooks.isEmpty)
+        let source = try XCTUnwrap(CottageSample.collection.first)
+        prefs.savePersonalization(nil, for: source)
+        XCTAssertEqual(prefs.personalBooks.count, 7)
+        XCTAssertEqual(prefs.familyBookmarks.count, 7)
+        prefs.clear()
+        XCTAssertTrue(prefs.personalBooks.isEmpty)
     }
 
     func testMoonLetterFrozenPortraitAndLocalPrivacy() throws {

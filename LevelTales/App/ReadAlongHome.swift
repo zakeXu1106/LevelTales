@@ -27,7 +27,8 @@ struct ReadAlongHome<Parent: View>: View {
     private let featuredSamples = CottageSample.collection.filter { $0.lines.count == 16 }
     @State private var selectedSampleID = "trip"
     @State private var familyProgress = [String: FamilyBookmark]()
-    @State private var moonBook: CottageSample?
+    @State private var personalBooks = [CottageSample]()
+    @State private var showOptions = false
     @State private var activeSample: CottageSample?
     @State private var creationTopic: String?
     @State private var pendingCreationTopic: String?
@@ -63,7 +64,7 @@ struct ReadAlongHome<Parent: View>: View {
                 creationTopic = pending
             }
         }) { sample in
-            SampleReader(book: sample, store: store, onCreateSameTopic: sample.id == "moon-letter" ? nil : { topic in
+            FamilyStoryEntry(book: sample, store: store, choose: showOptions, onCreateSameTopic: sample.personalHero != nil ? nil : { topic in
                 pendingCreationTopic = topic
                 activeSample = nil
             })
@@ -141,7 +142,6 @@ struct ReadAlongHome<Parent: View>: View {
                     featuredStoryBanner
                 }
                 StoryCreationActions(store: store, suggestedTopic: featuredSamples.first { $0.id == selectedSampleID }?.id)
-                moonLetterRow
                 contextualSection(evening: evening, suggestion: suggestion)
             }
             .padding(.horizontal, 20)
@@ -168,16 +168,22 @@ struct ReadAlongHome<Parent: View>: View {
         let resume = resumeEntry
         let bedtimeBook = evening ? bedtimeSuggestion(for: suggestion) : nil
         let familyRead = latestFamilyRead
-        if resume != nil || bedtimeBook != nil || familyRead != nil {
+        let hasHistory = !familyProgress.isEmpty || !store.recentListening(in: homeBooks).isEmpty
+        if hasHistory || bedtimeBook != nil {
             VStack(alignment: .leading, spacing: 10) {
-                if let (book, mark) = familyRead, mark.updated >= (resume?.visit.lastHeardAt ?? .distantPast) {
-                    Button { activeSample = book } label: {
-                        HStack {
-                            Image(systemName: "play.circle.fill").font(.title2)
-                            Text("继续读 · " + book.title).font(.subheadline.bold())
-                            Spacer()
-                            Text("第 \(mark.page + 1) 页").font(.caption)
-                        }.padding(12).modifier(SproutCard())
+                if hasHistory {
+                    HStack {
+                        Text("最近收听").font(.headline)
+                        Spacer()
+                        NavigationLink { ReadAlongListeningHistory(store: store) } label: {
+                            Label("全部记录", systemImage: "clock").font(.subheadline).frame(minHeight: 44)
+                        }
+                    }
+                }
+                if let (book, mark) = familyRead,
+                   mark.updated >= (resume?.visit.lastHeardAt ?? resume?.visit.updatedAt ?? .distantPast) {
+                    Button { showOptions = false; activeSample = book } label: {
+                        FamilyListenRow(book: book, mark: mark).padding(12).modifier(SproutCard(radius: 20))
                     }.buttonStyle(.plain)
                 } else if let resume {
                     continueListeningCard(book: resume.book, visit: resume.visit)
@@ -189,8 +195,7 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private var latestFamilyRead: (CottageSample, FamilyBookmark)? {
-        // The personal book has its own persistent resume control.
-        let all = featuredSamples
+        let all = featuredSamples + personalBooks
         let candidates: [(CottageSample, FamilyBookmark)] = all.compactMap { book in
             guard let mark = familyProgress[book.id], !mark.complete, book.lines.indices.contains(mark.page) else { return nil }
             return (book, mark)
@@ -215,7 +220,7 @@ struct ReadAlongHome<Parent: View>: View {
                         .frame(width: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("继续收听 · 《\(displayTitle)》")
+                        Text(displayTitle)
                             .font(.subheadline.bold())
                             .foregroundStyle(ink)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -232,6 +237,7 @@ struct ReadAlongHome<Parent: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Label(action.play ? "继续听" : action.title, systemImage: action.play ? "play.fill" : "headphones")
+                    .labelStyle(.iconOnly)
                     .font(.caption.bold())
                     .foregroundStyle(ink)
                     .frame(width: 38, height: 38)
@@ -300,36 +306,6 @@ struct ReadAlongHome<Parent: View>: View {
         .accessibilityIdentifier("readAlong.bedtimeShortcut")
     }
 
-    private func moonLetterAction(_ book: CottageSample) -> String {
-        if let mark = familyProgress[book.id], !mark.complete, book.lines.indices.contains(mark.page) {
-            return "月亮口袋 · 续读第" + String(mark.page + 1) + "页"
-        }
-        return "读《月亮口袋》"
-    }
-
-    @ViewBuilder
-    private var moonLetterRow: some View {
-        if let profile = store.family?.profileID {
-            let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                if let moonBook {
-                    Button { activeSample = moonBook } label: {
-                        Label(moonLetterAction(moonBook), systemImage: "moon.stars.fill")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                }
-                ParentAccessLink(moonBook == nil ? "做一本《月亮口袋》" : "管理留言与故事",
-                                 systemImage: "envelope.fill") {
-                    MoonLetterSetup(store: store, profile: profile)
-                }.frame(minHeight: 44)
-            }
-            .buttonStyle(.plain).font(.subheadline.bold()).foregroundStyle(accent)
-            .padding(.horizontal, 12).padding(.vertical, 3)
-            .frame(maxWidth: .infinity)
-            .background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
-        }
-    }
-
     private func header(evening: Bool) -> some View {
         HStack(spacing: 10) {
             if let profile = store.family?.profileID {
@@ -379,7 +355,7 @@ struct ReadAlongHome<Parent: View>: View {
             }
             TabView(selection: selection) {
                 ForEach(featuredSamples) { book in
-                    Button { activeSample = book } label: {
+                    Button { showOptions = true; activeSample = book } label: {
                         featuredSlide(book)
                     }
                     .buttonStyle(.plain)
@@ -608,14 +584,14 @@ struct ReadAlongHome<Parent: View>: View {
         if let profile = store.family?.profileID {
             let preferences = ReadAlongLocalPreferences(profile: profile)
             familyProgress = preferences.familyBookmarks
-            moonBook = preferences.moonLetter?.book
+            personalBooks = preferences.personalBooks
             activity = preferences.activity
             outfit = preferences.outfit
             let next = preferences.tonight
             if next != tonight { tonight = next }
         } else {
             activity = .init()
-            moonBook = nil
+            personalBooks = []
             familyProgress = [:]
             tonight = []
         }
@@ -660,7 +636,12 @@ private struct StoryCreationActions: View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             ParentAccessLink(StoryHomeAction.create.title, systemImage: "paintbrush.fill", iconOnly: true) {
-                ReadAlongStudioView(store: store, suggestedTopic: suggestedTopic)
+                if !expanded, let profile = store.family?.profileID,
+                   let book = CottageSample.collection.first(where: { $0.id == suggestedTopic && $0.lines.count == 16 }) {
+                    FamilyPersonalSetup(store: store, profile: profile, original: book, offerStudio: true)
+                } else {
+                    ReadAlongStudioView(store: store, suggestedTopic: suggestedTopic)
+                }
             }
             .buttonStyle(StoryActionStyle(action: .create, wide: stacked))
             .accessibilityLabel(StoryHomeAction.create.spokenLabel(preview: ProductScope.current.localPreview))
@@ -682,39 +663,52 @@ private struct StoryActionStyle: ButtonStyle {
     let wide: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     private var story: Bool { action == .create }
-    private var color: Color { SproutTheme.hex(story ? 0x63419E : 0x17644F) }
+    private var artwork: String { story ? "Family/Baby/cover.jpg" : "Family/Trip/6.jpg" }
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let row = wide && !typeSize.isAccessibilitySize
-        let layout = row ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
-        let surface = story ? SproutTheme.day.lavender : SproutTheme.day.mint
+        let layout = row ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         return layout {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(action.title).font(.system(.title3, design: .rounded, weight: .heavy))
-                    .minimumScaleFactor(0.85)
-                Text(action.subtitle(preview: ProductScope.current.localPreview)).font(SproutTheme.meta)
-                    .minimumScaleFactor(0.85)
+            SproutTheme.day.cream
+                .overlay {
+                    if let url = ReadAlongBook.media(artwork), let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: story ? "book.fill" : "waveform").foregroundStyle(SproutTheme.day.accent)
+                    }
+                }
+                .frame(width: row ? 126 : nil, height: row ? 104 : 94)
+                .clipped()
+                .overlay(alignment: .bottomLeading) {
+                    if !typeSize.isAccessibilitySize {
+                        Label(action.badgeText(preview: ProductScope.current.localPreview), systemImage: story ? "sparkles" : "waveform")
+                            .font(.caption2.bold()).labelStyle(.titleAndIcon)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(SproutTheme.day.background.opacity(0.96), in: Capsule())
+                            .padding(8)
+                    }
+                }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 3) {
+                    Text(action.title).font(.headline.bold())
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                }
+                if typeSize.isAccessibilitySize { Text(action.badgeText(preview: ProductScope.current.localPreview)).font(.caption.bold()) }
+                Text(action.subtitle(preview: ProductScope.current.localPreview))
+                    .font(.caption).foregroundStyle(SproutTheme.day.secondary)
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            ZStack {
-                Circle().fill(.white.opacity(0.55)).frame(width: wide ? 84 : 52, height: wide ? 84 : 52)
-                SproutMascot(pose: story ? .paint : .moon, size: wide ? 96 : 58)
-            }.accessibilityHidden(true)
-            HStack(spacing: 5) {
-                Label(action.badge, systemImage: story ? "sparkles" : "waveform")
-                    .font(.caption.bold()).fixedSize(horizontal: false, vertical: true)
-                if !row { Spacer(minLength: 0) }
-                Image(systemName: "arrow.right").font(.caption.bold())
-            }
         }
-        .padding(.vertical, 14).padding(.horizontal, 14)
         .frame(maxWidth: .infinity)
-        .foregroundStyle(color)
-        .background(LinearGradient(colors: [.white.opacity(0.32), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .background(surface).clipShape(shape)
-        .overlay(shape.strokeBorder(color.opacity(0.08)))
+        .foregroundStyle(SproutTheme.day.ink)
+        .background(SproutTheme.day.card).clipShape(shape)
+        .overlay(shape.strokeBorder(SproutTheme.day.ink.opacity(0.06)))
+        .shadow(color: Color.brown.opacity(0.08), radius: 7, y: 3)
         .scaleEffect(configuration.isPressed ? 0.98 : 1)
         .opacity(configuration.isPressed ? 0.82 : 1)
         .contentShape(shape)
@@ -729,6 +723,8 @@ struct ReadAlongListeningHistory: View {
     @ObservedObject var store: LibraryStore
     @ObservedObject private var client = FamilyVoiceClient.shared
 
+    @State private var selectedFamily: CottageSample?
+
     var body: some View {
         let books = store.historyBooks(signedIn: client.fullCatalogAccess)
         let history = store.recentListening(in: books)
@@ -738,12 +734,28 @@ struct ReadAlongListeningHistory: View {
         }
         let seconds = visits.reduce(0.0) { $0 + $1.activeSeconds }
         return List {
-            Section("本机陪伴记录") {
+            Section("其他绘本 · 本机统计") {
                 LabeledContent("累计共读（含看图）", value: "\(Int(seconds / 60)) 分钟")
                 LabeledContent("读完的绘本", value: "\(Set(visits.filter { $0.finishedAt != nil }.map(\.versionID)).count) 本")
             }
-            Section("全部收听记录") {
-                if history.isEmpty { Text("还没有收听记录") }
+            if let profile = store.family?.profileID {
+                let prefs = ReadAlongLocalPreferences(profile: profile)
+                let marks = prefs.familyBookmarks
+                let family = (CottageSample.collection + prefs.personalBooks)
+                    .filter { marks[$0.id] != nil }
+                    .sorted { (marks[$0.id]?.updated ?? .distantPast) > (marks[$1.id]?.updated ?? .distantPast) }
+                if !family.isEmpty {
+                    Section("家庭故事") {
+                        ForEach(family) { book in
+                            Button { selectedFamily = book } label: {
+                                FamilyListenRow(book: book, mark: marks[book.id])
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            Section("其他绘本") {
+                if history.isEmpty { Text("还没有其他绘本的记录") }
                 ForEach(history, id: \.id) { visit in
                     if let book = books.first(where: { $0.versionID == visit.versionID }) {
                         NavigationLink {
@@ -759,7 +771,9 @@ struct ReadAlongListeningHistory: View {
                     }
                 }
             }
-        }.storyFormStyle().navigationTitle("陪伴记录")
+        }.storyFormStyle().navigationTitle("全部记录")
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(item: $selectedFamily) { SampleReader(book: $0, store: store, autoplay: true) }
     }
 }
 
@@ -978,9 +992,72 @@ struct ReadAlongTonightEditor: View {
     }
 }
 
-private struct MoonLetterSetup: View {
+struct FamilyListenRow: View {
+    let book: CottageSample
+    let mark: FamilyBookmark?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            sampleArt(book.cover).frame(width: 60, height: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(book.title).font(.subheadline.bold()).lineLimit(2)
+                if let mark, !mark.complete {
+                    HStack {
+                        Text("第 \(mark.page + 1) / \(book.lines.count) 页").font(.caption)
+                        ProgressView(value: Double(mark.page + 1), total: Double(book.lines.count))
+                            .frame(maxWidth: 88)
+                    }
+                } else {
+                    Text(mark == nil ? "本机朗读" : "已读完 · 再听一次").font(.caption)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "play.fill").font(.caption.bold()).frame(width: 36, height: 36)
+                .background(SproutTheme.day.homeAction, in: Circle())
+        }.contentShape(Rectangle())
+    }
+}
+
+struct FamilyStoryEntry: View {
+    let book: CottageSample
+    var store: LibraryStore?
+    var choose = true
+    var onCreateSameTopic: ((String) -> Void)? = nil
+    @State private var reading = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if choose, !reading, let store, let profile = store.family?.profileID, book.personalHero == nil {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        sampleArt(book.cover)
+                        Text(book.title).font(SproutTheme.bookTitle)
+                        Text(book.lines.first ?? "").font(.body)
+                        Button { reading = true } label: {
+                            Label("直接听故事", systemImage: "play.fill").frame(maxWidth: .infinity)
+                        }.buttonStyle(ReadAlongJelly(tone: .honey))
+                        ParentAccessLink("让宝贝当主角", systemImage: "sparkles") {
+                            FamilyPersonalSetup(store: store, profile: profile, original: book)
+                        }.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                            .background(SproutTheme.day.mint, in: RoundedRectangle(cornerRadius: 18))
+                        Text("用宝贝的小名和伙伴改编，保存到「我的绘本」。").font(.footnote)
+                    }.padding(20)
+                }.background(SproutTheme.day.background).navigationTitle(book.topic)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            }
+        } else {
+            SampleReader(book: book, store: store, onCreateSameTopic: onCreateSameTopic, autoplay: true)
+        }
+    }
+}
+
+struct FamilyPersonalSetup: View {
     @ObservedObject var store: LibraryStore
     let profile: UUID
+    let original: CottageSample
+    var offerStudio = false
     @State private var name = ""
     @State private var saved: MoonLetter?
     @State private var look = CottageWardrobe()
@@ -991,29 +1068,45 @@ private struct MoonLetterSetup: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                let letter = MoonLetter(look: look, nickname: name, interests: prefs.storyInterests)
-                if let book = letter.book {
+                let letter = MoonLetter(look: look, nickname: name, interests: prefs.storyInterests, ageMonths: store.ageMonths)
+                let book = original.personalized(letter)
+                Group {
                     if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
                         Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 22))
                     }
                     Text(book.title).font(SproutTheme.bookTitle)
-                    Text("爸爸出差的第二晚，云把月亮藏起来了。看不见月亮，还能把晚安送给爸爸吗？")
+                    Text(book.lines.first ?? "")
                     TextField("宝贝的小名（可选）", text: $name).textFieldStyle(.roundedBorder)
                         .onChange(of: name) { name = String(name.prefix(12)) }
-                    Label(look.storyCastDescription, systemImage: "person.crop.circle")
-                    Text("沿用故事小屋的主角和伙伴。16 页预绘插画，本机朗读，服饰跟随剧情。每个档案保留一本，昵称仅存本机。")
+                    HStack {
+                        CottagePortrait(portrait: letter.portrait, size: 50, hat: letter.hat)
+                        Text(look.storyCastDescription)
+                    }
+                    Text(original.id == "trip" ? "按主角切换预绘插画，服饰跟随剧情。使用本机朗读。" : "昵称写进故事，头像和伙伴随书展示。保留原版场景插画，使用本机朗读。")
                         .font(.footnote)
+                    Text("每个主题保留一本。小名在本机沿用，晚安录音由当前档案共用，可选择播放范围。")
+                        .font(.footnote)
+                    Text("可以这样说晚安").font(.headline)
+                    Text("“" + original.goodnightPrompt + "”").font(.body)
                     NavigationLink {
                         FamilyClosingSettings(preferences: prefs)
                     } label: {
                         Label("录一句晚安 · 夜读结束后播放", systemImage: "mic.fill").frame(minHeight: 44)
                     }
-                    Button(saved == nil ? "保存并开始读" : (saved == letter ? "继续读" : "替换本机版本并开始读")) {
+                    Button(saved == nil ? "存入我的绘本并开始读" : (saved == letter ? "继续读" : "替换本机版本并开始读")) {
                         guard profile == store.family?.profileID else { return }
-                        prefs.moonLetter = letter
+                        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            prefs.preferences.set(letter.name, forKey: prefs.activityKey + ".personalName")
+                        }
+                        prefs.savePersonalization(letter, for: original)
                         saved = letter
                         openedBook = book
                     }.buttonStyle(ReadAlongJelly(tone: .honey))
+                    if offerStudio {
+                        NavigationLink("换个创意 · 进入绘本创作") {
+                            ReadAlongStudioView(store: store, suggestedTopic: original.id)
+                        }.frame(minHeight: 44)
+                    }
                     if saved != nil {
                         Button("删除这本专属故事", role: .destructive) { deleting = true }
                     }
@@ -1021,19 +1114,24 @@ private struct MoonLetterSetup: View {
             }.padding(20)
         }
         .background(SproutTheme.day.background)
-        .navigationTitle("给宝贝的月亮口袋")
+        .navigationTitle("宝贝当主角")
         .onAppear {
             look = prefs.outfit
-            saved = prefs.moonLetter
-            if name.isEmpty { name = saved?.name ?? prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? "" }
+            saved = prefs.personalization(for: original.id)
+            if name.isEmpty {
+                name = saved?.name ?? prefs.preferences.string(forKey: prefs.activityKey + ".personalName")
+                    ?? prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
+            }
         }
         .confirmationDialog("删除本机故事和阅读进度？", isPresented: $deleting) {
             Button("删除", role: .destructive) {
-                prefs.moonLetter = nil
+                guard profile == store.family?.profileID else { return }
+                prefs.savePersonalization(nil, for: original)
+                if prefs.personalBooks.isEmpty { prefs.preferences.removeObject(forKey: prefs.activityKey + ".personalName") }
                 saved = nil
                 name = ""
             }
         }
-        .sheet(item: $openedBook) { book in SampleReader(book: book, store: store) }
+        .sheet(item: $openedBook) { book in SampleReader(book: book, store: store, autoplay: true) }
     }
 }

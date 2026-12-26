@@ -15,13 +15,16 @@ enum StoryHomeAction {
     var title: String { self == .create ? "宝贝当主角" : "爸妈的声音" }
     var badge: String { self == .create ? "AI 创作" : "AI 复刻" }
 
+    func badgeText(preview: Bool) -> String {
+        preview ? (self == .create ? "专属定制" : "模拟试听") : badge
+    }
+
     func subtitle(preview: Bool) -> String {
-        if preview { return self == .create ? "专属绘本演示" : "睡前故事模拟试听" }
-        return self == .create ? "定制专属绘本" : "录一次，夜夜听"
+        self == .create ? "为宝贝定制一本绘本" : "不在身边，也能说晚安"
     }
 
     func spokenLabel(preview: Bool) -> String {
-        [title, badge, subtitle(preview: preview)].joined(separator: "，")
+        [title, badgeText(preview: preview), subtitle(preview: preview)].joined(separator: "，")
     }
 }
 
@@ -275,11 +278,15 @@ struct ReadAlongLocalPreferences {
 
     func clear() {
         preferences.removeObject(forKey: activityKey + ".familyBookmarks")
+        for book in CottageSample.collection {
+            preferences.removeObject(forKey: activityKey + ".personal." + book.id)
+        }
         preferences.removeObject(forKey: activityKey + ".moonLetter")
         try? FileManager.default.removeItem(at: goodnightFile)
         preferences.removeObject(forKey: "preview.interests." + profile.uuidString)
         preferences.removeObject(forKey: activityKey + ".tags")
         preferences.removeObject(forKey: activityKey + ".cartoon")
+        preferences.removeObject(forKey: activityKey + ".personalName")
         preferences.removeObject(forKey: activityKey + ".heroName")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
@@ -808,6 +815,7 @@ extension ReadAlongLocalPreferences {
         switch closingScope {
         case "all": return true
         case "moon-letter": return sample == "moon-letter"
+        case let scope where scope.hasPrefix("personal-"): return sample == scope
         default:
             guard let end = TimeInterval(closingScope) else { return false }
             return date.timeIntervalSince1970 < end

@@ -312,6 +312,15 @@ struct ReadAlongShelf<Creation: View>: View {
     @State private var voice: ReadAlongVoiceFilter = .all
     @State private var selectedLanguage: ReadAlongLanguageRange?
     @State private var source: Source = .existing
+    @State private var selectedPersonal: CottageSample?
+    @State private var personalBooks = [CottageSample]()
+    @State private var personalProgress = [String: FamilyBookmark]()
+
+    private func refreshPersonal() {
+        let prefs = store.family.map { ReadAlongLocalPreferences(profile: $0.profileID) }
+        personalBooks = prefs?.personalBooks ?? []
+        personalProgress = prefs?.familyBookmarks ?? [:]
+    }
     @State private var expandedFilters = false
     @State private var chosenTopic: ReadAlongTopic?
     @State private var creationTopic: String?
@@ -319,7 +328,7 @@ struct ReadAlongShelf<Creation: View>: View {
 
     private enum Source: String, CaseIterable, Identifiable {
         case existing = "内置绘本"
-        case created = "AI 绘本"
+        case created = "我的绘本"
 
         var id: Self { self }
         var icon: String { self == .existing ? "books.vertical.fill" : "sparkles" }
@@ -377,7 +386,7 @@ struct ReadAlongShelf<Creation: View>: View {
     }
 
     private var title: String {
-        if creationsOnly { return "我的 AI 绘本" }
+        if creationsOnly { return "我的绘本" }
         if favoritesOnly { return "我的收藏" }
         if let topic { return topic.title }
         return "故事乐园"
@@ -388,9 +397,25 @@ struct ReadAlongShelf<Creation: View>: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if isSourceChooser { sourceTabs }
                 if isCreatedShelf {
-                    if createdBooksTotal == 0 {
+                    if !personalBooks.isEmpty {
+                        shelfSectionHeader("专属家庭故事", subtitle: "保存在本机 · 点封面继续读", count: personalBooks.count)
+                        ForEach(personalBooks) { book in
+                            VStack(spacing: 6) {
+                                Button { selectedPersonal = book } label: {
+                                    FamilyListenRow(book: book, mark: personalProgress[book.id])
+                                }.buttonStyle(.plain)
+                                if let original = CottageSample.collection.first(where: { $0.id == book.originalID }),
+                                   let profile = store.family?.profileID {
+                                    ParentAccessLink("管理专属故事", systemImage: "slider.horizontal.3") {
+                                        FamilyPersonalSetup(store: store, profile: profile, original: original)
+                                    }.font(.caption.bold()).frame(minHeight: 44)
+                                }
+                            }.padding(12).modifier(SproutCard(radius: 18))
+                        }
+                    }
+                    if createdBooksTotal == 0 && personalBooks.isEmpty {
                         aiCreationEmptyCard
-                    } else {
+                    } else if createdBooksTotal > 0 {
                         aiCreationCompactBanner
                         if isSourceChooser { filterBar }
                         if expandedFilters || !isSourceChooser { filters }
@@ -422,6 +447,12 @@ struct ReadAlongShelf<Creation: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .onAppear(perform: refreshPersonal)
+        .onChange(of: store.family?.profileID) { selectedPersonal = nil; refreshPersonal() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            refreshPersonal()
+        }
+        .sheet(item: $selectedPersonal, onDismiss: refreshPersonal) { SampleReader(book: $0, store: store, autoplay: true) }
         .navigationDestination(item: $creationTopic) { topic in
             ReadAlongCreationHub(store: store, suggestedTopic: topic)
         }
