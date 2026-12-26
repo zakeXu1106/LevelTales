@@ -224,7 +224,16 @@ struct CottageSample: Identifiable {
     }
     var personalID: String { originalID == "trip" ? "moon-letter" : "personal-" + originalID }
     var topic: String { FamilyScenario.all.first { $0.id == originalID }?.title ?? "" }
-    var cover: String { id == "moon-letter" ? image(3) : "\(directory)/cover.jpg" }
+    var cover: String {
+        guard personalHero != nil else { return "\(directory)/cover.jpg" }
+        switch originalID {
+        case "trip": return image(3)
+        case "brush": return image(5)
+        case "share": return image(10)
+        case "sleep": return image(11)
+        default: return image(0)
+        }
+    }
     func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
     func audioPath(for pageIndex: Int) -> String {
         "\(directory)/audio/\(String(format: "%02d", pageIndex + 1)).m4a"
@@ -503,7 +512,6 @@ extension CottageSample {
         personalHero = letter
         if original.id != "trip" {
             title = letter.name + " · " + original.title
-            directory = original.directory
             let hero: String
             let prompts: [String]
             switch original.id {
@@ -529,10 +537,34 @@ extension CottageSample {
                 hero = "桃桃"
                 prompts = ["轻轻说：“我也想有一小会儿，只属于我们。”", "把书页按住：“先帮小兔子记住这里。”", "也跟着跳过了那条大河。"]
             }
+            let sourcePortrait = hero == "芽芽" ? 0 : (hero == "桃桃" ? 1 : 2)
+            directory = original.directory + (letter.portrait == sourcePortrait ? "" : "/cast\(letter.portrait)")
             func rewrite(_ line: String) -> String {
-                let source = original.id == "share" && letter.name == "桃桃"
-                    ? line.replacingOccurrences(of: "桃桃", with: "小桃子") : line
-                return source.replacingOccurrences(of: hero, with: letter.name)
+                var text = line
+                if original.id == "share" {
+                    let copilot = letter.portrait == 1 ? "芽芽" : "桃桃"
+                    let friend = letter.name == copilot ? "小伙伴" : copilot
+                    // Split first so swapping the two names never renames both children.
+                    if letter.portrait == 1 {
+                        text = text.replacingOccurrences(of: "他们", with: "两个人")
+                            .replacingOccurrences(of: "他", with: "她")
+                            .replacingOccurrences(of: "她绕着", with: "他绕着")
+                    }
+                    return text.components(separatedBy: hero).map {
+                        $0.replacingOccurrences(of: "桃桃", with: friend)
+                    }.joined(separator: letter.name)
+                }
+                if hero == "桃桃", letter.portrait != 1 {
+                    text = text.replacingOccurrences(of: "她", with: "他")
+                } else if hero != "桃桃", letter.portrait == 1 {
+                    text = text.replacingOccurrences(of: "他", with: "她")
+                }
+                if original.id == "school", letter.portrait != 0 {
+                    text = text.replacingOccurrences(of: "小帽子上的两片叶子",
+                        with: letter.portrait == 1 ? "头上的发带" : "帽尖上的星星")
+                        .replacingOccurrences(of: "小皮鞋", with: "小鞋子")
+                }
+                return text.replacingOccurrences(of: hero, with: letter.name)
             }
             var quiz = original.questions.mapValues(rewrite)
             if let interest = letter.interest {

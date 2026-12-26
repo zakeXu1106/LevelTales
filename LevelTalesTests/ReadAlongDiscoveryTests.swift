@@ -778,6 +778,30 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(Set(CottageSample.collection.map(\.goodnightPrompt)).count, 8)
     }
 
+    func testEachFamilyPageHasThreeIllustratedLeads() throws {
+        XCTAssertEqual(CottageSample.collection.count, 8)
+        for source in CottageSample.collection {
+            let books = (0...2).map { index in
+                source.personalized(MoonLetter(look: CottageWardrobe(portrait: index),
+                    nickname: ["芽芽", "桃桃", "月宝"][index], interests: []))
+            }
+            for book in books {
+                XCTAssertEqual(book.lines.count, 16)
+                XCTAssertNotNil(ReadAlongBook.media(book.cover))
+            }
+            for page in 0..<16 {
+                let variants = try books.map { book in
+                    try Data(contentsOf: XCTUnwrap(ReadAlongBook.media(book.image(page))))
+                }
+                XCTAssertEqual(Set(variants).count, 3, "\(source.id) page \(page + 1)")
+            }
+            if source.id == "share" {
+                XCTAssertTrue(books[1].lines[0].hasPrefix("桃桃"))
+                XCTAssertTrue(books[1].lines[1].hasPrefix("芽芽抱着小白兔"))
+            }
+        }
+    }
+
     func testPersonalFamilyLibrary() throws {
         let prefs = ReadAlongLocalPreferences(profile: UUID())
         defer { prefs.clear() }

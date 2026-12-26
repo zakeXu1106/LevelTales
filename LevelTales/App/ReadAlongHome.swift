@@ -1082,7 +1082,7 @@ struct FamilyPersonalSetup: View {
                         CottagePortrait(portrait: letter.portrait, size: 50, hat: letter.hat)
                         Text(look.storyCastDescription)
                     }
-                    Text(original.id == "trip" ? "按主角切换预绘插画，服饰跟随剧情。使用本机朗读。" : "昵称写进故事，头像和伙伴随书展示。保留原版场景插画，使用本机朗读。")
+                    Text("全书 16 页跟随所选主角，采用故事固定穿搭。昵称写进故事，使用本机朗读。")
                         .font(.footnote)
                     Text("每个主题保留一本。小名在本机沿用，晚安录音由当前档案共用，可选择播放范围。")
                         .font(.footnote)
