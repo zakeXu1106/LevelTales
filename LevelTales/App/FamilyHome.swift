@@ -443,13 +443,14 @@ struct FamilyHome: View {
     }
 }
 
-private struct FamilyClosingSettings: View {
+struct FamilyClosingSettings: View {
     let preferences: ReadAlongLocalPreferences
     @EnvironmentObject private var parent: ParentSession
     @Environment(\.scenePhase) private var phase
     @State private var choice = "off"
     @State private var breeze = false
     @State private var consent = false
+    @State private var schedule = "all"
     @State private var hasClip = false
     @State private var message = ""
     @State private var recorder: AVAudioRecorder?
@@ -466,6 +467,17 @@ private struct FamilyClosingSettings: View {
                     if !ProductScope.current.localPreview { Text("已授权的家人旁白").tag("family") }
                 }
                 Text("只在自然播完时说晚安。定时结束、打断或所选声音不可用时保持安静。").font(.footnote)
+            }
+            if choice == "local" && hasClip {
+                Section("这句晚安什么时候播放？") {
+                    Picker("播放范围", selection: $schedule) {
+                        Text("每晚").tag("all")
+                        Text("仅今晚 · 到早上六点").tag("tonight")
+                        Text("仅《月亮口袋》").tag("moon-letter")
+                    }
+                    Text("家庭故事请打开护眼夜读，其他绘本请用睡前模式。整本自然播完才会播放。")
+                        .font(.footnote)
+                }
             }
             Section("录一句晚安 · 5 至 30 秒") {
                 Toggle("我同意录下自己的声音，仅存本机，随时可删", isOn: $consent)
@@ -495,14 +507,34 @@ private struct FamilyClosingSettings: View {
         .navigationTitle("家的声音")
         .onAppear {
             hasClip = FileManager.default.fileExists(atPath: preferences.goodnightFile.path)
+            let scope = preferences.closingScope
+            schedule = ["all", "moon-letter"].contains(scope) ? scope : "tonight"
             choice = preferences.closingVoice
+            if choice == "local" && (!hasClip || (schedule == "tonight" && !preferences.permitsLocalEnding(for: nil))) {
+                choice = "off"
+            }
             breeze = preferences.ambience
         }
-        .onChange(of: choice) { preferences.closingVoice = choice }
+        .onChange(of: choice) {
+            preferences.closingVoice = choice
+            if choice == "local" { applySchedule() }
+        }
+        .onChange(of: schedule) {
+            if choice == "local" { applySchedule() }
+        }
         .onChange(of: breeze) { preferences.ambience = breeze }
         .onDisappear { cleanUp() }
         .onChange(of: phase) { if phase == .background { cleanUp() } }
         .onChange(of: parent.isOpen) { if !parent.isOpen { cleanUp() } }
+    }
+
+    private func applySchedule() {
+        if schedule == "tonight",
+           let end = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 6, minute: 0), matchingPolicy: .nextTime) {
+            preferences.closingScope = String(end.timeIntervalSince1970)
+        } else {
+            preferences.closingScope = schedule
+        }
     }
 
     private func start() {

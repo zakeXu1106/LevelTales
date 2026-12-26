@@ -274,6 +274,8 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
+        preferences.removeObject(forKey: activityKey + ".familyBookmarks")
+        preferences.removeObject(forKey: activityKey + ".moonLetter")
         try? FileManager.default.removeItem(at: goodnightFile)
         preferences.removeObject(forKey: "preview.interests." + profile.uuidString)
         preferences.removeObject(forKey: activityKey + ".tags")
@@ -281,6 +283,7 @@ struct ReadAlongLocalPreferences {
         preferences.removeObject(forKey: activityKey + ".heroName")
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
+        preferences.removeObject(forKey: activityKey + ".closingScope")
         for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".look5", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
@@ -425,7 +428,7 @@ struct ReadAlongActivity: Codable {
     }
 
     mutating func record(book: UUID, revision: UUID, page: Int, pageCount: Int, from: Double, to: Double,
-                         now: Date = .now, title: String? = nil, quiet: Bool = false) -> Bool {
+                         now: Date = .now, title: String? = nil, quiet: Bool = false, minimumCoverage: Double = 0.95) -> Bool {
         guard (0..<max(0, pageCount)).contains(page), from.isFinite, to.isFinite, from < to else { return false }
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: now)
@@ -437,7 +440,7 @@ struct ReadAlongActivity: Codable {
         if recentDays[book]?.contains(day) != true { recentDays[book, default: []].append(day) }
         guard completions?[book]?.contains(day) != true else { return false }
         coverage[revision, default: ReadAlongCoverage()].add(page: page, from: from, to: to)
-        guard coverage[revision, default: ReadAlongCoverage()].fraction(pageCount: pageCount) >= 0.95 else { return false }
+        guard coverage[revision, default: ReadAlongCoverage()].fraction(pageCount: pageCount) >= minimumCoverage else { return false }
         let oldCount = starCount
         if completions == nil { completions = [:] }
         completions?[book, default: []].append(day)
@@ -795,6 +798,22 @@ extension ReadAlongLocalPreferences {
         get { preferences.bool(forKey: activityKey + ".breeze") }
         nonmutating set { preferences.set(newValue, forKey: activityKey + ".breeze") }
     }
+    var closingScope: String {
+        get { preferences.string(forKey: activityKey + ".closingScope") ?? "all" }
+        nonmutating set { preferences.set(newValue, forKey: activityKey + ".closingScope") }
+    }
+
+    func permitsLocalEnding(for sample: String?, at date: Date = .now) -> Bool {
+        guard closingVoice == "local" else { return false }
+        switch closingScope {
+        case "all": return true
+        case "moon-letter": return sample == "moon-letter"
+        default:
+            guard let end = TimeInterval(closingScope) else { return false }
+            return date.timeIntervalSince1970 < end
+        }
+    }
+
     var closingVoice: String {
         get { preferences.string(forKey: activityKey + ".ending") ?? "off" }
         nonmutating set { preferences.set(newValue, forKey: activityKey + ".ending") }

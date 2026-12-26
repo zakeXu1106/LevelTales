@@ -526,3 +526,27 @@ class DressUpTests(TestCase):
                 self.assertNotIn("sticker", joined.lower())
                 stories._validate_text(pages, brief, family_story.SCENES["brush"]["en" if lang == "en" else "zh"])
 
+
+class CuratedIdeaTests(TestCase):
+    def test_all_story_formats(self):
+        self.assertEqual(len(family_story.IDEAS), 8)
+        for key, ideas in family_story.IDEAS.items():
+            self.assertEqual(len(ideas), 3)
+            for language in ("zh-Hans", "en"):
+                for count in (8, 12, 16):
+                    outlines = set()
+                    for i in range(3):
+                        brief = stories._brief(dict(theme=key, template=key, portrait=1, idea=i,
+                            language=language, pageCount=count, character="Alex", companion="turtle"))
+                        pages = family_story.outline(brief)
+                        self.assertNotIn("@", "".join(pages))
+                        self.assertEqual(len(pages), count)
+                        stories._plan_pages({"pages": pages}, brief)
+                        outlines.add(tuple(pages))
+                    self.assertEqual(len(outlines), 3)
+
+    def test_invalid_option_does_not_change_topic(self):
+        for index in (-1, 3, True, "1"):
+            with self.assertRaises(core.APIError):
+                stories._brief(dict(theme="trip", template="trip", portrait=1,
+                                    language="en", pageCount=12, idea=index))

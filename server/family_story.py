@@ -8,6 +8,15 @@ from . import core
 ROOT = Path(__file__).resolve().parents[1] / "LevelTales/ReadAlongMedia/Family"
 FIT = json.loads((ROOT.parent / "Cottage" / "fit4.json").read_text())
 SCENES = {item["id"]: item for item in json.loads((ROOT / "stories.json").read_text())}
+IDEAS = {key: [item] for key, item in SCENES.items()}
+for item in json.loads((ROOT / "ideas.json").read_text()):
+    IDEAS[item["id"]].append(item)
+
+
+def selected_idea(brief):
+    return IDEAS[brief["template"]][brief.get("idea", 0)]
+
+
 LOOKS = ("Yaya, chestnut waves, two-leaf sprout, sage overalls", "Taotao, twin flower buns, peach embroidered dress", "Yuebao, wavy brown hair, lavender moon pajamas")
 SECOND_LOOKS = ("side-swept black hair, green sprout, jade jacket", "twin buns with flowers, red jacket", "black bob with hair clips, blue jacket")
 LEGACY_LOOKS = ("short dark hair, orange shirt", "brown twin buns, teal shirt", "dark curls, purple shirt")
@@ -203,6 +212,11 @@ def configure(options, body):
     if (not isinstance(key, str) or key not in SCENES or type(kid) != int
             or kid not in range(len(LOOKS)) or options["pageCount"] not in (8, 12, 16)):
         raise core.APIError(422, "invalid_family_template")
+    if "idea" in body:
+        idea = body["idea"]
+        if type(idea) is not int or idea not in range(len(IDEAS[key])):
+            raise core.APIError(422, "invalid_family_template")
+        options["idea"] = idea
     interests = body.get("interests", [])
     if (not isinstance(interests, list) or len(interests) > 3 or
             any(tag not in INTEREST_PROPS for tag in interests)):
@@ -241,18 +255,22 @@ def configure(options, body):
 def outline(brief):
     english = brief["language"] == "en"
     name = brief.get("character") or ("Sunny" if english else "小芽")
-    lines = SCENES[brief["template"]]["english" if english else "chinese"]
+    lines = selected_idea(brief)["english" if english else "chinese"]
     n = brief["pageCount"]
     motif = brief.get("motif", 0)
     friend_id = selected_companion(brief)
     comp = COMPANIONS.get(friend_id) if friend_id else None
     pal = (["Bear", "Fox", "Bunny", "Otter", "Dino", "Panda"] if english else
            ["小熊", "小狐狸", "小兔子", "海獭", "小恐龙", "熊猫"])[motif % 6]
-    bridges = SCENES[brief["template"]]["extraEnglish" if english else "extraChinese"]
+    bridges = selected_idea(brief)["extraEnglish" if english else "extraChinese"]
     tags = brief.get("interests", [])
     pages = []
     for i, line in enumerate(lines):
         text = line.replace("@", name)
+        separate = n == 16 or (n == 12 and i % 2 == 0)
+        detail = bridges[i].replace("@", name)
+        if brief.get("idea") and not separate:
+            text += (" " if english else "") + detail
         if tags and i == 0:
             prop_zh, prop_en = INTEREST_PROPS[tags[0]]
             text += (" " + prop_en) if english else prop_zh
@@ -280,8 +298,8 @@ def outline(brief):
         if i == 0 and brief.get("previousStory"):
             text = ("The next morning, a new adventure began. " if english else "第二天，又有了新故事。") + text
         pages.append(text)
-        if n == 16 or (n == 12 and i % 2 == 0):
-            pages.append(bridges[i])
+        if separate:
+            pages.append(detail)
     return pages
 
 

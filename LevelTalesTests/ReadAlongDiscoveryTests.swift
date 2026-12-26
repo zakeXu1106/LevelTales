@@ -692,6 +692,15 @@ extension ReadAlongDiscoveryTests {
         let today = Calendar.current.startOfDay(for: Date())
         let first = try XCTUnwrap(CottageSample.collection.first)
         let second = CottageSample.collection[1]
+        let progress = ReadAlongLocalPreferences(profile: profile, preferences: defaults)
+        var bookmark = FamilyBookmark()
+        bookmark.visit(15, count: 16, qualified: true)
+        progress.familyBookmarks[first.id] = bookmark
+        XCTAssertFalse(SampleCompletionRecorder.recordCompletion(
+            sampleID: first.id, title: first.title, profile: profile, now: today, preferences: defaults))
+        for i in 0..<14 { bookmark.visit(i, count: 16, qualified: true) }
+        progress.familyBookmarks[first.id] = bookmark
+        progress.familyBookmarks[second.id] = bookmark
 
         XCTAssertTrue(SampleCompletionRecorder.recordCompletion(
             sampleID: first.id,
@@ -732,5 +741,100 @@ extension ReadAlongDiscoveryTests {
         let otherPrefs = ReadAlongLocalPreferences(profile: otherProfile, preferences: defaults)
         XCTAssertEqual(otherPrefs.activity.starCount, 0)
         XCTAssertTrue(otherPrefs.coReading.counts.isEmpty)
+    }
+}
+
+extension ReadAlongDiscoveryTests {
+    func testFamilyResumeAndHonestCompletion() {
+        var mark = FamilyBookmark()
+        for i in 0..<16 { mark.visit(i, count: 16, qualified: false) }
+        XCTAssertFalse(mark.complete)
+        for _ in 0..<20 { mark.visit(15, count: 16, qualified: true) }
+        XCTAssertFalse(mark.complete)
+        for i in 0..<13 { mark.visit(i, count: 16, qualified: true) }
+        XCTAssertFalse(mark.complete)
+        mark.visit(13, count: 16, qualified: true)
+        XCTAssertTrue(mark.complete)
+        mark.visit(0, count: 16, qualified: false)
+        XCTAssertFalse(mark.complete)
+        XCTAssertTrue(mark.read.isEmpty)
+        for i in 0..<15 { mark.visit(i, count: 16, qualified: true) }
+        XCTAssertFalse(mark.complete)
+    }
+
+    func testMoonLetterFrozenPortraitAndLocalPrivacy() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        var images = Set<Data>()
+        for portrait in 0...2 {
+            var look = CottageWardrobe(portrait: portrait)
+            look.worn["伙伴"] = "turtle"
+            let letter = MoonLetter(look: look, nickname: "小米", interests: ["太空"])
+            prefs.moonLetter = letter
+            look.portrait = (portrait + 1) % 3
+            prefs.outfit = look
+            let book = try XCTUnwrap(prefs.moonLetter?.book)
+            XCTAssertEqual(book.lines.count, 16)
+            XCTAssertFalse(book.hasRecordedAudio)
+            XCTAssertNil(book.audioURL(for: 0))
+            XCTAssertTrue(book.lines[0].contains("小米"))
+            XCTAssertTrue(book.lines[11].contains("太空"))
+            XCTAssertEqual(book.storyFriend, "turtle")
+            XCTAssertTrue(book.lines[10].contains("小乌龟"))
+            for n in book.lines.indices {
+                let path = try XCTUnwrap(ReadAlongBook.media(book.image(n)))
+                XCTAssertTrue(images.insert(try Data(contentsOf: path)).inserted)
+            }
+            XCTAssertNil(prefs.familyBookmarks[book.id])
+            var mark = FamilyBookmark()
+            mark.visit(8, count: 16, qualified: false)
+            prefs.familyBookmarks[book.id] = mark
+            XCTAssertEqual(prefs.familyBookmarks[book.id]?.page, 8)
+        }
+        XCTAssertEqual(images.count, 48)
+        prefs.clear()
+        XCTAssertNil(prefs.moonLetter)
+        XCTAssertTrue(prefs.familyBookmarks.isEmpty)
+    }
+
+    func testAllFamilyIdeasAndLanguages() {
+        XCTAssertEqual(FamilyScenario.all.count, 8)
+        for scenario in FamilyScenario.all {
+            XCTAssertEqual(Set(scenario.ideas.map(\.zh)).count, 3)
+            XCTAssertEqual(Set(scenario.ideas.map(\.en)).count, 3)
+            for idea in scenario.ideas {
+                for lines in [idea.chinese, idea.english, idea.extraChinese, idea.extraEnglish] {
+                    XCTAssertEqual(lines.count, 8)
+                    XCTAssertFalse(lines.contains(""))
+                }
+                #if DEBUG
+                for english in [false, true] {
+                    for count in [8, 12, 16] {
+                        let story = PreviewStory(scenario: idea, english: english, portrait: 1, count: count, companionID: "turtle")
+                        XCTAssertEqual(story.pages.count, count)
+                        XCTAssertFalse(story.pages.contains { $0.text.contains("@") || $0.text.isEmpty })
+                        XCTAssertEqual(story.companion.id, "turtle")
+                    }
+                }
+                #endif
+            }
+        }
+    }
+}
+
+extension ReadAlongDiscoveryTests {
+    func testGoodnightScopeAndExpiry() {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        XCTAssertFalse(prefs.permitsLocalEnding(for: nil))
+        prefs.closingVoice = "local"
+        XCTAssertTrue(prefs.permitsLocalEnding(for: nil))
+        prefs.closingScope = "moon-letter"
+        XCTAssertTrue(prefs.permitsLocalEnding(for: "moon-letter"))
+        XCTAssertFalse(prefs.permitsLocalEnding(for: "trip"))
+        XCTAssertFalse(prefs.permitsLocalEnding(for: nil))
+        prefs.closingScope = "10000"
+        XCTAssertTrue(prefs.permitsLocalEnding(for: "trip", at: Date(timeIntervalSince1970: 9999)))
+        XCTAssertFalse(prefs.permitsLocalEnding(for: "trip", at: Date(timeIntervalSince1970: 10000)))
     }
 }

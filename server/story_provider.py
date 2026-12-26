@@ -24,7 +24,7 @@ class MockStoryProvider:
     def write(self, brief):
         if "template" in brief:
             key = "en" if brief["language"] == "en" else "zh"
-            return {"title": family.SCENES[brief["template"]][key], "anchor": family.LOOKS[brief["portrait"]],
+            return {"title": family.selected_idea(brief)[key], "anchor": family.LOOKS[brief["portrait"]],
                     "pages": brief.get("outline") or family.outline(brief)}
         english = brief["language"] == "en"
         pages = ([
@@ -126,10 +126,14 @@ class DashScopeStoryProvider:
             conn.close()
 
     def outline(self, brief):
+        if "idea" in brief and "template" in brief:
+            selected = family.selected_idea(brief)
+            language = "en" if brief["language"] == "en" else "zh"
+            brief = dict(brief, storySeed={"title": selected[language], "beats": family.outline(brief)})
         result = self._write_json(
             brief,
             "Create an outline for an original gentle picture book for the requested ageBand in months (72+ means six and up). "
-            "Keep the parenting goal, use a different setting, plot and resolution from previous outlines. "
+            "Preserve the goal and selected storySeed when provided. Vary the action and resolution from previous outlines. "
             "Weave any requested interests naturally into story props, settings, or interactive plot moments—never as a sticker on clothes. "
             "When a companion object is provided, make that named companion an active story partner who helps advance the plot in line with its personality, and keep its appearance consistent with the reference without replacing it with another animal. "
             "If a prequel is supplied, echo one concrete detail from its ending, then tell a self-contained new episode. "

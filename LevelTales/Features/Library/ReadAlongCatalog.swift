@@ -163,6 +163,13 @@ struct FamilyScenario: Decodable, Identifiable {
     let chinese, english: [String]
     let extraChinese, extraEnglish: [String]
 
+    static let alternativeIdeas: [Self] = {
+        guard let url = ReadAlongBook.media("Family/ideas.json"), let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+    }()
+
+    var ideas: [Self] { [self] + Self.alternativeIdeas.filter { $0.id == id } }
+
     static let all: [Self] = {
         guard let file = ReadAlongBook.media("Family/stories.json"),
               let data = try? Data(contentsOf: file) else { return [] }
@@ -189,6 +196,7 @@ struct CottageSample: Identifiable {
     let lines: [String]
     let questions: [Int: String]
     private let directory: String
+    private(set) var storyFriend: String? = nil
 
     private init(_ id: String, _ folder: String, _ title: String, _ questions: [Int: String]) {
         self.id = id
@@ -201,22 +209,27 @@ struct CottageSample: Identifiable {
     }
 
     var topic: String { FamilyScenario.all.first { $0.id == id }?.title ?? "" }
-    var cover: String { "\(directory)/cover.jpg" }
+    var cover: String { id == "moon-letter" ? image(3) : "\(directory)/cover.jpg" }
     func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
     func audioPath(for pageIndex: Int) -> String {
         "\(directory)/audio/\(String(format: "%02d", pageIndex + 1)).m4a"
     }
     func audioURL(for pageIndex: Int, in bundle: Bundle = .main) -> URL? {
-        guard pageIndex >= 0 else { return nil }
+        guard id != "moon-letter", lines.indices.contains(pageIndex) else { return nil }
         let path = audioPath(for: pageIndex)
         if let url = ReadAlongBook.media(path, in: bundle) { return url }
+        #if canImport(Darwin)
         guard bundle == .main else { return nil }
         for candidate in Bundle.allBundles where candidate != .main {
             if let url = ReadAlongBook.media(path, in: candidate) { return url }
         }
+        #endif
         return nil
     }
-    var hasRecordedAudio: Bool { audioURL(for: 0) != nil }
+    private static let recordedIDs = Set(collection.filter { book in
+        !book.lines.isEmpty && book.lines.indices.allSatisfy { book.audioURL(for: $0) != nil }
+    }.map(\.id))
+    var hasRecordedAudio: Bool { Self.recordedIDs.contains(id) }
     var narrationLabel: String { hasRecordedAudio ? "AI 朗读" : "本机朗读" }
     func question(_ page: Int) -> String? { questions[page] }
 
@@ -246,5 +259,261 @@ struct CottageSample: Identifiable {
         let expected = 230 * Double(spoken) / Double(total)
         let delta = Float((elapsed / expected - 1) * 0.07)
         return min(0.48, max(0.35, current + min(0.012, max(-0.012, delta))))
+    }
+}
+
+enum SampleAmbienceMode: String, CaseIterable, Identifiable, Sendable {
+    case off
+    case breeze
+    case rain
+    case lullaby
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "无氛围音"
+        case .breeze: "晚安微风"
+        case .rain: "温柔小雨"
+        case .lullaby: "摇篮风铃"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .off: "关闭"
+        case .breeze: "微风"
+        case .rain: "小雨"
+        case .lullaby: "风铃"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .off: "speaker.slash"
+        case .breeze: "wind"
+        case .rain: "cloud.drizzle"
+        case .lullaby: "sparkles"
+        }
+    }
+
+    /// Subtle bedtime bed gain kept in 0.06–0.10 so narration remains effortless to hear.
+    var baseGain: Float {
+        switch self {
+        case .off: 0
+        case .breeze: 0.08
+        case .rain: 0.07
+        case .lullaby: 0.065
+        }
+    }
+
+    var isActive: Bool { self != .off }
+}
+
+enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
+    case listen
+    case parentRead
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .listen: "听朗读"
+        case .parentRead: "爸妈亲读"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .listen: "headphones"
+        case .parentRead: "person.2.fill"
+        }
+    }
+}
+
+enum SampleReaderDefaults {
+    /// Evening window 20:30–06:00 defaults to eye-care night reading.
+    static func isDefaultNightReading(minuteOfDay: Int) -> Bool {
+        let normalized = ((minuteOfDay % 1440) + 1440) % 1440
+        return normalized >= 20 * 60 + 30 || normalized < 6 * 60
+    }
+
+    static func isDefaultNightReading(date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return isDefaultNightReading(minuteOfDay: (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+    }
+}
+
+enum SampleCompletionRecorder {
+    /// Stable deterministic UUID per CottageSample.id so stars and companionship history persist reliably.
+    static func bookID(for sampleID: String) -> UUID {
+        let input = Array(("leveltales.familySample." + sampleID).utf8)
+        var bytes = [UInt8](repeating: 0, count: 16)
+        var h1: UInt64 = 0xcbf29ce484222325
+        var h2: UInt64 = 0x100000001b3
+        for byte in input {
+            h1 ^= UInt64(byte)
+            h1 = h1 &* 0x100000001b3
+            h2 = (h2 &* 31) &+ UInt64(byte) &+ 0x9e3779b97f4a7c15
+        }
+        for i in 0..<8 {
+            bytes[i] = UInt8((h1 >> (i * 8)) & 0xff)
+            bytes[8 + i] = UInt8((h2 >> (i * 8)) & 0xff)
+        }
+        bytes[6] = (bytes[6] & 0x0f) | 0x50
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    @discardableResult
+    static func recordCompletion(
+        sampleID: String,
+        title: String,
+        profile: UUID,
+        quiet: Bool = false,
+        now: Date = .now,
+        preferences: UserDefaults = .standard
+    ) -> Bool {
+        let id = bookID(for: sampleID)
+        let local = ReadAlongLocalPreferences(profile: profile, preferences: preferences)
+        guard let mark = local.familyBookmarks[sampleID],
+              let sample = sampleID == "moon-letter" ? local.moonLetter?.book : CottageSample.collection.first(where: { $0.id == sampleID }),
+              mark.qualifies(count: sample.lines.count) else { return false }
+        var activity = local.activity
+        let last = sample.lines.count - 1
+        for index in mark.read where index != last {
+            activity.coverage[id, default: ReadAlongCoverage()].add(page: index, from: 0, to: 1)
+        }
+        let awarded = activity.record(
+            book: id, revision: id, page: last, pageCount: sample.lines.count,
+            from: 0, to: 1, now: now, title: title, quiet: quiet, minimumCoverage: 0.90
+        )
+        activity.coverage.removeValue(forKey: id)
+        local.activity = activity
+        var coReading = local.coReading
+        coReading.finish(id, at: now)
+        local.coReading = coReading
+        return awarded
+    }
+}
+
+struct FamilyBookmark: Codable, Equatable {
+    var page = 0
+    var read = Set<Int>()
+    var updated = Date.distantPast
+    var complete = false
+
+    mutating func visit(_ index: Int, count: Int, qualified: Bool, now: Date = .now) {
+        guard (0..<count).contains(index) else { return }
+        if complete && index != page { read.removeAll(); complete = false }
+        updated = now
+        page = index
+        if qualified { read.insert(index) }
+        complete = qualifies(count: count)
+    }
+
+    func qualifies(count: Int) -> Bool {
+        count > 0 && read.contains(count - 1) && read.filter { (0..<count).contains($0) }.count * 10 >= count * 9
+    }
+}
+
+extension ReadAlongLocalPreferences {
+    var familyBookmarks: [String: FamilyBookmark] {
+        get {
+            guard let data = preferences.data(forKey: activityKey + ".familyBookmarks") else { return [:] }
+            return (try? JSONDecoder().decode([String: FamilyBookmark].self, from: data)) ?? [:]
+        }
+        nonmutating set {
+            preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".familyBookmarks")
+        }
+    }
+}
+
+/// A parent-confirmed snapshot. Changing the wardrobe never rewrites a saved book.
+struct MoonLetter: Codable, Equatable {
+    let portrait: Int
+    let name: String
+    let companion: String?
+    let interest: String?
+
+    init(look: CottageWardrobe, nickname: String, interests: [String]) {
+        portrait = (0...2).contains(look.portrait) ? look.portrait : 0
+        let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        name = trimmed.isEmpty ? look.heroName(english: false) : String(trimmed.prefix(12))
+        companion = look.worn["伙伴"]
+        interest = interests.first
+    }
+
+    var beats: [Int: String] {
+        switch companion {
+        case "turtle":
+            return [3: "小乌龟缩进壳里，又探出头来。原来，一句话也能藏起来呀！",
+                    10: "小乌龟说：“咱们慢慢听，像我走路那么慢。”",
+                    14: "小乌龟慢慢数到三，晚安飞过了屋顶。"]
+        case "bear":
+            return [3: "小熊把爸爸的晚安抱了个满怀。",
+                    10: "小熊也想爸爸了。两个好朋友抱了好一会儿，想起了那句悄悄话。",
+                    14: "小熊把两只胳膊张得大大的，送去一个会飞的拥抱。"]
+        case "bird":
+            return [3: "小黄鸟歪着头，想学一句特别的晚安。",
+                    10: "小黄鸟哼了两个音。啊，爸爸的晚安也是这样，先高，再低。",
+                    14: "小黄鸟把晚安唱给风听，请风捎到远方。"]
+        case "bunnyPal":
+            return [3: "月光兔摸摸怀里的小月亮：“我也有一个口袋！”",
+                    10: "月光兔提醒说：“看不见的月亮，也可以画出来呀。”",
+                    14: "月光兔把两只耳朵弯成一颗心，送给远方的爸爸。"]
+        default: return [:]
+        }
+    }
+
+    var book: CottageSample? {
+        guard let original = CottageSample.collection.first(where: { $0.id == "trip" }),
+              original.lines.count == 16, (0...2).contains(portrait) else { return nil }
+        return CottageSample(letter: self, original: original)
+    }
+}
+
+extension CottageSample {
+    fileprivate init(letter: MoonLetter, original: Self) {
+        id = "moon-letter"
+        title = letter.name + "的月亮口袋"
+        directory = original.directory + (letter.portrait == 0 ? "" : "/cast\(letter.portrait)")
+        questions = original.questions
+        let beats = letter.beats
+        storyFriend = beats.isEmpty ? nil : letter.companion
+        lines = original.lines.enumerated().map { index, line in
+            var text = line.replacingOccurrences(of: "小嫩芽", with: "小月亮")
+                .replacingOccurrences(of: "他们", with: "两个人")
+                .replacingOccurrences(of: "他", with: letter.portrait == 1 ? "她" : "他")
+                .replacingOccurrences(of: "芽芽", with: letter.name)
+            if index == 11, let interest = letter.interest {
+                text += "明天，还要在月亮旁边画上最喜欢的" + interest + "。"
+            }
+            return text + (beats[index] ?? "")
+        }
+    }
+}
+
+extension ReadAlongLocalPreferences {
+    var moonLetter: MoonLetter? {
+        get {
+            guard let data = preferences.data(forKey: activityKey + ".moonLetter") else { return nil }
+            return try? JSONDecoder().decode(MoonLetter.self, from: data)
+        }
+        nonmutating set {
+            if newValue != moonLetter {
+                familyBookmarks.removeValue(forKey: "moon-letter")
+            }
+            if let newValue {
+                preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".moonLetter")
+            } else {
+                preferences.removeObject(forKey: activityKey + ".moonLetter")
+            }
+        }
     }
 }

@@ -114,6 +114,8 @@ struct PreviewStory {
     let source: ReadAlongBook
     let pages: [Page]
     let companion: Companion
+    var ideaIndex = 0
+    var partnerIndex = 0
 
     init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0,
          companionID: String? = nil, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
@@ -126,7 +128,12 @@ struct PreviewStory {
         var lines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: hero)
         }
-        let details = english ? scenario.extraEnglish : scenario.extraChinese
+        let details = (english ? scenario.extraEnglish : scenario.extraChinese).map { $0.replacingOccurrences(of: "@", with: hero) }
+        if FamilyScenario.alternativeIdeas.contains(where: { $0.zh == scenario.zh }) {
+            for i in lines.indices where count == 8 || (count == 12 && !i.isMultiple(of: 2)) {
+                lines[i] += (english ? " " : "") + details[i]
+            }
+        }
         if let motif = interests.first, lines.indices.contains(1) {
             lines[1] += Self.interestDetail(for: motif, hero: hero, english: english)
         }
@@ -329,12 +336,14 @@ struct PreviewVoices: View {
 
 struct PreviewStoryStudio: View {
     @ObservedObject var store: LibraryStore
+    var suggestedTopic: String? = nil
     @ObservedObject private var voices = PreviewVoicesStore.shared
     @State private var language = ReadAlongLanguage.chinese
     @State private var scenario = ""
     @State private var length = 12
     @State private var interests = [String]()
     @State private var variant = 0
+    @State private var idea = 0
     @State private var history = [PreviewStory]()
     @State private var lengthInitialized = false
     @State private var look = CottageWardrobe()
@@ -367,10 +376,13 @@ struct PreviewStoryStudio: View {
         }
         .id(stepTitle)
         .onAppear {
+            if !lengthInitialized { scenario = suggestedTopic ?? "" }
             syncProfilePreferences(resetLength: !lengthInitialized)
             lengthInitialized = true
         }
         .onChange(of: store.family?.profileID) {
+            reset()
+            prequelID = nil
             syncProfilePreferences(resetLength: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
@@ -383,6 +395,7 @@ struct PreviewStoryStudio: View {
     }
 
     private func syncProfilePreferences(resetLength: Bool = false) {
+        guard story == nil else { return }
         if let profile = store.family?.profileID {
             let prefs = ReadAlongLocalPreferences(profile: profile)
             look = prefs.outfit
@@ -397,12 +410,14 @@ struct PreviewStoryStudio: View {
         if let story {
             history.insert(story, at: 0)
             history = Array(history.prefix(5))
-            variant += 1
         }
         let prequel = previousBooks.first(where: { $0.id == prequelID })
-        story = PreviewStory(scenario: choice, english: language == .english, portrait: look.portrait,
+        let ideas = choice.ideas
+        story = PreviewStory(scenario: ideas[idea % ideas.count], english: language == .english, portrait: look.portrait,
                              count: length, variant: variant, companionID: look.worn["伙伴"], interests: interests,
                              series: prequel.map { $0.seriesId ?? $0.id }, episode: prequel.map { ($0.episodeNo ?? 1) + 1 })
+        story?.ideaIndex = idea
+        story?.partnerIndex = variant
     }
 
     private var previousBooks: [LibraryBook] {
@@ -429,6 +444,7 @@ struct PreviewStoryStudio: View {
 
             StoryProfileSummary(look: dressed, interests: interests)
             FamilyChoices(selection: $scenario, english: language == .english)
+            StoryIdeaPicker(topic: scenario, english: language == .english, index: $idea)
             if !previousBooks.isEmpty {
                 Picker("续集体验", selection: $prequelID) {
                     Text("独立故事").tag(nil as UUID?)
@@ -495,7 +511,7 @@ struct PreviewStoryStudio: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("主角：\(look.heroName(english: language == .english))")
                         .font(.subheadline.bold())
-                    Text("出场伙伴：\(draft.companion.name(english: language == .english)) · 服装随故事场景自然搭配")
+                    Text("出场伙伴：\(draft.companion.name(english: language == .english)) · 本机示意沿用当前穿搭")
                         .font(.footnote).foregroundStyle(palette.secondary)
                 }
                 Spacer()
@@ -505,21 +521,41 @@ struct PreviewStoryStudio: View {
             Text(reviewing ? "确认后会加入本机体验书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
-                Button("换一个出场伙伴") { choose(choice) }.buttonStyle(.bordered)
+                HStack {
+                    Button("换个故事创意") {
+                        idea = (idea + 1) % choice.ideas.count
+                        choose(choice)
+                    }
+                    Button("换个伙伴") {
+                        variant = (variant + 1) % PreviewStory.companions.count
+                        choose(choice)
+                    }
+                }.buttonStyle(.bordered)
                 if !history.isEmpty {
                     Menu("找回之前的大纲") {
                         ForEach(history.indices, id: \.self) { i in
                             Button(history[i].companion.name(english: language == .english) + " · " + (history[i].pages.first?.text ?? "之前的故事")) {
                                 let old = history.remove(at: i)
                                 history.insert(draft, at: 0)
+                                idea = old.ideaIndex
+                                variant = old.partnerIndex
                                 story = old
                             }
                         }
                     }
                 }
             }
-            ForEach(draft.pages.indices, id: \.self) { index in
-                pageCard(draft.pages[index], index: index)
+            if reviewing {
+                ForEach(draft.pages.indices, id: \.self) { index in
+                    pageCard(draft.pages[index], index: index)
+                }
+            } else {
+                StoryOutlineSummary(pages: draft.pages.map(\.outline))
+                DisclosureGroup("查看完整大纲") {
+                    ForEach(draft.pages.indices, id: \.self) { index in
+                        pageCard(draft.pages[index], index: index)
+                    }
+                }
             }
             if reviewing {
                 Picker("旁白", selection: $narrator) {
@@ -575,6 +611,8 @@ struct PreviewStoryStudio: View {
         story = nil
         history = []
         variant = 0
+        idea = 0
+        syncProfilePreferences()
         shortPages = []
         reviewing = false
         message = nil

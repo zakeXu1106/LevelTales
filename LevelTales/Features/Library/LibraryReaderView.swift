@@ -804,7 +804,9 @@ struct LibraryReaderView: View {
         let preferences = ReadAlongLocalPreferences(profile: profile)
         let clip: Data?
         switch preferences.closingVoice {
-        case "local": clip = try? Data(contentsOf: preferences.goodnightFile)
+        case "local":
+            guard preferences.permitsLocalEnding(for: nil) else { return }
+            clip = try? Data(contentsOf: preferences.goodnightFile)
         case "family":
             guard let edition, !ProductScope.current.localPreview else { return }
             clip = try? await client.goodnight(edition: edition, page: page + 1)

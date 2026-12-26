@@ -403,6 +403,8 @@ def plan_worker(db, provider=None):
                 AND json_extract(brief,'$.template')=? ORDER BY rowid DESC LIMIT 5""",
                 (row["member"], row["id"], brief["template"])).fetchall()
             prior = [json.loads(item[0]) for item in prior]
+            if "idea" in brief and previous:
+                context["idea"] = (brief["idea"] + len(previous)) % len(family_story.IDEAS[brief["template"]])
             context.update(previous=(previous + prior)[:5], motif=(len(previous) + len(prior)) % 6)
             if row["provider"] == "fixture":
                 for i in range(6):

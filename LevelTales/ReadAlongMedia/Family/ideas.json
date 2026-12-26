@@ -1,0 +1,754 @@
+[
+  {
+    "id": "school",
+    "title": "第一次上幼儿园",
+    "icon": "backpack.fill",
+    "zh": "窗边的绿豆",
+    "en": "A Bean by the Window",
+    "chinese": [
+      "@带来一粒小绿豆。",
+      "妈妈要走了。",
+      "老师拿来一只杯子。",
+      "“想给它找个家吗？”",
+      "两个窗台都有太阳。",
+      "@把杯子放在左边。",
+      "放学了，绿豆还没发芽。",
+      "“明天再去看它吧。”"
+    ],
+    "english": [
+      "@ brought a bean to class.",
+      "Mum turned to go.",
+      "The teacher brought a cup.",
+      "“Shall we find it a home?”",
+      "Two windows caught the sun.",
+      "@ chose the left one.",
+      "No sprout yet at home time.",
+      "“Let's check tomorrow.”"
+    ],
+    "extraChinese": [
+      "它也头一回上学。",
+      "小手攥紧了绿豆。",
+      "里面铺着软棉花。",
+      "@点点头。",
+      "哪一个看得见大门呢？",
+      "正好看见妈妈挥手。",
+      "妈妈已经来接了。",
+      "@给小豆子留了一滴水。"
+    ],
+    "extraEnglish": [
+      "It was new here too.",
+      "A little fist closed around the bean.",
+      "It had a soft cotton bed.",
+      "@ nodded.",
+      "Which one faced the gate?",
+      "Mum waved from the gate.",
+      "But Mum was back.",
+      "@ left the bean a drop of water."
+    ]
+  },
+  {
+    "id": "school",
+    "title": "第一次上幼儿园",
+    "icon": "backpack.fill",
+    "zh": "咚咚暗号",
+    "en": "The Secret Knock",
+    "chinese": [
+      "@在教室门口停住了。",
+      "爸爸敲了两下门框。",
+      "门里也响了两声。",
+      "一只小手探了出来。",
+      "@也想试试。",
+      "“用另一只手呀！”",
+      "一人一下，咚咚咚。",
+      "下午爸爸来接。"
+    ],
+    "english": [
+      "@ stopped at the door.",
+      "Dad tapped the frame twice.",
+      "Two taps came back.",
+      "A small hand appeared.",
+      "@ wanted a turn.",
+      "“Try your other hand!”",
+      "They took turns drumming.",
+      "Dad came back that afternoon."
+    ],
+    "extraChinese": [
+      "里面一个人也不认识。",
+      "咚，咚。",
+      "是谁在回答？",
+      "手里握着一根鼓槌。",
+      "可是还想拉着爸爸。",
+      "小鼓递到了门边。",
+      "@转身和爸爸说再见。",
+      "两位小鼓手敲起了欢迎曲。"
+    ],
+    "extraEnglish": [
+      "Every face was new.",
+      "Knock, knock.",
+      "Who was there?",
+      "It held a drumstick.",
+      "But letting go was hard.",
+      "A drum came to the door.",
+      "@ turned to wave goodbye.",
+      "Two drummers played him a welcome."
+    ]
+  },
+  {
+    "id": "brush",
+    "title": "爱上刷牙",
+    "icon": "sparkles",
+    "zh": "恐龙的最后一颗牙",
+    "en": "Dino's Back Tooth",
+    "chinese": [
+      "@给恐龙玩偶刷牙。",
+      "前排亮了起来。",
+      "“你忘了我！”",
+      "@张大嘴照镜子。",
+      "牙刷爬上山坡。",
+      "“这里有点痒。”",
+      "准备好了，再出发。",
+      "“这次谁也没落下。”"
+    ],
+    "english": [
+      "@ brushed Dino's teeth.",
+      "The front row shone.",
+      "“You missed me!”",
+      "@ opened wide at the mirror.",
+      "The brush climbed up.",
+      "“That tickles.”",
+      "Ready to go again.",
+      "“Nobody got left out.”"
+    ],
+    "extraChinese": [
+      "它的嘴巴可真大！",
+      "后面却传来一声叹气。",
+      "最里面的牙躲在阴影里。",
+      "里面也有两排小山。",
+      "刷毛绕着小山画圆圈。",
+      "@举手，爸爸停了一下。",
+      "爸爸帮忙刷到最里面。",
+      "恐龙和@一起咧嘴笑。"
+    ],
+    "extraEnglish": [
+      "What a big mouth!",
+      "A sigh came from the back.",
+      "A back tooth hid in the shade.",
+      "Two rows of hills!",
+      "Its bristles traced tiny circles.",
+      "@ raised a hand and Dad paused.",
+      "Dad helped reach the very back.",
+      "Dino and @ grinned together."
+    ]
+  },
+  {
+    "id": "brush",
+    "title": "爱上刷牙",
+    "icon": "sparkles",
+    "zh": "镜子里的领队",
+    "en": "Follow My Brush",
+    "chinese": [
+      "@躲开了牙刷。",
+      "妈妈退后一步。",
+      "@歪歪脑袋。",
+      "两人各拿一把牙刷。",
+      "牙刷转着圈往右走。",
+      "“还有里面呢！”",
+      "换妈妈领队了。",
+      "两个人吐掉泡泡。"
+    ],
+    "english": [
+      "@ ducked away from the brush.",
+      "Mum took a step back.",
+      "@ tilted to one side.",
+      "Each picked up a brush.",
+      "Little circles to the right.",
+      "“Inside too!”",
+      "Mum took the lead.",
+      "They spat out the foam."
+    ],
+    "extraChinese": [
+      "今天不想被催。",
+      "“今天你来当领队？”",
+      "镜子里的妈妈也歪歪脑袋。",
+      "先从左边的小牙开始。",
+      "妈妈故意停在半路。",
+      "@指给妈妈看。",
+      "她帮忙把没刷到的地方刷干净。",
+      "镜子里多了两只白胡子猫。"
+    ],
+    "extraEnglish": [
+      "No more hurry, please.",
+      "“Will you lead today?”",
+      "Mum copied in the mirror.",
+      "Left side first.",
+      "Mum stopped halfway.",
+      "@ showed Mum where.",
+      "She helped clean the tricky spots.",
+      "Two cats with white whiskers!"
+    ]
+  },
+  {
+    "id": "sleep",
+    "title": "自己睡觉",
+    "icon": "moon.stars.fill",
+    "zh": "云朵旅馆",
+    "en": "The Cloud Hotel",
+    "chinese": [
+      "@的被窝变成了旅馆。",
+      "客人都睡了。",
+      "“我的云会不会飘走？”",
+      "妈妈送来一根看不见的绳子。",
+      "另一头在哪儿？",
+      "妈妈也捏了捏小手。",
+      "手慢慢松开了。",
+      "窗外的云飘远了。"
+    ],
+    "english": [
+      "The bed became a hotel.",
+      "All the guests slept.",
+      "“Will my cloud float away?”",
+      "Mum brought an invisible string.",
+      "Where was the other end?",
+      "Mum squeezed back.",
+      "Little fingers relaxed.",
+      "Clouds drifted past outside."
+    ],
+    "extraChinese": [
+      "一块枕头就是一朵云。",
+      "只有@还睁着眼睛。",
+      "脚趾紧紧勾住床单。",
+      "一头系在手心里。",
+      "@轻轻拉了拉。",
+      "“在这里呢。”",
+      "@听见妈妈在隔壁叠衣服。",
+      "床上的云稳稳地托住了梦。"
+    ],
+    "extraEnglish": [
+      "Each pillow was a cloud.",
+      "Only @ was wide awake.",
+      "Toes curled into the sheet.",
+      "One end rested in a palm.",
+      "@ gave a tiny tug.",
+      "“Right here.”",
+      "@ heard Mum folding clothes next door.",
+      "This one held a dream."
+    ]
+  },
+  {
+    "id": "sleep",
+    "title": "自己睡觉",
+    "icon": "moon.stars.fill",
+    "zh": "谁在厨房唱歌",
+    "en": "The Kitchen Choir",
+    "chinese": [
+      "灯一关，@听见嗡嗡声。",
+      "爸爸陪着走了一趟。",
+      "嘀嗒，嘀嗒。",
+      "@坐回床上。",
+      "床底下没有。",
+      "爸爸摸摸肚子笑了。",
+      "@闭眼指挥这支乐队。",
+      "最后谁在吹小号？"
+    ],
+    "english": [
+      "The lights went out.",
+      "Dad came along to look.",
+      "Tick, tock.",
+      "@ got back into bed.",
+      "Nothing under the bed.",
+      "Dad patted his tummy.",
+      "@ conducted with eyes closed.",
+      "Who played the last note?"
+    ],
+    "extraChinese": [
+      "厨房里藏着谁？",
+      "冰箱正在低声唱歌。",
+      "墙上的钟也想加入。",
+      "还有一阵呼噜噜。",
+      "门背后也没有。",
+      "“是我饿啦！”",
+      "声音一个比一个轻。",
+      "原来是一个小小的呼噜。"
+    ],
+    "extraEnglish": [
+      "@ heard a hum in the kitchen.",
+      "The fridge was humming.",
+      "The clock joined in.",
+      "What made that rumble?",
+      "Nothing behind the door.",
+      "“I'm hungry!”",
+      "Softer and softer.",
+      "A tiny sleepy snore."
+    ]
+  },
+  {
+    "id": "shot",
+    "title": "勇敢打针",
+    "icon": "heart.fill",
+    "zh": "吹走蒲公英",
+    "en": "A Puff of Wind",
+    "chinese": [
+      "@要去打针了。",
+      "窗外有朵蒲公英。",
+      "“我也想飞走。”",
+      "“你可以坐在我怀里。”",
+      "护士说可能会疼一下。",
+      "慢慢地吹一口气。",
+      "打完了，眼角湿湿的。",
+      "@朝小伞挥挥手。"
+    ],
+    "english": [
+      "It was vaccine day.",
+      "A dandelion stood outside.",
+      "“I wish I could fly away.”",
+      "“Sit with me.”",
+      "The nurse said it might sting.",
+      "One slow breath out.",
+      "All done, with watery eyes.",
+      "@ waved at the seeds."
+    ],
+    "extraChinese": [
+      "一路上都没说话。",
+      "风吹起一顶小伞。",
+      "@躲到妈妈身后。",
+      "妈妈留了个位置。",
+      "@想看窗外。",
+      "第二顶小伞飞了起来。",
+      "妈妈递来一张纸巾。",
+      "“我也找到自己的办法啦。”"
+    ],
+    "extraEnglish": [
+      "@ was quiet all the way.",
+      "One seed sailed away.",
+      "@ hid behind Mum.",
+      "Mum made room.",
+      "@ chose to look outside.",
+      "A second seed took flight.",
+      "Mum offered a tissue.",
+      "“I found my way too.”"
+    ]
+  },
+  {
+    "id": "shot",
+    "title": "勇敢打针",
+    "icon": "heart.fill",
+    "zh": "一双借来的手",
+    "en": "Hands to Borrow",
+    "chinese": [
+      "@在等候室坐立不安。",
+      "爸爸摊开手掌。",
+      "@用手指走迷宫。",
+      "轮到打针了。",
+      "“我害怕，可以握紧吗？”",
+      "护士先说了接下来要做什么。",
+      "有点疼，也有点想哭。",
+      "出门时爸爸问借多久。"
+    ],
+    "english": [
+      "@ wriggled in the waiting room.",
+      "Dad opened his palms.",
+      "@ traced a maze.",
+      "Time for the shot.",
+      "“I'm scared.",
+      "The nurse explained each step.",
+      "A sting and a tear.",
+      "“How long can you borrow them?”"
+    ],
+    "extraChinese": [
+      "两只手没地方放。",
+      "“要借我的手吗？”",
+      "从掌心走到指尖。",
+      "小手忽然走不动了。",
+      "爸爸点点头。",
+      "@一直握着爸爸。",
+      "小手还在大手里。",
+      "“借到回家吧。”"
+    ],
+    "extraEnglish": [
+      "What to do with these hands?",
+      "“Want to borrow my hands?”",
+      "From palm to fingertip.",
+      "The little fingers froze.",
+      "Can I squeeze?” Dad nodded.",
+      "@ held Dad tight.",
+      "The big hand stayed close.",
+      "“All the way home.”"
+    ]
+  },
+  {
+    "id": "trip",
+    "title": "爸爸出差",
+    "icon": "suitcase.fill",
+    "zh": "晚安邮局",
+    "en": "The Goodnight Post",
+    "chinese": [
+      "爸爸出差了。",
+      "@折了架纸飞机。",
+      "远方有多远呢？",
+      "手指翻山又过河。",
+      "“把声音寄过去吧。”",
+      "等了好一会儿。",
+      "睡前，手机叮了一声。",
+      "纸飞机停在枕头上。"
+    ],
+    "english": [
+      "Dad left on a trip.",
+      "@ folded a plane.",
+      "How far was far away?",
+      "A finger crossed rivers and hills.",
+      "“Let's send my voice.”",
+      "They waited a while.",
+      "A ping at bedtime.",
+      "The plane rested on a pillow."
+    ],
+    "extraChinese": [
+      "@有一句晚安没来得及说。",
+      "飞机只飞到门边。",
+      "妈妈拿来一张地图。",
+      "还是摸不到爸爸的脸。",
+      "@对着手机轻轻说晚安。",
+      "手机还是静悄悄的。",
+      "爸爸的晚安飞回来了！",
+      "明天它要送一句早安。"
+    ],
+    "extraEnglish": [
+      "@ forgot to say goodnight.",
+      "It only reached the door.",
+      "Mum unfolded a map.",
+      "But it couldn't touch Dad.",
+      "@ whispered into the phone.",
+      "The phone stayed quiet.",
+      "Dad's goodnight flew back!",
+      "Tomorrow it would carry good morning."
+    ]
+  },
+  {
+    "id": "trip",
+    "title": "爸爸出差",
+    "icon": "suitcase.fill",
+    "zh": "口袋里的两颗豆",
+    "en": "Two Little Beans",
+    "chinese": [
+      "爸爸要在外面睡两晚。",
+      "爸爸留下两颗大布豆。",
+      "第一晚，@抱着绿豆。",
+      "睡醒了，绿豆搬进篮子。",
+      "第二晚，@很想爸爸。",
+      "妈妈把黄豆顶在头上。",
+      "早晨，两颗豆团聚了。",
+      "@抱住爸爸。"
+    ],
+    "english": [
+      "Dad would be away two nights.",
+      "Dad left two big cloth beans.",
+      "@ hugged the green bean.",
+      "Green went into a basket at sunrise.",
+      "@ missed Dad that night.",
+      "Mum balanced Yellow on her head.",
+      "Both beans met at sunrise.",
+      "@ hugged Dad."
+    ],
+    "extraChinese": [
+      "@还数不清两晚有多久。",
+      "一颗绿，一颗黄。",
+      "想起爸爸讲的豌豆笑话。",
+      "黄豆还留在枕边。",
+      "黄豆也想听笑话。",
+      "一弯腰，扑通！",
+      "门口也响起熟悉的脚步。",
+      "“这次，换我讲黄豆的笑话！”"
+    ],
+    "extraEnglish": [
+      "How long was that?",
+      "One green, one yellow.",
+      "It brought back Dad's pea joke.",
+      "Yellow stayed by the pillow.",
+      "Yellow wanted a joke too.",
+      "Down it tumbled!",
+      "Familiar steps came up the path.",
+      "“My turn to tell a bean joke!”"
+    ]
+  },
+  {
+    "id": "share",
+    "title": "学会分享",
+    "icon": "tram.fill",
+    "zh": "一张画，两支笔",
+    "en": "Two Crayons",
+    "chinese": [
+      "@想画一场雨。",
+      "“借我一下？”",
+      "@有一点急。",
+      "朋友问：“海边缺什么？”",
+      "沙滩上缺一把伞。",
+      "画完了伞，蓝笔递了过来。",
+      "朋友接过黄笔。",
+      "雨停了，他们把两张纸拼在一起。"
+    ],
+    "english": [
+      "@ wanted to draw rain.",
+      "“May I borrow it?”",
+      "@ felt impatient.",
+      "“What goes by the sea?”",
+      "The beach needed a parasol.",
+      "Blue changed hands.",
+      "The friend took yellow.",
+      "They joined the papers."
+    ],
+    "extraChinese": [
+      "蓝蜡笔却在朋友手里。",
+      "朋友还在画大海。",
+      "手里只有一支黄色的笔。",
+      "@画了一小片沙滩。",
+      "两人轮流画一道条纹。",
+      "终于下雨啦！",
+      "云里钻出一个太阳。",
+      "沙滩正好挨着大海。"
+    ],
+    "extraEnglish": [
+      "A friend had the blue crayon.",
+      "The sea wasn't finished yet.",
+      "Only yellow was left.",
+      "@ drew a beach.",
+      "They took turns drawing stripes.",
+      "At last it rained!",
+      "A sun peeked out.",
+      "The beach met the sea."
+    ]
+  },
+  {
+    "id": "share",
+    "title": "学会分享",
+    "icon": "tram.fill",
+    "zh": "玩具停车场",
+    "en": "The Toy Garage",
+    "chinese": [
+      "朋友想借@的新车。",
+      "“这辆我想自己开。”",
+      "地上还有一只纸盒。",
+      "朋友找来一辆小巴士。",
+      "大门只能过一辆车。",
+      "@画了一块红绿灯。",
+      "小巴士先走一圈。",
+      "新车还是@的。"
+    ],
+    "english": [
+      "A friend asked for the new car.",
+      "“I want to drive it myself.”",
+      "A box lay nearby.",
+      "A little bus arrived.",
+      "Only one could fit.",
+      "@ drew a traffic light.",
+      "One lap for the bus.",
+      "The car still belonged to @."
+    ],
+    "extraChinese": [
+      "@还舍不得。",
+      "朋友有点失望。",
+      "@剪出一扇大门。",
+      "两辆车都开进了车库。",
+      "两辆车都想先出去。",
+      "朋友当起了交警。",
+      "再轮到新车。",
+      "车库却是两个人的了。"
+    ],
+    "extraEnglish": [
+      "@ wasn't ready.",
+      "The friend looked sad.",
+      "@ made a wide doorway.",
+      "Both vehicles rolled inside.",
+      "Both wanted to go first.",
+      "The friend directed traffic.",
+      "Then one for the car.",
+      "The garage belonged to both."
+    ]
+  },
+  {
+    "id": "pacifier",
+    "title": "戒掉奶嘴",
+    "icon": "bed.double.fill",
+    "zh": "奶嘴的停车位",
+    "en": "A Parking Spot",
+    "chinese": [
+      "@的奶嘴找不到了。",
+      "找到了，在靠垫后面。",
+      "妈妈找来干净的小盘子。",
+      "@挑了窗边的架子。",
+      "搭积木时，奶嘴停车。",
+      "晚上，@把它放回盘子。",
+      "妈妈伸出小指。",
+      "“再停一小会儿吧。”"
+    ],
+    "english": [
+      "A pacifier went missing.",
+      "Behind a cushion!",
+      "Mum brought a clean dish.",
+      "@ picked a shelf.",
+      "It parked during play.",
+      "@ parked it at night.",
+      "Mum offered a pinkie.",
+      "“A little longer.”"
+    ],
+    "extraChinese": [
+      "大家翻遍了沙发。",
+      "@把它攥得紧紧的。",
+      "“给它画个车位吧。”",
+      "从地毯上也看得见。",
+      "难过时，它又出来一会儿。",
+      "小手还想伸过去。",
+      "两根指头勾在一起。",
+      "@靠着妈妈听故事。"
+    ],
+    "extraEnglish": [
+      "Everyone searched the sofa.",
+      "@ held it tight.",
+      "“Let's make a parking spot.”",
+      "It was easy to see.",
+      "It came out for a cuddle.",
+      "A hand reached back.",
+      "Two fingers curled together.",
+      "@ leaned in for a story."
+    ]
+  },
+  {
+    "id": "pacifier",
+    "title": "戒掉奶嘴",
+    "icon": "bed.double.fill",
+    "zh": "小嘴巴的音乐会",
+    "en": "A Tiny Concert",
+    "chinese": [
+      "@含着奶嘴唱歌。",
+      "拿下奶嘴试试看。",
+      "妈妈学小牛。",
+      "唱累了，@想歇一歇。",
+      "门外有只鸟在唱歌。",
+      "@把奶嘴放进干净的盒子。",
+      "临睡前，妈妈问还想唱什么。",
+      "这次谁也没有猜错。"
+    ],
+    "english": [
+      "@ sang with a pacifier.",
+      "Out came the pacifier.",
+      "Mum mooed.",
+      "@ needed a rest.",
+      "A bird sang outside.",
+      "@ put it in a clean box.",
+      "Mum asked for one last song.",
+      "Everyone knew this one."
+    ],
+    "extraChinese": [
+      "小鸭子的叫声变成了小青蛙。",
+      "嘎嘎，这次听清了！",
+      "@学一只打喷嚏的小猫。",
+      "奶嘴又来陪了一会儿。",
+      "小嘴巴又痒痒了。",
+      "跟着唱了三声。",
+      "@轻轻哼了一句。",
+      "那是一首晚安歌。"
+    ],
+    "extraEnglish": [
+      "A duck sounded like a frog.",
+      "Quack, much clearer!",
+      "@ was a sneezing kitten.",
+      "The pacifier came back for a bit.",
+      "Little lips twitched again.",
+      "Three chirps followed.",
+      "@ hummed softly.",
+      "It was a lullaby."
+    ]
+  },
+  {
+    "id": "baby",
+    "title": "迎接弟弟妹妹",
+    "icon": "figure.2.and.child.holdinghands",
+    "zh": "我的小信箱",
+    "en": "A Little Mailbox",
+    "chinese": [
+      "妈妈忙着哄宝宝。",
+      "刚说了一半，宝宝又哭了。",
+      "爸爸拿来一只空纸盒。",
+      "想说的话不会写怎么办？",
+      "@画了一只大手。",
+      "妈妈打开信箱。",
+      "@点点头。",
+      "他们手牵手走到花园。"
+    ],
+    "english": [
+      "Mum was settling the baby.",
+      "The baby cried again.",
+      "Dad found a box.",
+      "Too young to write?",
+      "@ drew a big hand.",
+      "Mum opened the mail.",
+      "@ nodded.",
+      "They walked to the garden."
+    ],
+    "extraChinese": [
+      "@有好多话想说。",
+      "@把话咽了回去。",
+      "@给它开了一扇小窗。",
+      "画下来呀！",
+      "旁边紧挨着一只小手。",
+      "“你想牵着我的手走一走？”",
+      "爸爸接过睡着的宝宝。",
+      "这回，故事从头说到了尾。"
+    ],
+    "extraEnglish": [
+      "@ had so much to say.",
+      "The words disappeared.",
+      "@ made a little window.",
+      "Pictures could help!",
+      "A little hand rested beside it.",
+      "“Shall we take a walk?”",
+      "Dad held the sleeping baby.",
+      "Every word found its way out."
+    ]
+  },
+  {
+    "id": "baby",
+    "title": "迎接弟弟妹妹",
+    "icon": "figure.2.and.child.holdinghands",
+    "zh": "两把小尺子",
+    "en": "Two Little Rulers",
+    "chinese": [
+      "大家都在说宝宝长大了。",
+      "昨天的身高线还在。",
+      "“你们还会看我长大吗？”",
+      "妈妈拿出两条纸带。",
+      "@想起早上自己扣好了扣子。",
+      "还有一次，@说出了自己很难过。",
+      "宝宝醒了。",
+      "身高线还是一样高。"
+    ],
+    "english": [
+      "Everyone said the baby grew.",
+      "Yesterday's mark was there.",
+      "@ had a question.",
+      "Mum brought two paper strips.",
+      "@ remembered doing up a button.",
+      "@ had shared a sad feeling too.",
+      "The baby woke up.",
+      "The mark stayed put."
+    ],
+    "extraChinese": [
+      "@悄悄站到墙边。",
+      "今天一点也没变。",
+      "@小声问。",
+      "一条量身高，一条记新本领。",
+      "第一朵小花画上去了。",
+      "第二朵花开了。",
+      "妈妈先把最后一片花瓣画完。",
+      "@的纸带却开了一座小花园。"
+    ],
+    "extraEnglish": [
+      "@ stood by the wall.",
+      "No change today.",
+      "“Will you watch me grow too?”",
+      "One for height, one for new skills.",
+      "Mum drew a flower.",
+      "A second flower bloomed.",
+      "Mum finished the last petal.",
+      "A garden grew on the strip."
+    ]
+  }
+]

@@ -95,9 +95,11 @@ private struct ReadAlongSegmentJob: Decodable {
 struct ReadAlongStudioView: View {
     @ObservedObject var store: LibraryStore
     var libraryFirst = false
+    var suggestedTopic: String? = nil
     @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
     @State private var theme = ""
+    @State private var idea = 0
     @State private var character = ""
     @State private var language = "zh-Hans"
     @State private var pageCount = 12
@@ -135,7 +137,7 @@ struct ReadAlongStudioView: View {
     var body: some View {
         #if DEBUG
         if ProductScope.current.localPreview {
-            PreviewStoryStudio(store: store)
+            PreviewStoryStudio(store: store, suggestedTopic: suggestedTopic)
         } else {
             serviceView
         }
@@ -170,6 +172,7 @@ struct ReadAlongStudioView: View {
             if theme.isEmpty {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
+            if theme.isEmpty, let suggestedTopic, FamilyScenario.all.contains(where: { $0.id == suggestedTopic }) { theme = suggestedTopic }
             if libraryFirst && archiveCursor == 0 {
                 do { try await loadArchive(0) }
                 catch is CancellationError { return }
@@ -357,8 +360,13 @@ struct ReadAlongStudioView: View {
                     Text(errorText(entry.error ?? "")).foregroundStyle(.secondary)
                     Button("重试大纲") { run { showOutline(try await sendPlan("/" + entry.id + "/retry")) } }
                 }
-                ForEach(outlinePages.indices, id: \.self) { index in
-                    outlineCard(entry, index: index)
+                if !outlinePages.isEmpty {
+                    StoryOutlineSummary(pages: outlinePages)
+                    DisclosureGroup("查看与编辑完整大纲") {
+                        ForEach(outlinePages.indices, id: \.self) { index in
+                            outlineCard(entry, index: index)
+                        }
+                    }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if entry.state == "draft" {
@@ -591,6 +599,8 @@ struct ReadAlongStudioView: View {
                 Text("沿用家庭创作档案中的专属卡通形象。").font(.footnote)
             }
             FamilyChoices(selection: $theme, english: language.hasPrefix("en"))
+            StoryIdeaPicker(topic: theme, english: language.hasPrefix("en"), index: $idea)
+                .onChange(of: idea) { request = UUID() }
             seriesPicker
             FamilyFormatPicker(pages: $pageCount, showDuration: true)
             Text("制作将使用 \(FamilyLength.units(pageCount)) 个名额，大纲免费。").font(.footnote)
@@ -627,7 +637,7 @@ struct ReadAlongStudioView: View {
             Button("先看故事大纲") {
                 run {
                     var input: [String: Any] = [
-                        "theme": theme, "template": theme, "portrait": storyLook.portrait, "language": language,
+                        "theme": theme, "template": theme, "idea": idea, "portrait": storyLook.portrait, "language": language,
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
@@ -1505,145 +1515,6 @@ func sampleArt(_ path: String) -> some View {
     }
 }
 
-enum SampleAmbienceMode: String, CaseIterable, Identifiable, Sendable {
-    case off
-    case breeze
-    case rain
-    case lullaby
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .off: "无氛围音"
-        case .breeze: "晚安微风"
-        case .rain: "温柔小雨"
-        case .lullaby: "摇篮风铃"
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .off: "关闭"
-        case .breeze: "微风"
-        case .rain: "小雨"
-        case .lullaby: "风铃"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .off: "speaker.slash"
-        case .breeze: "wind"
-        case .rain: "cloud.drizzle"
-        case .lullaby: "sparkles"
-        }
-    }
-
-    /// Subtle bedtime bed gain kept in 0.06–0.10 so narration remains effortless to hear.
-    var baseGain: Float {
-        switch self {
-        case .off: 0
-        case .breeze: 0.08
-        case .rain: 0.07
-        case .lullaby: 0.065
-        }
-    }
-
-    var isActive: Bool { self != .off }
-}
-
-enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
-    case listen
-    case parentRead
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .listen: "听朗读"
-        case .parentRead: "爸妈亲读"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .listen: "headphones"
-        case .parentRead: "person.2.fill"
-        }
-    }
-}
-
-enum SampleReaderDefaults {
-    /// Evening window 20:30–06:00 defaults to eye-care night reading.
-    static func isDefaultNightReading(minuteOfDay: Int) -> Bool {
-        let normalized = ((minuteOfDay % 1440) + 1440) % 1440
-        return normalized >= 20 * 60 + 30 || normalized < 6 * 60
-    }
-
-    static func isDefaultNightReading(date: Date = .now, calendar: Calendar = .current) -> Bool {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return isDefaultNightReading(minuteOfDay: (parts.hour ?? 0) * 60 + (parts.minute ?? 0))
-    }
-}
-
-enum SampleCompletionRecorder {
-    /// Stable deterministic UUID per CottageSample.id so stars and companionship history persist reliably.
-    static func bookID(for sampleID: String) -> UUID {
-        let input = Array(("leveltales.familySample." + sampleID).utf8)
-        var bytes = [UInt8](repeating: 0, count: 16)
-        var h1: UInt64 = 0xcbf29ce484222325
-        var h2: UInt64 = 0x100000001b3
-        for byte in input {
-            h1 ^= UInt64(byte)
-            h1 = h1 &* 0x100000001b3
-            h2 = (h2 &* 31) &+ UInt64(byte) &+ 0x9e3779b97f4a7c15
-        }
-        for i in 0..<8 {
-            bytes[i] = UInt8((h1 >> (i * 8)) & 0xff)
-            bytes[8 + i] = UInt8((h2 >> (i * 8)) & 0xff)
-        }
-        bytes[6] = (bytes[6] & 0x0f) | 0x50
-        bytes[8] = (bytes[8] & 0x3f) | 0x80
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3],
-            bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11],
-            bytes[12], bytes[13], bytes[14], bytes[15]
-        ))
-    }
-
-    @discardableResult
-    static func recordCompletion(
-        sampleID: String,
-        title: String,
-        profile: UUID,
-        quiet: Bool = false,
-        now: Date = .now,
-        preferences: UserDefaults = .standard
-    ) -> Bool {
-        let id = bookID(for: sampleID)
-        let local = ReadAlongLocalPreferences(profile: profile, preferences: preferences)
-        var activity = local.activity
-        let awarded = activity.record(
-            book: id,
-            revision: id,
-            page: 0,
-            pageCount: 1,
-            from: 0,
-            to: 1,
-            now: now,
-            title: title,
-            quiet: quiet
-        )
-        local.activity = activity
-        var coReading = local.coReading
-        coReading.finish(id, at: now)
-        local.coReading = coReading
-        return awarded
-    }
-}
-
 /// Real-time audio-thread synthesizer for soft procedural bedtime ambience.
 /// All DSP state is mutated exclusively on the AVAudioSourceNode render thread;
 /// cross-thread control parameters are synchronized via OSAllocatedUnfairLock.
@@ -2064,6 +1935,11 @@ struct SampleReader: View {
     @State private var readingMode: SampleReadingMode = .listen
     @State private var nightMode = SampleReaderDefaults.isDefaultNightReading()
     @State private var gentleMotionEnabled = true
+    @State private var readerProfile: UUID?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var bookmark = FamilyBookmark()
+    @State private var useRecording = false
+    @State private var tellingStyle = "自然"
     @State private var awardedCompletion = false
     @State private var earnedStarThisRead = false
 
@@ -2096,6 +1972,13 @@ struct SampleReader: View {
                     Text(book.title).font(SproutTheme.bookTitle)
                     SampleIllustrationView(path: book.image(page), animate: gentleMotionEnabled)
                         .accessibilityHidden(true)
+                    if let friend = book.storyFriend, [3, 10, 14].contains(page),
+                       let item = CottageItem.all.first(where: { $0.id == friend }) {
+                        HStack {
+                            sampleArt("Cottage/" + friend + ".png").frame(width: 46, height: 46)
+                            Text(item.name + "来啦").font(.subheadline.bold())
+                        }
+                    }
                     if readingMode == .parentRead {
                         Label("爸妈亲读模式 · 已暂停人声朗读，轻按翻页共读", systemImage: "person.2.fill")
                             .font(.caption.weight(.medium))
@@ -2110,7 +1993,12 @@ struct SampleReader: View {
                         Label(question, systemImage: "bubble.left.and.bubble.right.fill")
                             .padding(12).modifier(SproutCard())
                     }
-                    if isLastPage {
+                    if readingMode == .listen && !useRecording {
+                        Picker("本机语速", selection: $tellingStyle) {
+                            ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
+                        }.pickerStyle(.segmented).disabled(playback != nil)
+                    }
+                    if isLastPage && (finished || bookmark.complete) && !isPlaying {
                         completionCard
                     }
                     if let errorText { Text(errorText).font(.footnote) }
@@ -2127,8 +2015,27 @@ struct SampleReader: View {
         .fontDesign(.rounded)
         .environment(\.sproutTheme, activeTheme)
         .preferredColorScheme(activeTheme.scheme)
-        .onChange(of: page, initial: true) {
-            if isLastPage { recordCompletionIfNeeded() }
+        .onAppear {
+            readerProfile = store?.family?.profileID
+            useRecording = book.hasRecordedAudio
+            if let readerProfile,
+               let saved = ReadAlongLocalPreferences(profile: readerProfile).familyBookmarks[book.id],
+               !saved.complete, book.lines.indices.contains(saved.page) {
+                bookmark = saved
+                page = saved.page
+            }
+        }
+        .onChange(of: store?.family?.profileID) { dismiss() }
+        .onChange(of: page) {
+            if !finished { savePage(qualified: false) }
+        }
+        .task(id: "\(page)-\(readingMode.rawValue)-\(scenePhase)") {
+            guard readingMode == .parentRead, scenePhase == .active else { return }
+            let startPage = page
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, startPage == page, scenePhase == .active else { return }
+            savePage(qualified: true)
+            if isLastPage { finished = true }
         }
         .onChange(of: readingMode) { _, newMode in
             if newMode == .parentRead {
@@ -2174,15 +2081,17 @@ struct SampleReader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
-            Text(book.narrationLabel)
-                .font(.caption.bold())
-                .foregroundStyle(book.hasRecordedAudio ? activeTheme.accent : activeTheme.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(
-                    book.hasRecordedAudio ? activeTheme.selectionSurface : activeTheme.secondarySurface,
-                    in: Capsule()
-                )
+            if book.hasRecordedAudio {
+                Menu {
+                    Button("预录童声") { useRecording = true }
+                    Button("本机朗读") { useRecording = false }
+                } label: {
+                    Label(useRecording ? "预录童声" : "本机朗读", systemImage: "waveform")
+                        .font(.caption.bold())
+                }.disabled(playback != nil)
+            } else {
+                Text("本机朗读").font(.caption.bold()).foregroundStyle(activeTheme.secondary)
+            }
             Text("\(page + 1) / \(book.lines.count)")
                 .font(.subheadline.bold())
                 .monospacedDigit()
@@ -2282,7 +2191,7 @@ struct SampleReader: View {
             HStack(spacing: 8) {
                 Image(systemName: "star.fill")
                     .foregroundStyle(activeTheme.star)
-                Text("听完啦 · 已为故事小屋点亮故事星 ⭐")
+                Text(earnedStarThisRead ? "收获一颗故事星" : "读到最后一页啦")
                     .font(.subheadline.bold())
             }
             Text(earnedStarThisRead ? "今天的故事星已经收入小屋，晚安好梦。" : "这篇温暖的家庭故事读完啦，可以再听一次或定制宝贝专属版。")
@@ -2299,7 +2208,7 @@ struct SampleReader: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let onCreateSameTopic {
+            if let onCreateSameTopic, !nightMode {
                 Button {
                     stopNarration()
                     ambienceEngine.stop()
@@ -2375,13 +2284,21 @@ struct SampleReader: View {
         }
     }
 
+    private func savePage(qualified: Bool) {
+        guard let readerProfile, store?.family?.profileID == readerProfile else { return }
+        let prefs = ReadAlongLocalPreferences(profile: readerProfile)
+        bookmark.visit(page, count: book.lines.count, qualified: qualified)
+        prefs.familyBookmarks[book.id] = bookmark
+        if bookmark.complete && qualified { recordCompletionIfNeeded() }
+    }
+
     private func recordCompletionIfNeeded() {
-        guard !awardedCompletion, !book.lines.isEmpty, page == book.lines.count - 1 else { return }
+        guard !awardedCompletion, bookmark.complete else { return }
         awardedCompletion = true
         if let profile = store?.family?.profileID {
             let awarded = SampleCompletionRecorder.recordCompletion(
                 sampleID: book.id,
-                title: book.title,
+                title: book.id == "moon-letter" ? "月亮口袋" : book.title,
                 profile: profile,
                 quiet: nightMode
             )
@@ -2392,9 +2309,16 @@ struct SampleReader: View {
         }
     }
 
-    private func handleStoryFinished() {
+    private func handleStoryFinished() async {
+        if bookmark.complete, nightMode, let readerProfile, store?.family?.profileID == readerProfile {
+            let prefs = ReadAlongLocalPreferences(profile: readerProfile)
+            if prefs.permitsLocalEnding(for: book.id), FileManager.default.fileExists(atPath: prefs.goodnightFile.path) {
+                playingRecordedAudio = true
+                try? await audioPlayer.play(url: prefs.goodnightFile)
+                guard !Task.isCancelled else { return }
+            }
+        }
         finished = true
-        recordCompletionIfNeeded()
         if ambienceEngine.mode != .off || nightMode {
             ambienceEngine.beginSleepTail(fallbackMode: .breeze)
         }
@@ -2423,13 +2347,14 @@ struct SampleReader: View {
     private func move(_ offset: Int) {
         guard book.lines.indices.contains(page + offset) else { return }
         let resume = readingMode == .listen && playback != nil && !paused
+        ambienceEngine.cancelSleepTailKeepPlaying()
         stopNarration()
         page += offset
         if resume { play() }
     }
 
     private func playPage(at index: Int, voice: String?, rate: inout Float, total: Int) async throws {
-        if let audioURL = book.audioURL(for: index) {
+        if useRecording, let audioURL = book.audioURL(for: index) {
             playingRecordedAudio = true
             do {
                 try await audioPlayer.play(url: audioURL)
@@ -2438,6 +2363,7 @@ struct SampleReader: View {
                 throw CancellationError()
             } catch {
                 audioPlayer.stop()
+                useRecording = false
                 playingRecordedAudio = false
             }
         } else {
@@ -2448,6 +2374,7 @@ struct SampleReader: View {
         let start = ProcessInfo.processInfo.systemUptime
         try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
         try Task.checkCancellation()
+        guard tellingStyle == "自然" else { return }
         rate = CottageSample.nextRate(rate, elapsed: ProcessInfo.processInfo.systemUptime - start,
                                       spoken: line.count, total: total)
     }
@@ -2465,14 +2392,16 @@ struct SampleReader: View {
             }
             do {
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
-                var rate: Float = 0.39
+                var rate: Float = tellingStyle == "慢速" ? 0.35 : (tellingStyle == "轻快" ? 0.45 : 0.39)
                 let total = book.lines.joined().count
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(100))
                     try await playPage(at: page, voice: voice, rate: &rate, total: total)
+                    try Task.checkCancellation()
+                    savePage(qualified: true)
                     if single { return }
                     if page + 1 == book.lines.count {
-                        handleStoryFinished()
+                        await handleStoryFinished()
                         return
                     }
                     if interactive && book.question(page) != nil { waiting = true; return }
@@ -2484,6 +2413,49 @@ struct SampleReader: View {
             } catch {
                 if !Task.isCancelled { errorText = "本机朗读不可用，请检查普通话音色。仍可手动翻页。" }
             }
+        }
+    }
+}
+
+struct StoryIdeaPicker: View {
+    let topic: String
+    let english: Bool
+    @Binding var index: Int
+
+    var body: some View {
+        Group {
+            if let scenario = FamilyScenario.all.first(where: { $0.id == topic }) {
+                let choices = scenario.ideas
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("想听哪一种故事？").font(.headline)
+                    ForEach(choices.indices, id: \.self) { i in
+                        Button { index = i } label: {
+                            HStack {
+                                Image(systemName: i == index ? "checkmark.circle.fill" : "circle")
+                                Text(english ? choices[i].en : choices[i].zh)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        .accessibilityAddTraits(index == i ? .isSelected : [])
+                    }
+                }.padding(12).modifier(SproutCard())
+            }
+        }.onChange(of: topic) { index = 0 }
+    }
+}
+
+struct StoryOutlineSummary: View {
+    let pages: [String]
+    var body: some View {
+        if !pages.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach([0, pages.count / 2, pages.count - 1], id: \.self) { i in
+                    Text(i == 0 ? "故事开始" : (i == pages.count - 1 ? "结尾" : "转折"))
+                        .font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
+                    Text(pages[i]).fixedSize(horizontal: false, vertical: true)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).modifier(SproutCard())
         }
     }
 }
