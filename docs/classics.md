@@ -31,18 +31,18 @@
 
 | 插画 | 伴读文字 |
 | --- | --- |
-| ![第1页](../LevelTales/ReadAlongMedia/Classics/race1.png) | 清晨，小兔和小龟要去山坡上的苹果树下。 |
-| ![第2页](../LevelTales/ReadAlongMedia/Classics/race2.png) | 小兔说，我们来比赛吧！ |
-| ![第3页](../LevelTales/ReadAlongMedia/Classics/race3.png) | 小龟点点头，迈出了第一步。 |
-| ![第4页](../LevelTales/ReadAlongMedia/Classics/race4.png) | 小兔蹦啊蹦，一下子就跑远了。 |
-| ![第5页](../LevelTales/ReadAlongMedia/Classics/race5.png) | 回头一看，小龟还在小花旁边呢。 |
-| ![第6页](../LevelTales/ReadAlongMedia/Classics/race6.png) | 小兔在树荫里打了个哈欠。 |
-| ![第7页](../LevelTales/ReadAlongMedia/Classics/race7.png) | 一阵小风吹过，小兔睡着了。 |
-| ![第8页](../LevelTales/ReadAlongMedia/Classics/race8.png) | 小龟一步一步，轻轻走过小兔身边。 |
-| ![第9页](../LevelTales/ReadAlongMedia/Classics/race9.png) | 一片叶子落在小兔鼻尖上。 |
-| ![第10页](../LevelTales/ReadAlongMedia/Classics/race10.png) | 小兔醒了，赶紧往山上跑。 |
-| ![第11页](../LevelTales/ReadAlongMedia/Classics/race11.png) | 小龟已经在苹果树下朝它挥手啦！ |
-| ![第12页](../LevelTales/ReadAlongMedia/Classics/race12.png) | 这一次，它们肩并肩，慢慢走回家。 |
+| ![第1页](../LevelTales/ReadAlongMedia/Classics/race1.jpg) | 清晨，小兔和小龟要去山坡上的苹果树下。 |
+| ![第2页](../LevelTales/ReadAlongMedia/Classics/race2.jpg) | 小兔说，我们来比赛吧！ |
+| ![第3页](../LevelTales/ReadAlongMedia/Classics/race3.jpg) | 小龟点点头，迈出了第一步。 |
+| ![第4页](../LevelTales/ReadAlongMedia/Classics/race4.jpg) | 小兔蹦啊蹦，一下子就跑远了。 |
+| ![第5页](../LevelTales/ReadAlongMedia/Classics/race5.jpg) | 回头一看，小龟还在小花旁边呢。 |
+| ![第6页](../LevelTales/ReadAlongMedia/Classics/race6.jpg) | 小兔在树荫里打了个哈欠。 |
+| ![第7页](../LevelTales/ReadAlongMedia/Classics/race7.jpg) | 一阵小风吹过，小兔睡着了。 |
+| ![第8页](../LevelTales/ReadAlongMedia/Classics/race8.jpg) | 小龟一步一步，轻轻走过小兔身边。 |
+| ![第9页](../LevelTales/ReadAlongMedia/Classics/race9.jpg) | 一片叶子落在小兔鼻尖上。 |
+| ![第10页](../LevelTales/ReadAlongMedia/Classics/race10.jpg) | 小兔醒了，赶紧往山上跑。 |
+| ![第11页](../LevelTales/ReadAlongMedia/Classics/race11.jpg) | 小龟已经在苹果树下朝它挥手啦！ |
+| ![第12页](../LevelTales/ReadAlongMedia/Classics/race12.jpg) | 这一次，它们肩并肩，慢慢走回家。 |
 
 ### 乌鸦喝水
 
@@ -123,18 +123,18 @@
 
 | 插画 | 伴读文字 |
 | --- | --- |
-| ![第1页](../LevelTales/ReadAlongMedia/Classics/race1.png) | One morning, Hare and Tortoise spotted an apple tree on the hill. |
-| ![第2页](../LevelTales/ReadAlongMedia/Classics/race2.png) | Let’s race to the tree, said Hare! |
-| ![第3页](../LevelTales/ReadAlongMedia/Classics/race3.png) | Tortoise nodded and took one small step. |
-| ![第4页](../LevelTales/ReadAlongMedia/Classics/race4.png) | Hop, hop, hop! |
-| ![第5页](../LevelTales/ReadAlongMedia/Classics/race5.png) | Hare looked back and saw Tortoise by the flowers. |
-| ![第6页](../LevelTales/ReadAlongMedia/Classics/race6.png) | In a patch of shade, Hare yawned. |
-| ![第7页](../LevelTales/ReadAlongMedia/Classics/race7.png) | A soft breeze rocked Hare to sleep. |
-| ![第8页](../LevelTales/ReadAlongMedia/Classics/race8.png) | Step by step, Tortoise tiptoed past Hare. |
-| ![第9页](../LevelTales/ReadAlongMedia/Classics/race9.png) | A leaf tickled the tip of a pink nose. |
-| ![第10页](../LevelTales/ReadAlongMedia/Classics/race10.png) | Hare woke up and raced up the hill. |
-| ![第11页](../LevelTales/ReadAlongMedia/Classics/race11.png) | There was Tortoise, waving under the apple tree! |
-| ![第12页](../LevelTales/ReadAlongMedia/Classics/race12.png) | This time, the two friends walked home side by side. |
+| ![第1页](../LevelTales/ReadAlongMedia/Classics/race1.jpg) | One morning, Hare and Tortoise spotted an apple tree on the hill. |
+| ![第2页](../LevelTales/ReadAlongMedia/Classics/race2.jpg) | Let’s race to the tree, said Hare! |
+| ![第3页](../LevelTales/ReadAlongMedia/Classics/race3.jpg) | Tortoise nodded and took one small step. |
+| ![第4页](../LevelTales/ReadAlongMedia/Classics/race4.jpg) | Hop, hop, hop! |
+| ![第5页](../LevelTales/ReadAlongMedia/Classics/race5.jpg) | Hare looked back and saw Tortoise by the flowers. |
+| ![第6页](../LevelTales/ReadAlongMedia/Classics/race6.jpg) | In a patch of shade, Hare yawned. |
+| ![第7页](../LevelTales/ReadAlongMedia/Classics/race7.jpg) | A soft breeze rocked Hare to sleep. |
+| ![第8页](../LevelTales/ReadAlongMedia/Classics/race8.jpg) | Step by step, Tortoise tiptoed past Hare. |
+| ![第9页](../LevelTales/ReadAlongMedia/Classics/race9.jpg) | A leaf tickled the tip of a pink nose. |
+| ![第10页](../LevelTales/ReadAlongMedia/Classics/race10.jpg) | Hare woke up and raced up the hill. |
+| ![第11页](../LevelTales/ReadAlongMedia/Classics/race11.jpg) | There was Tortoise, waving under the apple tree! |
+| ![第12页](../LevelTales/ReadAlongMedia/Classics/race12.jpg) | This time, the two friends walked home side by side. |
 
 ### The Three Little Pigs
 

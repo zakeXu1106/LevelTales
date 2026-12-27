@@ -58,9 +58,9 @@ final class ReadAlongTests: XCTestCase {
     func testClayCoverDoesNotReplaceFirstPage() throws {
         let chinese = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "龟兔赛跑" })
         let english = try XCTUnwrap(ReadAlongBook.classics.first { $0.title == "The Tortoise and the Hare" })
-        XCTAssertEqual(chinese.coverURL?.lastPathComponent, "race-cover.png")
-        XCTAssertEqual(english.coverURL?.lastPathComponent, "race1.png")
-        XCTAssertEqual(chinese.pages.first?.art, "Classics/race1.png")
+        XCTAssertEqual(chinese.coverURL?.lastPathComponent, "race-cover.jpg")
+        XCTAssertEqual(english.coverURL?.lastPathComponent, "race1.jpg")
+        XCTAssertEqual(chinese.pages.first?.art, "Classics/race1.jpg")
         XCTAssertEqual(chinese.pages.map(\.art), english.pages.map(\.art))
     }
 

@@ -3,6 +3,7 @@
 set -eu
 export MAGICK_THREAD_LIMIT=2
 folder=LevelTales/ReadAlongMedia/Cottage
+mkdir -p server/fixtures/cottage
 for theme in 0 1 2 3; do
     for page in {0..7}; do
         file=sample$theme-$page.png
@@ -18,6 +19,6 @@ for theme in 0 1 2 3; do
         esac
         layers=("$folder/v5/body$suit.png" "$folder/v5/feet$suit.png" "$folder/v5/head$kid-$suit.png")
         convert "${STAGE_OUTPUT:-/tmp/stages}/$file" \( "${layers[@]}" -background none -flatten -resize 428x428 \) \
-            -geometry "+$x+50" -composite -strip "$folder/$file"
+            -geometry "+$x+50" -composite -strip -quality 85 "server/fixtures/cottage/${file%.png}.jpg"
     done
 done

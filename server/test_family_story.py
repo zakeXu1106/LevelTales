@@ -1,3 +1,4 @@
+from pathlib import Path
 import json
 from unittest import TestCase
 from unittest.mock import patch
@@ -357,7 +358,7 @@ class FamilyTests(TestCase):
         hashes = set()
         for index in range(4):
             for page in range(8):
-                with Image.open(family_story.ROOT.parent / "Cottage" / f"sample{index}-{page}.png") as art:
+                with Image.open(Path(__file__).parent / "fixtures/cottage" / f"sample{index}-{page}.jpg") as art:
                     self.assertEqual(art.size, (768, 512))
                     hashes.add(sha256(art.tobytes()).digest())
         self.assertEqual(len(hashes), 32)

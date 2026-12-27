@@ -26,12 +26,12 @@ class RaceNarrationTests(unittest.TestCase):
         zh = next(b for b in books if b["versionID"] == race.REVISION)
         en = next(b for b in books if b["title"] == "The Tortoise and the Hare")
         self.assertNotIn("cover", en)
-        artwork = [f"Classics/race{i}.png" for i in range(1, 13)]
+        artwork = [f"Classics/race{i}.jpg" for i in range(1, 13)]
         for book in (zh, en):
             self.assertEqual([p["art"] for p in book["pages"]], artwork)
         images = [(media / path).read_bytes() for path in [zh["cover"], *artwork]]
         self.assertEqual(len(set(images)), 13)
-        self.assertTrue(all(data.startswith(b"\x89PNG") for data in images))
+        self.assertTrue(all(data.startswith(b"\xff\xd8\xff") for data in images))
         audio = media / "Approved" / race.REVISION
         self.assertTrue(race.installed(audio / "book-default"))
         self.assertTrue(race.installed(audio / "book-alternate", race.JIELIDOU))

@@ -341,7 +341,7 @@ def _render(version, child, layers):
     if version in (3, 4):
         keys = sprites(child, layers)
     elif version < 3:
-        folder = folder / "v2"
+        folder = Path(__file__).resolve().parent / "assets/cottage-v2"
         keys = [f"kid{child}", *layers]
     with Image.open(folder / (keys[0] + ".png")) as base:
         image = Image.new("RGBA", base.size)
