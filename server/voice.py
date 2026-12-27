@@ -32,6 +32,7 @@ PROVIDER_CONFIGURATION_ERRORS = {"cosyvoice_credentials", "cosyvoice_dependency"
 
 AB_TEXT = ("月亮升起来了，轻轻照着窗边的小树。小兔把叶子放在桌上，听见风吹过窗台。"
            "它拉好被角，闭上眼睛。晚安，小树。晚安，月亮。明天再一起散步吧。")
+AB_PREVIEW = AB_TEXT + "咦，窗外下雨了。你猜，小蜗牛会把伞借给谁呢？"
 AB_RELATIONS = {"father", "mother", "grandfather", "grandmother", "other"}
 AB_RETENTION_SECONDS = 30 * 60
 
@@ -1267,7 +1268,7 @@ def _clone(db, job, injected, root):
             db.execute("UPDATE voice_job SET stage='preview',completed=1 WHERE id=?", (job["id"],))
             _extend_provider_lease(db, job, row["provider_name"])
     comparison = one(db, "SELECT relation FROM voice_comparison WHERE revision=?", (row["id"],))
-    audio = synthesize_with_tracking(db, provider, row, profile, AB_TEXT if comparison else PREVIEW_TEXT,
+    audio = synthesize_with_tracking(db, provider, row, profile, AB_PREVIEW if comparison else PREVIEW_TEXT,
                                      "zh-CN" if comparison else "en-US")
     duration = quality_check(audio, min_seconds=0.1, max_seconds=120)
     goodnight = None

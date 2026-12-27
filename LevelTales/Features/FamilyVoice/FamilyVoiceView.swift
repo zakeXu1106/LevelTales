@@ -269,6 +269,7 @@ private struct VoiceDetail: View {
             }
             if let script = voice.comparisonText {
                 Section("同一段话，听听区别") {
+                    Text("先对比音色和停顿。新版克隆试听末尾还会多讲一句小蜗牛的故事，听听问句自然吗？").font(.footnote)
                     Text(script)
                     HStack {
                         Button(originalPlaying && previewTask != nil ? "停止原声" : "我的原声") {

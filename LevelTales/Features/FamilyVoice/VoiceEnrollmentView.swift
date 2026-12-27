@@ -21,6 +21,64 @@ private final class EnrollmentRecorder: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var clipping = false
     @Published private(set) var clips: [Clip: Data] = [:]
+    @Published var elapsed = 0
+    @Published var checkingRoom = false
+    @Published var advice = ""
+    @Published var replaying = false
+    private var player: AVAudioPlayer?
+    private var replayTask: Task<Void, Never>?
+
+    func stopReplay() {
+        replayTask?.cancel()
+        player?.stop()
+        player = nil
+        replaying = false
+    }
+
+    func replay() throws {
+        if replaying { stopReplay(); return }
+        guard let data = clips[.sample], active == nil else { return }
+        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        let audio = try AVAudioPlayer(data: data)
+        guard audio.play() else { throw VoiceFailure("录音暂时无法播放。") }
+        player = audio
+        replaying = true
+        replayTask = Task { [weak self] in
+            while audio.isPlaying {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            if !Task.isCancelled { self?.stopReplay() }
+        }
+    }
+
+    private func inspect(_ url: URL) throws -> String {
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        let rate = Int(format.sampleRate)
+        guard format.channelCount == 1, (16000...48000).contains(rate),
+              file.length <= Int64(rate * 60),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate / 50))
+        else { throw VoiceFailure("请使用 60 秒以内的单声道录音。") }
+        var activeFrames = 0
+        var peaks = 0
+        while file.framePosition < file.length {
+            try file.read(into: buffer, frameCount: buffer.frameCapacity)
+            guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0 else {
+                throw VoiceFailure("录音无法读取，请重新录制。")
+            }
+            let count = Int(buffer.frameLength)
+            var energy: Float = 0
+            for i in 0..<count {
+                energy += data[i] * data[i]
+                if abs(data[i]) >= 0.995 { peaks += 1 }
+            }
+            if energy > Float(count) * 0.000024 { activeFrames += count }
+        }
+        guard activeFrames >= rate * 10 else { throw VoiceFailure("声音太轻或有效录音不足 10 秒，请靠近一点，完整读完短文。") }
+        guard peaks * 100 <= activeFrames else { throw VoiceFailure("录音有爆音，请稍微远离手机再读一次。") }
+        return activeFrames < rate * 15 ? "有效声音偏短，建议放慢一点重录。" : "音量和时长初检通过，请回听是否清晰。"
+    }
+
     private var recorder: AVAudioRecorder?
     private var file: URL?
     private var timer: Task<Void, Never>?
@@ -32,7 +90,8 @@ private final class EnrollmentRecorder: ObservableObject {
         try? FileManager.default.removeItem(at: scratch)
     }
 
-    func start(_ clip: Clip) async throws {
+    func start(_ clip: Clip, room: Bool = false) async throws {
+        stopReplay()
         let generation = epoch
         guard await AVAudioApplication.requestRecordPermission() else {
             throw VoiceFailure("请在系统设置中允许使用麦克风。")
@@ -55,18 +114,32 @@ private final class EnrollmentRecorder: ObservableObject {
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path.path)
             recording.isMeteringEnabled = true
             guard recording.record(forDuration: 60) else { throw VoiceFailure("麦克风暂时不可用。") }
-            clips[clip] = nil
+            checkingRoom = room
+            elapsed = 0
+            if clip == .sample { advice = "" }
+            if !room { clips[clip] = nil }
             recorder = recording
             active = clip
             timer = Task { [weak self] in
+                var levels = [Float]()
                 while !Task.isCancelled, recording.isRecording {
+                    self?.elapsed = Int(recording.currentTime)
                     recording.updateMeters()
                     let power = recording.averagePower(forChannel: 0)
+                    if room {
+                        levels.append(power)
+                        if recording.currentTime >= 2.5 {
+                            let median = levels.sorted()[levels.count / 2]
+                            self?.advice = median > -40 ? "环境声音偏大，建议关掉电视或换个房间。" : "环境音量较低，可以开始朗读。"
+                            self?.releaseFile()
+                            return
+                        }
+                    }
                     self?.level = min(1, max(0, (power + 58) / 58))
                     self?.clipping = recording.peakPower(forChannel: 0) > -2
                     do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
                 }
-                if !Task.isCancelled { try? self?.finish() }
+                if !Task.isCancelled { do { try self?.finish() } catch { self?.advice = error.localizedDescription } }
             }
         } catch { releaseFile(); throw error }
     }
@@ -75,13 +148,20 @@ private final class EnrollmentRecorder: ObservableObject {
         guard let clip = active, let file else { return }
         recorder?.stop()
         defer { releaseFile() }
+        guard !checkingRoom else { return }
+        if clip == .sample { advice = try inspect(file) }
         clips[clip] = try Self.read(file)
     }
 
     func loadSample(from url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        clips[.sample] = try Self.read(url)
+        stopReplay()
+        clips[.sample] = nil
+        advice = ""
+        let bytes = try Self.read(url)
+        advice = try inspect(url)
+        clips[.sample] = bytes
     }
 
     private static func read(_ url: URL) throws -> Data {
@@ -95,6 +175,8 @@ private final class EnrollmentRecorder: ObservableObject {
     }
 
     func clear() {
+        stopReplay()
+        advice = ""
         epoch = UUID()
         recorder?.stop()
         releaseFile()
@@ -102,6 +184,8 @@ private final class EnrollmentRecorder: ObservableObject {
     }
 
     private func releaseFile() {
+        recorder?.stop()
+        checkingRoom = false
         timer?.cancel()
         timer = nil
         recorder = nil
@@ -147,6 +231,11 @@ struct VoiceEnrollmentView: View {
                 VoiceJobView(jobID: job) { _ in Task { try? await client.refresh() } }
                 Button("返回声音列表") { dismiss() }
             } else {
+                Section("把你的声音留在故事里") {
+                    Label("1  本人授权与验证", systemImage: "person.badge.shield.checkmark")
+                    Label("2  读一段约 25 秒的睡前故事", systemImage: "mic.fill")
+                    Label("3  审核通过后试听，满意再启用", systemImage: "headphones")
+                }
                 Section("声音本人授权") {
                     Text("免费体验含 1 位家人、同一人 2 次重录、《龟兔赛跑》家庭版和首本 AI 绘本各一次配音。")
                     Text("本人声明与样本供家庭服务审核人员核验，审核和建模期间可退出，稍后从声音管理查看进度。")
@@ -166,7 +255,7 @@ struct VoiceEnrollmentView: View {
                 }
                 if confirmed {
                     Section("本次授权") {
-                        Button(challengeID == nil ? "开始本人验证" : "重新获取挑战") {
+                        Button(challengeID == nil ? "开始本人验证" : "重新获取验证短句") {
                             run { try await getChallenge() }
                         }.disabled(operation != nil)
                         if challengeID != nil {
@@ -177,14 +266,25 @@ struct VoiceEnrollmentView: View {
                         }
                     }
                     if challengeID != nil {
-                        Section("声音样本") {
+                        Section("像平时给宝贝讲故事一样") {
+                            Text("手机离嘴约 15–25 厘米，关掉音乐和电视，只有你一个人说话。")
+                            Button("检测周围音量 · 请安静 3 秒") {
+                                run { try await recorder.start(.sample, room: true) }
+                            }.disabled(recorder.active != nil || operation != nil)
+                            if recorder.checkingRoom { ProgressView("正在检测，不上传环境录音") }
+                            if !recorder.advice.isEmpty { Text(recorder.advice).font(.callout.bold()) }
                             if !comparison.isEmpty {
-                                Text("请用约 15–20 秒朗读以下文字。为便于试听对比，服务会临时保留原声，启用后清理，试听完成前最长保留 30 分钟。")
-                                Text(comparison).font(.body)
+                                Text("请用约 20–30 秒朗读以下文字。为便于试听对比，服务会临时保留原声，启用后清理，试听完成前最长保留 30 分钟。")
+                                Text(comparison).font(.title3).lineSpacing(7).padding(.vertical, 8)
                             } else {
                                 Text("在安静环境中朗读 10–60 秒。")
                             }
-                            capture(.sample)
+                            if !recorder.checkingRoom { capture(.sample) }
+                            if recorder.clips[.sample] != nil && recorder.active == nil {
+                                Button(recorder.replaying ? "停止回听" : "回听我的录音") {
+                                    run { try recorder.replay() }
+                                }.disabled(operation != nil)
+                            }
                             if ProductScope.current.learningEnabled {
                                 Button("导入本人样本") { importer = true }
                                     .disabled(recorder.active != nil || operation != nil)
@@ -234,7 +334,9 @@ struct VoiceEnrollmentView: View {
                       (consentID != nil && clip != .sample))
         }
         if recorder.active == clip {
+            Text(String(format: "已录 %02d 秒", recorder.elapsed)).monospacedDigit()
             ProgressView(value: Double(recorder.level)).accessibilityLabel("录音电平")
+            if recorder.elapsed >= 2 && recorder.level < 0.12 { Text("音量较低，请确认手机距离。").font(.caption) }
             if recorder.clipping { Text("声音较响，请离麦克风远一些。").font(.caption) }
         }
         }
@@ -267,6 +369,7 @@ struct VoiceEnrollmentView: View {
     }
 
     private func submit() async throws {
+        recorder.stopReplay()
         guard confirmed, let challenge = challengeID, let providerMode else { return }
         let consent: String
         if let consentID { consent = consentID }
