@@ -1,0 +1,138 @@
+{
+  "engine": "edge-tts",
+  "voice": "zh-CN-YunxiaNeural",
+  "language": "zh-CN",
+  "rate": "-4%",
+  "pitch": "+0Hz",
+  "targetLufs": -18.0,
+  "pages": [
+    {
+      "page": 1,
+      "file": "01.m4a",
+      "durationSeconds": 11.94,
+      "integratedLufs": -18.22,
+      "truePeakDbfs": -1.43,
+      "text": "早餐吃到一半，爸爸说：“今天要去打预防针了。”桃桃的勺子停在半空。怀里的小熊，忽然变得好沉好沉。"
+    },
+    {
+      "page": 2,
+      "file": "02.m4a",
+      "durationSeconds": 12.04,
+      "integratedLufs": -17.83,
+      "truePeakDbfs": -1.42,
+      "text": "桃桃抱着小熊，一起躲到沙发垫后头。先藏熊耳朵，再藏自己的小鼻子。可那条蓝围巾，偏偏留了一小截在外头。"
+    },
+    {
+      "page": 3,
+      "file": "03.m4a",
+      "durationSeconds": 11.94,
+      "integratedLufs": -17.76,
+      "truePeakDbfs": -1.28,
+      "text": "“小熊今天不想去。”桃桃摸摸自己的胳膊，小声补了一句：“其实，我也不想去。我不知道到了那里，会发生什么。”"
+    },
+    {
+      "page": 4,
+      "file": "04.m4a",
+      "durationSeconds": 12.24,
+      "integratedLufs": -18.03,
+      "truePeakDbfs": -1.48,
+      "text": "爸爸把玩具小药箱搬到地毯上。“要不要先开一家小熊诊所？”咔哒，桃桃打开箱子。“一号小熊，请到我这里来！”"
+    },
+    {
+      "page": 5,
+      "file": "05.m4a",
+      "durationSeconds": 13.24,
+      "integratedLufs": -17.86,
+      "truePeakDbfs": -1.43,
+      "text": "桃桃拿起玩具听诊器，贴在小熊圆滚滚的肚子上。“咚咚咚，跑得真快！”爸爸问：“是谁的心跳呀？”桃桃摸了摸自己的胸口。"
+    },
+    {
+      "page": 6,
+      "file": "06.m4a",
+      "durationSeconds": 12.04,
+      "integratedLufs": -17.82,
+      "truePeakDbfs": -1.43,
+      "text": "“我要碰一碰你的胳膊啦。”桃桃先让小熊看看手里的小棉片，再请爸爸帮忙扶好小熊。“有一点凉哦。我会先告诉你的。”"
+    },
+    {
+      "page": 7,
+      "file": "07.m4a",
+      "durationSeconds": 13.64,
+      "integratedLufs": -18.04,
+      "truePeakDbfs": -1.54,
+      "text": "一颗星星贴在了小熊胸前。桃桃拍拍小熊的背。“你刚才是不是有点害怕？”她替小熊点点头，又替它摇摇头。“现在好一点啦。”"
+    },
+    {
+      "page": 8,
+      "file": "08.m4a",
+      "durationSeconds": 13.14,
+      "integratedLufs": -18.01,
+      "truePeakDbfs": -1.13,
+      "text": "一路上，桃桃抱着小熊。到了诊所门口，桃桃抬头看了看。“爸爸，一会儿也请护士阿姨先告诉我，好吗？”“好，我们一起问。”"
+    },
+    {
+      "page": 9,
+      "file": "09.m4a",
+      "durationSeconds": 12.44,
+      "integratedLufs": -17.8,
+      "truePeakDbfs": -1.48,
+      "text": "等候区传来一声哭。桃桃把小熊搂得更紧了。爸爸张开手臂，让她坐到腿上。那颗扑通扑通的心，爸爸也听到了。"
+    },
+    {
+      "page": 10,
+      "file": "10.m4a",
+      "durationSeconds": 11.04,
+      "integratedLufs": -18.26,
+      "truePeakDbfs": -1.37,
+      "text": "轮到桃桃了。护士阿姨弯下腰，先跟小熊打招呼。桃桃鼓起劲儿问：“你能告诉我，什么时候会有点疼吗？”"
+    },
+    {
+      "page": 11,
+      "file": "11.m4a",
+      "durationSeconds": 12.64,
+      "integratedLufs": -18.04,
+      "truePeakDbfs": -1.48,
+      "text": "“能呀。我会先擦一擦，再打针。可能会刺痛一下。”护士阿姨问她想怎么坐。桃桃指了指爸爸的膝盖。“这里。”"
+    },
+    {
+      "page": 12,
+      "file": "12.m4a",
+      "durationSeconds": 12.74,
+      "integratedLufs": -18.09,
+      "truePeakDbfs": -1.54,
+      "text": "窗外飘着一朵胖胖的云。爸爸说：“咱们给它送一阵风吧。”桃桃吸了一口气，慢慢吹出去。呼——云朵真的挪了一点点。"
+    },
+    {
+      "page": 13,
+      "file": "13.m4a",
+      "durationSeconds": 11.74,
+      "integratedLufs": -18.02,
+      "truePeakDbfs": -1.69,
+      "text": "“现在要打针了。”桃桃握住爸爸的手，望着那朵云。哎哟，有点疼！眼泪骨碌一下，从睫毛上滚了下来。"
+    },
+    {
+      "page": 14,
+      "file": "14.m4a",
+      "durationSeconds": 12.14,
+      "integratedLufs": -18.04,
+      "truePeakDbfs": -1.83,
+      "text": "“好啦。”桃桃转过头，胳膊上多了一块小小的贴布。她看看自己的贴布，又看看小熊胸前的星星。“咱俩都有啦。”"
+    },
+    {
+      "page": 15,
+      "file": "15.m4a",
+      "durationSeconds": 13.34,
+      "integratedLufs": -18.13,
+      "truePeakDbfs": -1.42,
+      "text": "等着休息的时候，爸爸帮桃桃擦了擦脸。“我刚才哭了。”“嗯，我看见了。我还听见你说，先告诉我。你把需要的事说出来了。”"
+    },
+    {
+      "page": 16,
+      "file": "16.m4a",
+      "durationSeconds": 13.04,
+      "integratedLufs": -17.98,
+      "truePeakDbfs": -1.42,
+      "text": "走出诊所，天上的云长出了两只圆耳朵。桃桃举起小熊给它看。“小熊，下一次你要是还害怕，就坐我腿上。哭一会儿也行。”"
+    }
+  ]
+}

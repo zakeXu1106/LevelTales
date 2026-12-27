@@ -554,6 +554,15 @@ extension ReadAlongDiscoveryTests {
         XCTAssertGreaterThan(CottageSample.nextRate(0.40, elapsed: 22, spoken: 50, total: 800), 0.40)
     }
 
+    private struct NarrationManifest: Decodable {
+        struct Page: Decodable {
+            let page: Int
+            let file: String
+            let text: String
+        }
+        let pages: [Page]
+    }
+
     func testFamilySampleAudioPathsAndDetection() throws {
         let trip = try XCTUnwrap(CottageSample.collection.first { $0.id == "trip" })
         let brush = try XCTUnwrap(CottageSample.collection.first { $0.id == "brush" })
@@ -568,11 +577,16 @@ extension ReadAlongDiscoveryTests {
                 let expectedSuffix = "/audio/\(String(format: "%02d", page + 1)).m4a"
                 XCTAssertTrue(book.audioPath(for: page).hasSuffix(expectedSuffix), book.title)
             }
-            let firstURL = book.audioURL(for: 0)
-            XCTAssertEqual(book.hasRecordedAudio, firstURL != nil, book.title)
-            XCTAssertEqual(book.narrationLabel, book.hasRecordedAudio ? "AI 朗读" : "本机朗读", book.title)
-            if let firstURL {
-                XCTAssertTrue(FileManager.default.fileExists(atPath: firstURL.path), book.title)
+            XCTAssertTrue(book.hasRecordedAudio, book.title)
+            XCTAssertEqual(book.narrationLabel, "AI 朗读", book.title)
+            let folder = try XCTUnwrap(book.audioURL(for: 0)).deletingLastPathComponent()
+            let data = try Data(contentsOf: folder.appendingPathComponent("manifest.json"))
+            let manifest = try JSONDecoder().decode(NarrationManifest.self, from: data)
+            XCTAssertEqual(manifest.pages.map { $0.text }, book.lines, book.title)
+            for (index, entry) in manifest.pages.enumerated() {
+                let url = try XCTUnwrap(book.audioURL(for: index), book.title)
+                XCTAssertEqual(url.lastPathComponent, entry.file)
+                XCTAssertEqual(entry.page, index + 1)
             }
         }
 

@@ -1008,7 +1008,7 @@ struct FamilyListenRow: View {
                             .frame(maxWidth: 88)
                     }
                 } else {
-                    Text(mark == nil ? "本机朗读" : "已读完 · 再听一次").font(.caption)
+                    Text(mark == nil ? book.narrationLabel : "已读完 · 再听一次").font(.caption)
                 }
             }
             Spacer(minLength: 0)
