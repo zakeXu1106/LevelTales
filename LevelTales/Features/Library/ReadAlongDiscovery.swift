@@ -277,6 +277,7 @@ struct ReadAlongLocalPreferences {
     }
 
     func clear() {
+        preferences.removeObject(forKey: activityKey + ".editions")
         preferences.removeObject(forKey: activityKey + ".familyBookmarks")
         for book in CottageSample.collection {
             preferences.removeObject(forKey: activityKey + ".personal." + book.id)

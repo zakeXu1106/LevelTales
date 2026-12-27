@@ -192,8 +192,8 @@ enum FamilyLength {
 }
 
 struct CottageSample: Identifiable {
-    let id: String
-    let title: String
+    private(set) var id: String
+    private(set) var title: String
     let lines: [String]
     let questions: [Int: String]
     private let directory: String
@@ -210,7 +210,17 @@ struct CottageSample: Identifiable {
     }
 
     private(set) var personalHero: MoonLetter?
-    var originalID: String { id == "moon-letter" ? "trip" : String(id.dropFirst(id.hasPrefix("personal-") ? 9 : 0)) }
+    var originalID: String {
+        let base = String(id.prefix { $0 != "~" })
+        return base == "moon-letter" ? "trip" : String(base.dropFirst(base.hasPrefix("personal-") ? 9 : 0))
+    }
+
+    fileprivate func archived(_ key: UUID, number: Int) -> Self {
+        var copy = self
+        copy.id += "~" + key.uuidString
+        copy.title = "旧版 " + String(number) + " · " + title
+        return copy
+    }
     var goodnightPrompt: String {
         switch originalID {
         case "brush": return "小司机，今天辛苦啦。明晚我还陪你开泡泡火车。"
@@ -658,12 +668,52 @@ extension ReadAlongLocalPreferences {
         else { preferences.removeObject(forKey: key) }
     }
 
+    private struct Edition: Codable {
+        let key: UUID
+        let topic: String
+        let hero: MoonLetter
+    }
+    private var editions: [Edition] {
+        get {
+            guard let data = preferences.data(forKey: activityKey + ".editions") else { return [] }
+            return (try? JSONDecoder().decode([Edition].self, from: data)) ?? []
+        }
+        nonmutating set { preferences.set(try? JSONEncoder().encode(newValue), forKey: activityKey + ".editions") }
+    }
+    func archiveCurrent(_ original: CottageSample) throws {
+        guard let hero = personalization(for: original.id) else { return }
+        let edition = Edition(key: UUID(), topic: original.id, hero: hero)
+        let id = original.personalID
+        let target = id + "~" + edition.key.uuidString
+        let manager = FileManager.default
+        if manager.fileExists(atPath: storyFolder(id).path) {
+            do { try manager.copyItem(at: storyFolder(id), to: storyFolder(target)) }
+            catch {
+                try? manager.removeItem(at: storyFolder(target))
+                throw error
+            }
+        }
+        familyBookmarks[target] = familyBookmarks[id]
+        editions.append(edition)
+    }
+
+    func deleteArchive(_ book: CottageSample) {
+        guard let edition = editions.first(where: { book.id == book.personalID + "~" + $0.key.uuidString }) else { return }
+        try? FileManager.default.removeItem(at: storyFolder(book.id))
+        familyBookmarks.removeValue(forKey: book.id)
+        editions.removeAll { $0.key == edition.key }
+    }
+
     var personalBooks: [CottageSample] {
-        CottageSample.collection.compactMap { original in
+        let archived = editions.enumerated().compactMap { index, edition -> CottageSample? in
+            guard let original = CottageSample.collection.first(where: { $0.id == edition.topic }) else { return nil }
+            return original.personalized(edition.hero).archived(edition.key, number: index + 1)
+        }
+        return CottageSample.collection.compactMap { original in
             guard original.lines.count == 16, let letter = personalization(for: original.id),
                   (0...2).contains(letter.portrait) else { return nil }
             return original.personalized(letter)
-        }
+        } + archived.reversed()
     }
 }
 
@@ -725,5 +775,57 @@ struct StoryVoicePlan {
             where !keep.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }
+    }
+}
+
+extension CottageSample {
+    static func suggestion(night: Bool, recent: String?, completed: String?, favorite: String?,
+                           available: [String]) -> String? {
+        let related = ["brush": "pacifier", "school": "share", "sleep": "trip", "shot": "school",
+                       "trip": "baby", "share": "school", "pacifier": "sleep", "baby": "trip"]
+        let first = favorite.flatMap { related[$0] }.map { [$0] } ?? []
+        let order = (night ? ["sleep", "trip"] : []) + first + ["brush", "share"] + available
+        return order.first { $0 != recent && $0 != completed && available.contains($0) }
+            ?? available.first { $0 != recent } ?? available.first
+    }
+
+    struct Guide {
+        let situation, summary, invitation, action: String
+        init(_ situation: String, _ summary: String, _ invitation: String, _ action: String) {
+            self.situation = situation
+            self.summary = summary
+            self.invitation = invitation
+            self.action = action
+        }
+    }
+
+    var guide: Guide {
+        switch originalID {
+        case "brush": return Guide("不想刷牙", "牙刷变成一列泡泡火车。小司机来选第一站，开到最里面的大牙去。", "今晚想先把牙刷小火车开到哪一站？", "当泡泡火车司机")
+        case "school": return Guide("第一次去幼儿园", "把三个抱抱装进口袋，想家时，就拿一个出来。", "明天出门前，要不要在口袋里装个抱抱？", "带着抱抱去上学")
+        case "sleep": return Guide("害怕自己睡", "陪小夜灯站最后一班岗，看看黑暗里那些熟悉又陌生的影子。", "一起找找房间里有哪些可爱的影子？", "陪小夜灯站岗")
+        case "shot": return Guide("害怕打针", "打针前，孩子说出了心里的害怕。原来掉眼泪的时候，也可以很勇敢。", "下次紧张时，你想让我怎么陪你？", "做勇敢的小主角")
+        case "share": return Guide("玩具想自己玩", "两个朋友都想驾驶飞船。他们能找到一个两个人都喜欢的玩法吗？", "下次一起玩，怎么决定谁先开飞船？", "驾驶小飞船")
+        case "pacifier": return Guide("舍不得奶嘴", "到了睡觉时间，奶嘴也困了。小小的晚安仪式，让告别慢一点。", "要不要帮奶嘴准备一张小床？", "哄奶嘴睡觉")
+        case "baby": return Guide("家里添宝宝了", "家里多了一个小宝宝，孩子和妈妈找回了一段只属于彼此的时间。", "明天只属于我们的十分钟，你想做什么？", "拥有专属十分钟")
+        default: return Guide("想爸爸了", "爸爸出差了，月亮替他们保管一句晚安。云遮住月亮时，想念还能送到吗？", "今晚要不要给爸爸留一句晚安？", "把晚安送给爸爸")
+        }
+    }
+
+    private static let durations = Dictionary(uniqueKeysWithValues: collection.map { book in
+        struct Track: Decodable {
+            struct Page: Decodable { let durationSeconds: Double }
+            let pages: [Page]
+        }
+        let track = ReadAlongBook.media(book.directory + "/audio/manifest.json")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? JSONDecoder().decode(Track.self, from: $0) }
+        let seconds = Int((track?.pages.reduce(0.0) { $0 + $1.durationSeconds } ?? 0).rounded())
+        return (book.id, seconds)
+    })
+
+    var listeningTime: String {
+        guard personalHero == nil, let seconds = Self.durations[id], seconds > 0 else { return "约 3–4 分钟" }
+        return String(format: "%d 分 %02d 秒", seconds / 60, seconds % 60)
     }
 }

@@ -1455,9 +1455,9 @@ struct FamilyStoryShelf: View {
     private var shelfSubtitle: String {
         let hasAnyRecorded = books.contains(where: \.hasRecordedAudio)
         let allRecorded = !books.isEmpty && books.allSatisfy(\.hasRecordedAudio)
-        if allRecorded { return "每本 16 页 · 约 4 分钟 · AI 朗读" }
-        if hasAnyRecorded { return "每本 16 页 · 约 4 分钟 · AI 朗读 / 本机朗读" }
-        return "每本 16 页 · 约 4 分钟 · 本机朗读"
+        if allRecorded { return "每本 16 页 · 约 3–4 分钟 · AI 朗读" }
+        if hasAnyRecorded { return "每本 16 页 · 约 3–4 分钟 · AI 朗读 / 本机朗读" }
+        return "每本 16 页 · 约 3–4 分钟 · 本机朗读"
     }
 
     var body: some View {
@@ -1919,6 +1919,7 @@ private final class SampleAudioPlayer: NSObject, AVAudioPlayerDelegate {
 struct SampleReader: View {
     let book: CottageSample
     var store: LibraryStore? = nil
+    var onBrowse: (() -> Void)? = nil
     var onCreateSameTopic: ((String) -> Void)? = nil
 
     var autoplay = false
@@ -1936,7 +1937,7 @@ struct SampleReader: View {
         if customVoice && pending > 0 {
             VStack(alignment: .leading) {
                 if preparing {
-                    ProgressView("百炼童声 · 还差 " + String(pending) + " 页",
+                    ProgressView("故事童声 · 还差 " + String(pending) + " 页",
                                  value: Double(book.lines.count - pending), total: Double(book.lines.count))
                 } else {
                     Text("还有 " + String(pending) + " 页待配音，缺页用本机朗读。")
@@ -2017,6 +2018,7 @@ struct SampleReader: View {
     @State private var tellingStyle = "自然"
     @State private var awardedCompletion = false
     @State private var earnedStarThisRead = false
+    @State private var unlockedName: String?
 
     private var activeTheme: SproutTheme { nightMode ? .bedtime : .day }
     private var isPlaying: Bool { playback != nil && !paused }
@@ -2177,10 +2179,10 @@ struct SampleReader: View {
             .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
             if book.hasRecordedAudio || customVoice {
                 Menu {
-                    Button(customVoice ? "百炼童声" : "预录童声") { useRecording = true }
+                    Button(customVoice ? "专属童声" : "预录童声") { useRecording = true }
                     Button("本机朗读") { useRecording = false }
                 } label: {
-                    Label(useRecording ? (customVoice ? "百炼童声" : "预录童声") : "本机朗读", systemImage: "waveform")
+                    Label(useRecording ? (customVoice ? "专属童声" : "预录童声") : "本机朗读", systemImage: "waveform")
                         .font(.caption.bold())
                 }.disabled(playback != nil)
             } else {
@@ -2282,25 +2284,23 @@ struct SampleReader: View {
 
     private var completionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(activeTheme.star)
-                Text(earnedStarThisRead ? "收获一颗故事星" : "读到最后一页啦")
+            if nightMode {
+                Label("故事讲完了，晚安好梦。", systemImage: "moon.stars")
+                    .font(.subheadline).foregroundStyle(activeTheme.secondary)
+            } else {
+                Label(earnedStarThisRead ? "收获一颗故事星" : "读到最后一页啦",
+                      systemImage: earnedStarThisRead ? "star.fill" : "book.closed")
                     .font(.subheadline.bold())
-            }
-            Text(earnedStarThisRead ? "今天的故事星已经收入小屋，晚安好梦。" : "这篇温暖的家庭故事读完啦，可以再听一次或定制宝贝专属版。")
-                .font(.caption)
-                .foregroundStyle(activeTheme.secondary)
-            HStack(spacing: 10) {
-                Button {
-                    replayFromStart()
-                } label: {
-                    Label("再听一次", systemImage: "arrow.counterclockwise")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(activeTheme.secondarySurface, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                if let unlockedName { Text("新解锁 · " + unlockedName).font(.headline) }
+                Text("故事里的小约定").font(.headline)
+                Text(book.guide.invitation)
+                HStack {
+                    Button("再听一次") { replayFromStart() }.frame(maxWidth: .infinity, minHeight: 44)
+                    Button(onBrowse == nil ? "返回" : "选另一个故事") {
+                        onBrowse?()
+                        dismiss()
+                    }.frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.bordered)
             }
             if let onCreateSameTopic, !nightMode {
                 Button {
@@ -2390,6 +2390,8 @@ struct SampleReader: View {
         guard !awardedCompletion, bookmark.complete else { return }
         awardedCompletion = true
         if let profile = store?.family?.profileID {
+            let prefs = ReadAlongLocalPreferences(profile: profile)
+            let before = prefs.activity
             let awarded = SampleCompletionRecorder.recordCompletion(
                 sampleID: book.id,
                 title: book.personalHero == nil ? book.title : book.topic + " · 专属版",
@@ -2398,6 +2400,10 @@ struct SampleReader: View {
             )
             earnedStarThisRead = awarded
             if awarded && !nightMode {
+                let after = prefs.activity
+                unlockedName = CottageItem.all.first {
+                    !before.unlocked($0, books: [:]) && after.unlocked($0, books: [:])
+                }?.name
                 SproutFeedback.shared.play(.star, theme: activeTheme)
             }
         }

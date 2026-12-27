@@ -816,6 +816,41 @@ extension ReadAlongDiscoveryTests {
         }
     }
 
+    func testFamilyRecommendations() {
+        let ids = CottageSample.collection.map(\.id)
+        XCTAssertEqual(CottageSample.suggestion(night: true, recent: "sleep", completed: "trip",
+                                              favorite: "school", available: ids), "share")
+        XCTAssertEqual(CottageSample.suggestion(night: false, recent: nil, completed: nil,
+                                              favorite: "brush", available: ids), "pacifier")
+        XCTAssertNil(CottageSample.suggestion(night: false, recent: nil, completed: nil,
+                                            favorite: nil, available: []))
+    }
+
+    func testFamilyEditionsAndGuides() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        XCTAssertEqual(Set(CottageSample.collection.map { $0.guide.situation }).count, 8)
+        for story in CottageSample.collection {
+            XCTAssertTrue(story.listeningTime.hasSuffix("秒"))
+            let hero = MoonLetter(look: CottageWardrobe(), nickname: "小米", interests: [])
+            prefs.savePersonalization(hero, for: story)
+            prefs.familyBookmarks[story.personalID] = FamilyBookmark(page: 5)
+            let file = prefs.greeting(story.personalID, opening: true)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1, 2]).write(to: file)
+            try prefs.archiveCurrent(story)
+            prefs.savePersonalization(nil, for: story)
+            let copy = try XCTUnwrap(prefs.personalBooks.first)
+            XCTAssertEqual(copy.originalID, story.id)
+            XCTAssertEqual(prefs.familyBookmarks[copy.id]?.page, 5)
+            let archived = prefs.greeting(copy.id, opening: true)
+            XCTAssertEqual(try Data(contentsOf: archived), Data([1, 2]))
+            prefs.deleteArchive(copy)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: archived.path))
+            XCTAssertTrue(prefs.personalBooks.isEmpty)
+        }
+    }
+
     func testPersonalFamilyLibrary() throws {
         let prefs = ReadAlongLocalPreferences(profile: UUID())
         defer { prefs.clear() }
