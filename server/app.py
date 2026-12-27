@@ -98,7 +98,7 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
         raise APIError(400, "invalid_query") from None
 
     if path == "/personal-speech" and method == "POST":
-        if os.environ.get("LEVELTALES_DEV_YUNXIA") != "1":
+        if os.environ.get("LEVELTALES_DEV_BAILIAN") != "1":
             raise APIError(404, "not_found")
         from . import personal_speech
         with db:

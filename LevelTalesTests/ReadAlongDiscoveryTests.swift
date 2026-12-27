@@ -926,7 +926,7 @@ extension ReadAlongDiscoveryTests {
 }
 
 extension ReadAlongDiscoveryTests {
-    func testYunxiaPartialReuseAndPrivacy() throws {
+    func testBailianPartialReuseAndPrivacy() throws {
         let prefs = ReadAlongLocalPreferences(profile: UUID())
         defer { prefs.clear() }
         let original = try XCTUnwrap(CottageSample.collection.first { $0.id == "brush" })
@@ -934,17 +934,24 @@ extension ReadAlongDiscoveryTests {
         look.worn["伙伴"] = nil
         var hero = MoonLetter(look: look, nickname: "Zane", interests: [])
         hero.pronunciation = "赞恩"
-        hero.yunxia = true
+        hero.bailianVoice = StoryVoicePlan.huhu
         prefs.savePersonalization(hero, for: original)
         let book = try XCTUnwrap(prefs.personalBooks.first)
         let plan = StoryVoicePlan(book, profile: prefs.profile)
         XCTAssertTrue(book.lines[0].contains("Zane"))
         XCTAssertTrue(plan.lines[0].contains("赞恩"))
         XCTAssertTrue(plan.missing.contains(0))
-        XCTAssertEqual(plan.audio(1), original.audioURL(for: 1))
+        XCTAssertNil(plan.audio(1))
+        XCTAssertEqual(plan.missing.count, 16)
+        var other = hero
+        other.bailianVoice = StoryVoicePlan.jelly
+        let jelly = StoryVoicePlan(original.personalized(other), profile: prefs.profile)
+        XCTAssertNotEqual(jelly.cache(0), plan.cache(0))
         XCTAssertFalse(plan.cache(0).path.contains("赞恩"))
         try FileManager.default.createDirectory(at: plan.folder, withIntermediateDirectories: true)
         try Data([1]).write(to: plan.cache(0))
+        jelly.prune()
+        XCTAssertTrue(jelly.missing.contains(0))
         XCTAssertFalse(plan.missing.contains(0))
         XCTAssertTrue(StoryVoicePlan(book, profile: UUID()).missing.contains(0))
         hero.pronunciation = "小赞"

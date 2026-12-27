@@ -1929,14 +1929,14 @@ struct SampleReader: View {
     @State private var pending = 0
     @State private var attempt = 0
     @State private var playedOpening = false
-    private var customVoice: Bool { book.personalHero?.yunxia == true }
+    private var customVoice: Bool { book.personalHero?.bailianVoice != nil }
     private var speed: Float { tellingStyle == "慢速" ? 0.85 : (tellingStyle == "轻快" ? 1.12 : 1) }
 
     @ViewBuilder private var voiceProgress: some View {
         if customVoice && pending > 0 {
             VStack(alignment: .leading) {
                 if preparing {
-                    ProgressView("云夏童声 · 还差 " + String(pending) + " 页",
+                    ProgressView("百炼童声 · 还差 " + String(pending) + " 页",
                                  value: Double(book.lines.count - pending), total: Double(book.lines.count))
                 } else {
                     Text("还有 " + String(pending) + " 页待配音，缺页用本机朗读。")
@@ -1951,7 +1951,7 @@ struct SampleReader: View {
     }
 
     @MainActor private func preparePages() async {
-        guard let profile = readerProfile, let plan, prepareVoice, customVoice else { return }
+        guard let profile = readerProfile, let plan, let version = plan.version, prepareVoice, customVoice else { return }
         preparing = true
         defer { preparing = false }
         let prefs = ReadAlongLocalPreferences(profile: profile)
@@ -1968,7 +1968,7 @@ struct SampleReader: View {
                   prefs.personalization(for: book.originalID) == book.personalHero else { return }
             if plan.audio(index) != nil { continue }
             do {
-                let data = try await FamilyVoiceClient.shared.personalSpeech(plan.lines[index], pin: speechPin)
+                let data = try await FamilyVoiceClient.shared.personalSpeech(plan.lines[index], pin: speechPin, version: version)
                 try Task.checkCancellation()
                 guard profile == store?.family?.profileID,
                       prefs.personalization(for: book.originalID) == book.personalHero else { return }
@@ -2177,10 +2177,10 @@ struct SampleReader: View {
             .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
             if book.hasRecordedAudio || customVoice {
                 Menu {
-                    Button(customVoice ? "云夏优先" : "预录童声") { useRecording = true }
+                    Button(customVoice ? "百炼童声" : "预录童声") { useRecording = true }
                     Button("本机朗读") { useRecording = false }
                 } label: {
-                    Label(useRecording ? (customVoice ? "云夏优先" : "预录童声") : "本机朗读", systemImage: "waveform")
+                    Label(useRecording ? (customVoice ? "百炼童声" : "预录童声") : "本机朗读", systemImage: "waveform")
                         .font(.caption.bold())
                 }.disabled(playback != nil)
             } else {

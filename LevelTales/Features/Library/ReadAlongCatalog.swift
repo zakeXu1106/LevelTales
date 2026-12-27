@@ -256,7 +256,7 @@ struct CottageSample: Identifiable {
     }.map(\.id))
     var hasRecordedAudio: Bool { Self.recordedIDs.contains(id) }
     var narrationLabel: String {
-        if personalHero?.yunxia == true { return "云夏优先" }
+        if personalHero?.bailianVoice != nil { return "百炼童声" }
         return hasRecordedAudio ? "AI 朗读" : "本机朗读"
     }
     func question(_ page: Int) -> String? { questions[page] }
@@ -471,7 +471,7 @@ struct MoonLetter: Codable, Equatable {
     let hat: String?
     let shortPrompts: Bool?
     var pronunciation: String?
-    var yunxia: Bool?
+    var bailianVoice: String?
 
     init(look: CottageWardrobe, nickname: String, interests: [String], ageMonths: Int? = nil) {
         shortPrompts = ageMonths.map { $0 < 48 }
@@ -686,13 +686,16 @@ extension ReadAlongLocalPreferences {
 }
 
 struct StoryVoicePlan {
-    static let version = "edge-yunxia-zh-CN--4-0-v1"
+    static let huhu = "cosyvoice-v3-flash-longhuhu_v3-070"
+    static let jelly = "cosyvoice-v3-flash-longjielidou_v3-070"
+    let version: String?
     let lines: [String]
     let original: CottageSample
     let folder: URL
 
     init(_ book: CottageSample, profile: UUID) {
         let source = CottageSample.collection.first { $0.id == book.originalID } ?? book
+        version = book.personalHero?.bailianVoice
         original = source
         if let hero = book.personalHero {
             lines = CottageSample(letter: hero, original: source, spoken: true).lines
@@ -701,18 +704,23 @@ struct StoryVoicePlan {
     }
 
     func cache(_ index: Int) -> URL {
-        let hash = SHA256.hash(data: Data((Self.version + "|" + lines[index]).utf8))
+        cache(index, voice: version ?? "device")
+    }
+    private func cache(_ index: Int, voice: String) -> URL {
+        let hash = SHA256.hash(data: Data((voice + "|" + lines[index]).utf8))
         return folder.appendingPathComponent(hash.map { String(format: "%02x", $0) }.joined() + ".m4a")
     }
     func audio(_ index: Int) -> URL? {
         guard lines.indices.contains(index) else { return nil }
-        if original.lines[index] == lines[index], let file = original.audioURL(for: index) { return file }
+        if version == nil, original.lines[index] == lines[index], let file = original.audioURL(for: index) { return file }
         let file = cache(index)
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
     var missing: [Int] { lines.indices.filter { audio($0) == nil } }
     func prune() {
-        let keep = Set(lines.indices.map { cache($0).lastPathComponent })
+        let keep = Set([Self.huhu, Self.jelly].flatMap { voice in
+            lines.indices.map { cache($0, voice: voice).lastPathComponent }
+        })
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             where !keep.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)

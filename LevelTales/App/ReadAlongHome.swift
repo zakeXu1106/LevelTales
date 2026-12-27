@@ -1067,6 +1067,7 @@ struct FamilyPersonalSetup: View {
     @State private var pronunciation = ""
     @State private var consent = false
     @State private var pin = ""
+    @State private var selectedVoice = StoryVoicePlan.huhu
     @State private var initialized = false
     @State private var preview = DevicePageNarrator()
     @State private var cloudPreview: AVAudioPlayer?
@@ -1089,7 +1090,7 @@ struct FamilyPersonalSetup: View {
         audition = Task { @MainActor in
             defer { if !Task.isCancelled { audition = nil } }
             do {
-                let data = try await FamilyVoiceClient.shared.personalSpeech(phrase, pin: pin)
+                let data = try await FamilyVoiceClient.shared.personalSpeech(phrase, pin: pin, version: selectedVoice)
                 try Task.checkCancellation()
                 guard consent, parent.isOpen, profile == store.family?.profileID else { return }
                 let clip = try AVAudioPlayer(data: data)
@@ -1098,7 +1099,7 @@ struct FamilyPersonalSetup: View {
                 guard clip.play() else { throw CocoaError(.fileReadCorruptFile) }
                 cloudPreview = clip
             } catch {
-                if !Task.isCancelled { previewError = "云夏试听未成功，请检查语音服务连接或先用本机试听。" }
+                if !Task.isCancelled { previewError = (error as? VoiceFailure)?.message ?? "请确认同一 Wi-Fi、局域网权限和 Mac 防火墙，再重新配对。" }
             }
         }
     }
@@ -1109,7 +1110,7 @@ struct FamilyPersonalSetup: View {
         var letter = MoonLetter(look: look, nickname: name, interests: prefs.storyInterests, ageMonths: store.ageMonths)
         let spoken = pronunciation.trimmingCharacters(in: .whitespacesAndNewlines)
         letter.pronunciation = spoken.isEmpty ? nil : spoken
-        letter.yunxia = consent ? true : nil
+        letter.bailianVoice = consent ? selectedVoice : nil
         return letter
     }
 
@@ -1126,17 +1127,22 @@ struct FamilyPersonalSetup: View {
             Picker("默认语速", selection: $pace) {
                 ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
             }.pickerStyle(.segmented)
-            Toggle("用云夏童声讲这本书", isOn: $consent)
-            Text("开启并点击云夏试听或开始读，即同意通过辅助服务将试听句或缺少录音的单页文字（可能含小名和伙伴）发给微软合成。请用昵称，勿填真实身份信息。已配音的相同页面直接复用，重听免费。")
+            Toggle("用百炼童声讲这本书", isOn: $consent)
+            Text("开启并点击百炼试听或开始读，即同意通过辅助服务将试听句或缺少录音的单页文字（可能含小名和伙伴）发给阿里百炼合成。请用昵称，勿填真实身份信息。试听和新合成会消耗 Mac 所用百炼账号的额度。首次最多合成 16 页，缓存重听不扣费。")
                 .font(.footnote)
             if consent {
+                Picker("百炼音色", selection: $selectedVoice) {
+                    Text("龙呼呼").tag(StoryVoicePlan.huhu)
+                    Text("龙杰力豆").tag(StoryVoicePlan.jelly)
+                }.pickerStyle(.segmented).onChange(of: selectedVoice) { stopPreview() }
                 let count = StoryVoicePlan(original.personalized(snapshot), profile: profile).missing.count
                 Text("已有录音 \(16 - count) 页 · 待合成 \(count) 页").font(.subheadline.bold())
-                #if DEBUG && targetEnvironment(simulator)
+                #if DEBUG
+                Text("和 Mac 连同一 Wi-Fi，运行 Bailian-Mac.command，粘贴终端最后一整行。不要填写 API Key。").font(.footnote)
                 SecureField("Mac 辅助服务配对码", text: $pin)
                     .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never)
                 #endif
-                Button(audition == nil ? "用云夏试听小名" : "正在准备试听…") { listenToName() }
+                Button(audition == nil ? "用百炼试听小名" : "正在准备试听…") { listenToName() }
                     .disabled(audition != nil)
                 if !previewError.isEmpty { Text(previewError).font(.footnote) }
                 Text("需要连接语音服务。未连接时可用本机朗读，之后回这里补齐。").font(.caption)
@@ -1210,7 +1216,8 @@ struct FamilyPersonalSetup: View {
             look = prefs.outfit
             saved = prefs.personalization(for: original.id)
             pronunciation = saved?.pronunciation ?? (saved == nil ? prefs.preferences.string(forKey: prefs.activityKey + ".spokenName") ?? "" : "")
-            consent = saved?.yunxia == true
+            selectedVoice = saved?.bailianVoice ?? StoryVoicePlan.huhu
+            consent = saved?.bailianVoice != nil
             if name.isEmpty {
                 name = saved?.name ?? prefs.preferences.string(forKey: prefs.activityKey + ".personalName")
                     ?? prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""

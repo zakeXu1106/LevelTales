@@ -796,21 +796,56 @@ func voiceField(_ key: String, in object: [String: Any]) throws -> String {
     return result
 }
 
+#if DEBUG
+import Security
+
+private final class PairedMac: NSObject, URLSessionTaskDelegate {
+    let fingerprint: String
+    init(_ fingerprint: String) { self.fingerprint = fingerprint }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let leaf = SecTrustGetCertificateAtIndex(trust, 0),
+              SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+                .map({ String(format: "%02x", $0) }).joined() == fingerprint else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+}
+#endif
+
 extension FamilyVoiceClient {
-    func personalSpeech(_ text: String, pin: String) async throws -> Data {
-        let body: [String: Any] = ["text": text, "version": StoryVoicePlan.version, "consent": true]
+    func personalSpeech(_ text: String, pin: String, version: String) async throws -> Data {
+        let body: [String: Any] = ["text": text, "version": version, "consent": true]
         let reply: [String: Any]
-        #if DEBUG && targetEnvironment(simulator)
+        #if DEBUG
         if !pin.isEmpty {
-            var request = URLRequest(url: URL(string: "http://127.0.0.1:18763/voice")!)
+            let fields = pin.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+            guard fields.count == 3, fields[1].count == 64, fields[2].count == 32,
+                  fields[1].allSatisfy({ $0.isHexDigit }), fields[2].allSatisfy({ $0.isHexDigit }) else {
+                throw VoiceFailure("请从 Mac 复制完整配对码")
+            }
+            let octets = fields[0].components(separatedBy: ".").compactMap { UInt8($0) }
+            guard octets.count == 4, octets.map({ String($0) }).joined(separator: ".") == fields[0],
+                  octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+                    || (octets[0] == 172 && (16...31).contains(octets[1])) || fields[0] == "127.0.0.1",
+                  let url = URL(string: "https://\(fields[0]):18763/voice") else {
+                throw VoiceFailure("请检查 Mac 局域网地址")
+            }
+            var request = URLRequest(url: url)
             request.httpMethod = "POST"
-            request.setValue("Bearer " + pin, forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer " + fields[2], forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let session = URLSession(configuration: .ephemeral, delegate: NoVoiceRedirects(), delegateQueue: nil)
+            let session = URLSession(configuration: .ephemeral, delegate: PairedMac(fields[1]), delegateQueue: nil)
             defer { session.invalidateAndCancel() }
             let (bytes, response) = try await session.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw VoiceFailure("请检查 Mac 配对码") }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw VoiceFailure("请检查 Mac 配对码与百炼额度") }
             reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] ?? [:]
         } else {
             reply = try await object("/personal-speech", "POST", body)
@@ -818,7 +853,7 @@ extension FamilyVoiceClient {
         #else
         reply = try await object("/personal-speech", "POST", body)
         #endif
-        guard reply["version"] as? String == StoryVoicePlan.version,
+        guard reply["version"] as? String == version,
               let encoded = reply["audio"] as? String, let audio = Data(base64Encoded: encoded),
               audio.count < 2_000_000 else { throw VoiceFailure("未能生成旁白") }
         return audio
