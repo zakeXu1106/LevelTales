@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct ReadAlongBook: Decodable {
@@ -254,7 +255,10 @@ struct CottageSample: Identifiable {
         !book.lines.isEmpty && book.lines.indices.allSatisfy { book.audioURL(for: $0) != nil }
     }.map(\.id))
     var hasRecordedAudio: Bool { Self.recordedIDs.contains(id) }
-    var narrationLabel: String { hasRecordedAudio ? "AI 朗读" : "本机朗读" }
+    var narrationLabel: String {
+        if personalHero?.yunxia == true { return "云夏优先" }
+        return hasRecordedAudio ? "AI 朗读" : "本机朗读"
+    }
     func question(_ page: Int) -> String? { questions[page] }
 
     // Question keys use the reader's zero-based page index.
@@ -466,6 +470,8 @@ struct MoonLetter: Codable, Equatable {
     let interest: String?
     let hat: String?
     let shortPrompts: Bool?
+    var pronunciation: String?
+    var yunxia: Bool?
 
     init(look: CottageWardrobe, nickname: String, interests: [String], ageMonths: Int? = nil) {
         shortPrompts = ageMonths.map { $0 < 48 }
@@ -507,7 +513,8 @@ struct MoonLetter: Codable, Equatable {
 }
 
 extension CottageSample {
-    fileprivate init(letter: MoonLetter, original: Self) {
+    fileprivate init(letter: MoonLetter, original: Self, spoken: Bool = false) {
+        let narratorName = spoken ? (letter.pronunciation ?? letter.name) : letter.name
         id = original.personalID
         personalHero = letter
         if original.id != "trip" {
@@ -552,7 +559,7 @@ extension CottageSample {
                     }
                     return text.components(separatedBy: hero).map {
                         $0.replacingOccurrences(of: "桃桃", with: friend)
-                    }.joined(separator: letter.name)
+                    }.joined(separator: narratorName)
                 }
                 if hero == "桃桃", letter.portrait != 1 {
                     text = text.replacingOccurrences(of: "她", with: "他")
@@ -564,7 +571,7 @@ extension CottageSample {
                         with: letter.portrait == 1 ? "头上的发带" : "帽尖上的星星")
                         .replacingOccurrences(of: "小皮鞋", with: "小鞋子")
                 }
-                return text.replacingOccurrences(of: hero, with: letter.name)
+                return text.replacingOccurrences(of: hero, with: narratorName)
             }
             var quiz = original.questions.mapValues(rewrite)
             if let interest = letter.interest {
@@ -602,7 +609,7 @@ extension CottageSample {
             var text = line.replacingOccurrences(of: "小嫩芽", with: "小月亮")
                 .replacingOccurrences(of: "他们", with: "两个人")
                 .replacingOccurrences(of: "他", with: letter.portrait == 1 ? "她" : "他")
-                .replacingOccurrences(of: "芽芽", with: letter.name)
+                .replacingOccurrences(of: "芽芽", with: narratorName)
             if index == 11, let interest = letter.interest {
                 text += "明天，还要在月亮旁边画上最喜欢的" + interest + "。"
             }
@@ -640,6 +647,9 @@ extension ReadAlongLocalPreferences {
 
     func savePersonalization(_ letter: MoonLetter?, for original: CottageSample) {
         guard original.personalHero == nil else { return }
+        if letter == nil {
+            try? FileManager.default.removeItem(at: storyFolder(original.personalID))
+        }
         if original.id == "trip" { moonLetter = letter; return }
         guard personalization(for: original.id) != letter else { return }
         familyBookmarks.removeValue(forKey: original.personalID)
@@ -659,4 +669,53 @@ extension ReadAlongLocalPreferences {
 
 extension CottageSample {
     func personalized(_ letter: MoonLetter) -> Self { Self(letter: letter, original: self) }
+}
+
+extension ReadAlongLocalPreferences {
+    var narrationRoot: URL {
+        goodnightFile.deletingLastPathComponent().appendingPathComponent(profile.uuidString)
+    }
+    func storyFolder(_ id: String) -> URL { narrationRoot.appendingPathComponent(id) }
+    func greeting(_ id: String, opening: Bool) -> URL {
+        storyFolder(id).appendingPathComponent(opening ? "opening.m4a" : "ending.m4a")
+    }
+    var preferredPace: String {
+        get { preferences.string(forKey: activityKey + ".pace") ?? "自然" }
+        nonmutating set { preferences.set(newValue, forKey: activityKey + ".pace") }
+    }
+}
+
+struct StoryVoicePlan {
+    static let version = "edge-yunxia-zh-CN--4-0-v1"
+    let lines: [String]
+    let original: CottageSample
+    let folder: URL
+
+    init(_ book: CottageSample, profile: UUID) {
+        let source = CottageSample.collection.first { $0.id == book.originalID } ?? book
+        original = source
+        if let hero = book.personalHero {
+            lines = CottageSample(letter: hero, original: source, spoken: true).lines
+        } else { lines = book.lines }
+        folder = ReadAlongLocalPreferences(profile: profile).storyFolder(book.id).appendingPathComponent("pages")
+    }
+
+    func cache(_ index: Int) -> URL {
+        let hash = SHA256.hash(data: Data((Self.version + "|" + lines[index]).utf8))
+        return folder.appendingPathComponent(hash.map { String(format: "%02x", $0) }.joined() + ".m4a")
+    }
+    func audio(_ index: Int) -> URL? {
+        guard lines.indices.contains(index) else { return nil }
+        if original.lines[index] == lines[index], let file = original.audioURL(for: index) { return file }
+        let file = cache(index)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+    var missing: [Int] { lines.indices.filter { audio($0) == nil } }
+    func prune() {
+        let keep = Set(lines.indices.map { cache($0).lastPathComponent })
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where !keep.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
 }

@@ -795,3 +795,32 @@ func voiceField(_ key: String, in object: [String: Any]) throws -> String {
     }
     return result
 }
+
+extension FamilyVoiceClient {
+    func personalSpeech(_ text: String, pin: String) async throws -> Data {
+        let body: [String: Any] = ["text": text, "version": StoryVoicePlan.version, "consent": true]
+        let reply: [String: Any]
+        #if DEBUG && targetEnvironment(simulator)
+        if !pin.isEmpty {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:18763/voice")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + pin, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let session = URLSession(configuration: .ephemeral, delegate: NoVoiceRedirects(), delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            let (bytes, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw VoiceFailure("请检查 Mac 配对码") }
+            reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] ?? [:]
+        } else {
+            reply = try await object("/personal-speech", "POST", body)
+        }
+        #else
+        reply = try await object("/personal-speech", "POST", body)
+        #endif
+        guard reply["version"] as? String == StoryVoicePlan.version,
+              let encoded = reply["audio"] as? String, let audio = Data(base64Encoded: encoded),
+              audio.count < 2_000_000 else { throw VoiceFailure("未能生成旁白") }
+        return audio
+    }
+}

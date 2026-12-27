@@ -97,6 +97,19 @@ def dispatch(db, method, target, body, *, bearer=None, key=None, if_match=None):
     except ValueError:
         raise APIError(400, "invalid_query") from None
 
+    if path == "/personal-speech" and method == "POST":
+        if os.environ.get("LEVELTALES_DEV_YUNXIA") != "1":
+            raise APIError(404, "not_found")
+        from . import personal_speech
+        with db:
+            core._parent(core.authenticate(db, bearer))
+        try:
+            return 200, personal_speech.render(body)
+        except ValueError:
+            raise APIError(400, "invalid_speech") from None
+        except Exception:
+            raise APIError(503, "speech_unavailable") from None
+
     with db:
         # Authentication, authorization and mutation share a single database snapshot.
         # Preview reads also record the owner's acknowledgement.

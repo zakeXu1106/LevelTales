@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import SwiftUI
 import UIKit
@@ -1063,12 +1064,91 @@ struct FamilyPersonalSetup: View {
     @State private var look = CottageWardrobe()
     @State private var openedBook: CottageSample?
     @State private var deleting = false
+    @State private var pronunciation = ""
+    @State private var consent = false
+    @State private var pin = ""
+    @State private var initialized = false
+    @State private var preview = DevicePageNarrator()
+    @State private var cloudPreview: AVAudioPlayer?
+    @State private var audition: Task<Void, Never>?
+    @State private var previewError = ""
+
+    private func stopPreview() {
+        preview.stop()
+        cloudPreview?.stop()
+        cloudPreview = nil
+        audition?.cancel()
+        audition = nil
+        previewError = ""
+    }
+
+    private func listenToName() {
+        guard consent, parent.isOpen, profile == store.family?.profileID else { return }
+        stopPreview()
+        let phrase = "晚安，" + (snapshot.pronunciation ?? snapshot.name) + "，今天想听什么？"
+        audition = Task { @MainActor in
+            defer { if !Task.isCancelled { audition = nil } }
+            do {
+                let data = try await FamilyVoiceClient.shared.personalSpeech(phrase, pin: pin)
+                try Task.checkCancellation()
+                guard consent, parent.isOpen, profile == store.family?.profileID else { return }
+                let clip = try AVAudioPlayer(data: data)
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+                try AVAudioSession.sharedInstance().setActive(true)
+                guard clip.play() else { throw CocoaError(.fileReadCorruptFile) }
+                cloudPreview = clip
+            } catch {
+                if !Task.isCancelled { previewError = "云夏试听未成功，请检查语音服务连接或先用本机试听。" }
+            }
+        }
+    }
+    @State private var pace = "自然"
+    @EnvironmentObject private var parent: ParentSession
+
+    private var snapshot: MoonLetter {
+        var letter = MoonLetter(look: look, nickname: name, interests: prefs.storyInterests, ageMonths: store.ageMonths)
+        let spoken = pronunciation.trimmingCharacters(in: .whitespacesAndNewlines)
+        letter.pronunciation = spoken.isEmpty ? nil : spoken
+        letter.yunxia = consent ? true : nil
+        return letter
+    }
+
+    private var narrationOptions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("小名怎么念？例如 Zane 念作赞恩", text: $pronunciation)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: pronunciation) { pronunciation = String(pronunciation.prefix(16)) }
+            Button("用本机声音试听小名", systemImage: "speaker.wave.2") {
+                stopPreview()
+                let line = "晚安，" + (snapshot.pronunciation ?? snapshot.name) + "，今天想听什么？"
+                Task { try? await preview.speak(line, language: "zh-CN") }
+            }
+            Picker("默认语速", selection: $pace) {
+                ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
+            }.pickerStyle(.segmented)
+            Toggle("用云夏童声讲这本书", isOn: $consent)
+            Text("开启并点击云夏试听或开始读，即同意通过辅助服务将试听句或缺少录音的单页文字（可能含小名和伙伴）发给微软合成。请用昵称，勿填真实身份信息。已配音的相同页面直接复用，重听免费。")
+                .font(.footnote)
+            if consent {
+                let count = StoryVoicePlan(original.personalized(snapshot), profile: profile).missing.count
+                Text("已有录音 \(16 - count) 页 · 待合成 \(count) 页").font(.subheadline.bold())
+                #if DEBUG && targetEnvironment(simulator)
+                SecureField("Mac 辅助服务配对码", text: $pin)
+                    .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never)
+                #endif
+                Button(audition == nil ? "用云夏试听小名" : "正在准备试听…") { listenToName() }
+                    .disabled(audition != nil)
+                if !previewError.isEmpty { Text(previewError).font(.footnote) }
+                Text("需要连接语音服务。未连接时可用本机朗读，之后回这里补齐。").font(.caption)
+            }
+        }
+    }
     private var prefs: ReadAlongLocalPreferences { .init(profile: profile) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                let letter = MoonLetter(look: look, nickname: name, interests: prefs.storyInterests, ageMonths: store.ageMonths)
+                let letter = snapshot
                 let book = original.personalized(letter)
                 Group {
                     if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
@@ -1077,28 +1157,36 @@ struct FamilyPersonalSetup: View {
                     Text(book.title).font(SproutTheme.bookTitle)
                     Text(book.lines.first ?? "")
                     TextField("宝贝的小名（可选）", text: $name).textFieldStyle(.roundedBorder)
-                        .onChange(of: name) { name = String(name.prefix(12)) }
+                        .onChange(of: name) { old, new in
+                            if !old.isEmpty && old != new { pronunciation = "" }
+                            stopPreview()
+                            name = String(new.prefix(12))
+                        }
                     HStack {
                         CottagePortrait(portrait: letter.portrait, size: 50, hat: letter.hat)
                         Text(look.storyCastDescription)
                     }
-                    Text("全书 16 页跟随所选主角，采用故事固定穿搭。昵称写进故事，使用本机朗读。")
+                    narrationOptions
+                    Text("全书沿用主角的故事穿搭。每个主题保留一本。")
                         .font(.footnote)
-                    Text("每个主题保留一本。小名在本机沿用，晚安录音由当前档案共用，可选择播放范围。")
-                        .font(.footnote)
+
                     Text("可以这样说晚安").font(.headline)
                     Text("“" + original.goodnightPrompt + "”").font(.body)
                     NavigationLink {
-                        FamilyClosingSettings(preferences: prefs)
+                        FamilyClosingSettings(preferences: prefs, storyID: original.personalID)
                     } label: {
-                        Label("录一句晚安 · 夜读结束后播放", systemImage: "mic.fill").frame(minHeight: 44)
+                        Label("录制这本书的开场和晚安", systemImage: "mic.fill").frame(minHeight: 44)
                     }
                     Button(saved == nil ? "存入我的绘本并开始读" : (saved == letter ? "继续读" : "替换本机版本并开始读")) {
-                        guard profile == store.family?.profileID else { return }
+                        guard parent.isOpen, profile == store.family?.profileID else { return }
                         if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             prefs.preferences.set(letter.name, forKey: prefs.activityKey + ".personalName")
                         }
+                        stopPreview()
+                        prefs.preferredPace = pace
+                        prefs.preferences.set(letter.pronunciation, forKey: prefs.activityKey + ".spokenName")
                         prefs.savePersonalization(letter, for: original)
+                        StoryVoicePlan(book, profile: profile).prune()
                         saved = letter
                         openedBook = book
                     }.buttonStyle(ReadAlongJelly(tone: .honey))
@@ -1116,8 +1204,13 @@ struct FamilyPersonalSetup: View {
         .background(SproutTheme.day.background)
         .navigationTitle("宝贝当主角")
         .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            pace = prefs.preferredPace
             look = prefs.outfit
             saved = prefs.personalization(for: original.id)
+            pronunciation = saved?.pronunciation ?? (saved == nil ? prefs.preferences.string(forKey: prefs.activityKey + ".spokenName") ?? "" : "")
+            consent = saved?.yunxia == true
             if name.isEmpty {
                 name = saved?.name ?? prefs.preferences.string(forKey: prefs.activityKey + ".personalName")
                     ?? prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
@@ -1128,10 +1221,19 @@ struct FamilyPersonalSetup: View {
                 guard profile == store.family?.profileID else { return }
                 prefs.savePersonalization(nil, for: original)
                 if prefs.personalBooks.isEmpty { prefs.preferences.removeObject(forKey: prefs.activityKey + ".personalName") }
+                if prefs.personalBooks.isEmpty { prefs.preferences.removeObject(forKey: prefs.activityKey + ".spokenName") }
+                pronunciation = ""
+                consent = false
                 saved = nil
                 name = ""
             }
         }
-        .sheet(item: $openedBook) { book in SampleReader(book: book, store: store, autoplay: true) }
+        .onDisappear { stopPreview() }
+        .onChange(of: consent) { stopPreview() }
+        .onChange(of: pronunciation) { stopPreview() }
+        .onChange(of: parent.isOpen) { if !parent.isOpen { stopPreview() } }
+        .sheet(item: $openedBook) { book in
+            SampleReader(book: book, store: store, autoplay: true, prepareVoice: consent, speechPin: pin)
+        }
     }
 }

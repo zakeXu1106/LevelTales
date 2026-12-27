@@ -924,3 +924,38 @@ extension ReadAlongDiscoveryTests {
         XCTAssertFalse(prefs.permitsLocalEnding(for: "trip", at: Date(timeIntervalSince1970: 10000)))
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testYunxiaPartialReuseAndPrivacy() throws {
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        let original = try XCTUnwrap(CottageSample.collection.first { $0.id == "brush" })
+        var look = CottageWardrobe(portrait: 1)
+        look.worn["伙伴"] = nil
+        var hero = MoonLetter(look: look, nickname: "Zane", interests: [])
+        hero.pronunciation = "赞恩"
+        hero.yunxia = true
+        prefs.savePersonalization(hero, for: original)
+        let book = try XCTUnwrap(prefs.personalBooks.first)
+        let plan = StoryVoicePlan(book, profile: prefs.profile)
+        XCTAssertTrue(book.lines[0].contains("Zane"))
+        XCTAssertTrue(plan.lines[0].contains("赞恩"))
+        XCTAssertTrue(plan.missing.contains(0))
+        XCTAssertEqual(plan.audio(1), original.audioURL(for: 1))
+        XCTAssertFalse(plan.cache(0).path.contains("赞恩"))
+        try FileManager.default.createDirectory(at: plan.folder, withIntermediateDirectories: true)
+        try Data([1]).write(to: plan.cache(0))
+        XCTAssertFalse(plan.missing.contains(0))
+        XCTAssertTrue(StoryVoicePlan(book, profile: UUID()).missing.contains(0))
+        hero.pronunciation = "小赞"
+        let next = StoryVoicePlan(original.personalized(hero), profile: prefs.profile)
+        XCTAssertTrue(next.missing.contains(0))
+        next.prune()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plan.cache(0).path))
+        let opening = prefs.greeting(book.id, opening: true)
+        XCTAssertNotEqual(opening, prefs.greeting(book.id, opening: false))
+        try Data([1]).write(to: opening)
+        prefs.savePersonalization(nil, for: original)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: opening.path))
+    }
+}

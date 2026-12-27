@@ -1843,12 +1843,14 @@ private final class SampleAudioPlayer: NSObject, AVAudioPlayerDelegate {
     private var active: ActivePlayback?
     var isActive: Bool { active != nil }
 
-    func play(url: URL) async throws {
+    func play(url: URL, speed: Float = 1) async throws {
         try Task.checkCancellation()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .spokenAudio)
         try session.setActive(true)
         let player = try AVAudioPlayer(contentsOf: url)
+        player.enableRate = true
+        player.rate = speed
         player.prepareToPlay()
         let id = ObjectIdentifier(player)
         try await withTaskCancellationHandler {
@@ -1920,6 +1922,77 @@ struct SampleReader: View {
     var onCreateSameTopic: ((String) -> Void)? = nil
 
     var autoplay = false
+    var prepareVoice = false
+    var speechPin = ""
+    @State private var plan: StoryVoicePlan?
+    @State private var preparing = false
+    @State private var pending = 0
+    @State private var attempt = 0
+    @State private var playedOpening = false
+    private var customVoice: Bool { book.personalHero?.yunxia == true }
+    private var speed: Float { tellingStyle == "慢速" ? 0.85 : (tellingStyle == "轻快" ? 1.12 : 1) }
+
+    @ViewBuilder private var voiceProgress: some View {
+        if customVoice && pending > 0 {
+            VStack(alignment: .leading) {
+                if preparing {
+                    ProgressView("云夏童声 · 还差 " + String(pending) + " 页",
+                                 value: Double(book.lines.count - pending), total: Double(book.lines.count))
+                } else {
+                    Text("还有 " + String(pending) + " 页待配音，缺页用本机朗读。")
+                    if prepareVoice {
+                        Button("重试未完成的页面") { attempt += 1 }
+                    } else {
+                        Text("请家长从「宝贝当主角」进入补齐。")
+                    }
+                }
+            }.font(.footnote)
+        }
+    }
+
+    @MainActor private func preparePages() async {
+        guard let profile = readerProfile, let plan, prepareVoice, customVoice else { return }
+        preparing = true
+        defer { preparing = false }
+        let prefs = ReadAlongLocalPreferences(profile: profile)
+        var failures = 0
+        let first = page..<min(page + 3, book.lines.count)
+        let missing = plan.missing
+        if autoplay && !started && !missing.contains(where: { first.contains($0) }) {
+            started = true
+            play()
+        }
+        let ordered = missing.filter { first.contains($0) } + missing.filter { !first.contains($0) }
+        for index in ordered {
+            guard !Task.isCancelled, profile == store?.family?.profileID,
+                  prefs.personalization(for: book.originalID) == book.personalHero else { return }
+            if plan.audio(index) != nil { continue }
+            do {
+                let data = try await FamilyVoiceClient.shared.personalSpeech(plan.lines[index], pin: speechPin)
+                try Task.checkCancellation()
+                guard profile == store?.family?.profileID,
+                      prefs.personalization(for: book.originalID) == book.personalHero else { return }
+                let player = try AVAudioPlayer(data: data)
+                guard player.duration > 0.3, player.prepareToPlay() else { throw CocoaError(.fileReadCorruptFile) }
+                var folder = plan.folder
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try folder.setResourceValues(values)
+                try data.write(to: plan.cache(index), options: [.atomic, .completeFileProtection])
+                failures = 0
+                pending = plan.missing.count
+            } catch {
+                if Task.isCancelled { return }
+                failures += 1
+                if failures >= 2 { break }
+            }
+            if autoplay && !started && !plan.missing.contains(where: { $0 >= page && $0 < page + 3 }) {
+                started = true
+                play()
+            }
+        }
+    }
     @State private var started = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1977,6 +2050,7 @@ struct SampleReader: View {
                         }
                         Text(book.title).font(SproutTheme.bookTitle)
                     }
+                    voiceProgress
                     SampleIllustrationView(path: book.image(page), animate: gentleMotionEnabled)
                         .accessibilityHidden(true)
                     if let friend = book.storyFriend, [3, 10, 14].contains(page),
@@ -2000,8 +2074,8 @@ struct SampleReader: View {
                         Label(question, systemImage: "bubble.left.and.bubble.right.fill")
                             .padding(12).modifier(SproutCard())
                     }
-                    if readingMode == .listen && !useRecording {
-                        Picker("本机语速", selection: $tellingStyle) {
+                    if readingMode == .listen {
+                        Picker("本书语速", selection: $tellingStyle) {
                             ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
                         }.pickerStyle(.segmented).disabled(playback != nil)
                     }
@@ -2024,14 +2098,23 @@ struct SampleReader: View {
         .preferredColorScheme(activeTheme.scheme)
         .onAppear {
             readerProfile = store?.family?.profileID
-            useRecording = book.hasRecordedAudio
+            useRecording = book.hasRecordedAudio || customVoice
+            if let readerProfile {
+                let voicePlan = StoryVoicePlan(book, profile: readerProfile)
+                plan = voicePlan
+                pending = voicePlan.missing.count
+                tellingStyle = ReadAlongLocalPreferences(profile: readerProfile).preferredPace
+            }
             if let readerProfile,
                let saved = ReadAlongLocalPreferences(profile: readerProfile).familyBookmarks[book.id],
                !saved.complete, book.lines.indices.contains(saved.page) {
                 bookmark = saved
                 page = saved.page
             }
-            if autoplay && !started {
+        }
+        .task(id: attempt) {
+            await preparePages()
+            if !Task.isCancelled && autoplay && !started {
                 started = true
                 play()
             }
@@ -2092,12 +2175,12 @@ struct SampleReader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
-            if book.hasRecordedAudio {
+            if book.hasRecordedAudio || customVoice {
                 Menu {
-                    Button("预录童声") { useRecording = true }
+                    Button(customVoice ? "云夏优先" : "预录童声") { useRecording = true }
                     Button("本机朗读") { useRecording = false }
                 } label: {
-                    Label(useRecording ? "预录童声" : "本机朗读", systemImage: "waveform")
+                    Label(useRecording ? (customVoice ? "云夏优先" : "预录童声") : "本机朗读", systemImage: "waveform")
                         .font(.caption.bold())
                 }.disabled(playback != nil)
             } else {
@@ -2321,11 +2404,13 @@ struct SampleReader: View {
     }
 
     private func handleStoryFinished() async {
-        if bookmark.complete, nightMode, let readerProfile, store?.family?.profileID == readerProfile {
+        if bookmark.complete, let readerProfile, store?.family?.profileID == readerProfile {
             let prefs = ReadAlongLocalPreferences(profile: readerProfile)
-            if prefs.permitsLocalEnding(for: book.id), FileManager.default.fileExists(atPath: prefs.goodnightFile.path) {
+            let ending = prefs.greeting(book.id, opening: false)
+            let useCustom = FileManager.default.fileExists(atPath: ending.path)
+            if useCustom || (nightMode && prefs.permitsLocalEnding(for: book.id) && FileManager.default.fileExists(atPath: prefs.goodnightFile.path)) {
                 playingRecordedAudio = true
-                try? await audioPlayer.play(url: prefs.goodnightFile)
+                try? await audioPlayer.play(url: useCustom ? ending : prefs.goodnightFile)
                 guard !Task.isCancelled else { return }
             }
         }
@@ -2336,6 +2421,7 @@ struct SampleReader: View {
     }
 
     private func replayFromStart() {
+        playedOpening = false
         ambienceEngine.cancelSleepTailKeepPlaying()
         readingMode = .listen
         page = 0
@@ -2365,23 +2451,26 @@ struct SampleReader: View {
     }
 
     private func playPage(at index: Int, voice: String?, rate: inout Float, total: Int) async throws {
-        if useRecording, let audioURL = book.audioURL(for: index) {
+        if useRecording, let audioURL = plan?.audio(index) ?? book.audioURL(for: index) {
             playingRecordedAudio = true
             do {
-                try await audioPlayer.play(url: audioURL)
+                try await audioPlayer.play(url: audioURL, speed: speed)
                 return
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 audioPlayer.stop()
-                useRecording = false
+                if let plan, audioURL == plan.cache(index) {
+                    try? FileManager.default.removeItem(at: audioURL)
+                    pending = plan.missing.count
+                }
                 playingRecordedAudio = false
             }
         } else {
             playingRecordedAudio = false
         }
         try Task.checkCancellation()
-        let line = book.lines[index]
+        let line = plan?.lines[index] ?? book.lines[index]
         let start = ProcessInfo.processInfo.systemUptime
         try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
         try Task.checkCancellation()
@@ -2392,6 +2481,7 @@ struct SampleReader: View {
 
     private func play(single: Bool = false) {
         guard readingMode == .listen else { return }
+        started = true
         stopNarration()
         playback = Task { @MainActor in
             defer {
@@ -2402,6 +2492,16 @@ struct SampleReader: View {
                 }
             }
             do {
+                if !single, page == 0, !playedOpening, let readerProfile,
+                   store?.family?.profileID == readerProfile {
+                    let opening = ReadAlongLocalPreferences(profile: readerProfile).greeting(book.id, opening: true)
+                    if FileManager.default.fileExists(atPath: opening.path) {
+                        playedOpening = true
+                        playingRecordedAudio = true
+                        try? await audioPlayer.play(url: opening)
+                        try Task.checkCancellation()
+                    }
+                }
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
                 var rate: Float = tellingStyle == "慢速" ? 0.35 : (tellingStyle == "轻快" ? 0.45 : 0.39)
                 let total = book.lines.joined().count

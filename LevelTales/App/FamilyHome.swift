@@ -445,6 +445,12 @@ struct FamilyHome: View {
 
 struct FamilyClosingSettings: View {
     let preferences: ReadAlongLocalPreferences
+    var storyID: String? = nil
+    @State private var opening = true
+    private var fileURL: URL {
+        guard let storyID else { return preferences.goodnightFile }
+        return preferences.greeting(storyID, opening: opening)
+    }
     @EnvironmentObject private var parent: ParentSession
     @Environment(\.scenePhase) private var phase
     @State private var choice = "off"
@@ -460,6 +466,15 @@ struct FamilyClosingSettings: View {
 
     var body: some View {
         Form {
+            if storyID != nil {
+                Section("只在这本专属绘本中播放") {
+                    Picker("留言位置", selection: $opening) {
+                        Text("开场").tag(true)
+                        Text("晚安").tag(false)
+                    }.pickerStyle(.segmented).disabled(capture != nil || draft != nil)
+                    Text(opening ? "从第一页连续播放时，先听你的声音。" : "整本自然播完时播放，优先于通用晚安留言。")
+                }
+            } else {
             Section("睡前播完最后一本") {
                 Picker("晚安方式", selection: $choice) {
                     Text("安静结束").tag("off")
@@ -481,7 +496,8 @@ struct FamilyClosingSettings: View {
                         .font(.footnote)
                 }
             }
-            Section("录一句晚安 · 5 至 30 秒") {
+            }
+            Section("录制留言 · 5 至 30 秒") {
                 Toggle("我同意录下自己的声音，仅存本机，随时可删", isOn: $consent)
                     .disabled(capture != nil)
                 if recorder != nil {
@@ -493,22 +509,30 @@ struct FamilyClosingSettings: View {
                     Button(draft == nil ? "试听原声" : "试听新录音") { play() }
                     Button("停止试听") { listen?.stop() }
                     if let draft {
-                        Button("保存并用于睡前（替换旧录音）") { save(draft) }
+                        Button("保存并启用（替换旧录音）") { save(draft) }
                         Button("丢弃新录音") { listen?.stop(); self.draft = nil }
                     } else {
-                        Button("删除本机晚安录音", role: .destructive) { removeClip() }
+                        Button("删除这条留言", role: .destructive) { removeClip() }
                     }
                 }
                 if !message.isEmpty { Text(message).font(.footnote) }
             }.disabled(!parent.isOpen)
+            if storyID == nil {
             Section("看图共读") {
                 Toggle("播放轻风环境声", isOn: $breeze)
                 Text("仅跟随共读旁白播放，睡前模式自动关闭。").font(.caption)
             }
         }
-        .navigationTitle("家的声音")
+        }
+        .navigationTitle(storyID == nil ? "家的声音" : "给这本书留言")
+        .onChange(of: opening) {
+            listen?.stop()
+            hasClip = FileManager.default.fileExists(atPath: fileURL.path)
+            message = ""
+        }
         .onAppear {
-            hasClip = FileManager.default.fileExists(atPath: preferences.goodnightFile.path)
+            hasClip = FileManager.default.fileExists(atPath: fileURL.path)
+            guard storyID == nil else { return }
             let scope = preferences.closingScope
             schedule = (scope == "all" || CottageSample.collection.contains { $0.personalID == scope }) ? scope : "tonight"
             choice = preferences.closingVoice
@@ -576,14 +600,14 @@ struct FamilyClosingSettings: View {
         let data = try? Data(contentsOf: recorder.url)
         cleanUp()
         guard let data, let player = try? AVAudioPlayer(data: data), (5...30.1).contains(player.duration)
-        else { message = "请录制 5 到 30 秒的晚安。"; return }
+        else { message = "请录制 5 到 30 秒的留言。"; return }
         draft = data
         message = "先试听，满意再保存。"
     }
 
     private func play() {
         do {
-            let data = try draft ?? Data(contentsOf: preferences.goodnightFile)
+            let data = try draft ?? Data(contentsOf: fileURL)
             let player = try AVAudioPlayer(data: data)
             guard player.play() else { throw CocoaError(.fileReadUnknown) }
             listen = player
@@ -594,7 +618,7 @@ struct FamilyClosingSettings: View {
         parent.refresh()
         guard parent.isOpen && consent else { message = "请先确认录音授权。"; return }
         do {
-            let file = preferences.goodnightFile
+            let file = fileURL
             var folder = file.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var settings = URLResourceValues()
@@ -602,7 +626,7 @@ struct FamilyClosingSettings: View {
             try folder.setResourceValues(settings)
             try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             draft = nil
-            choice = "local"
+            if storyID == nil { choice = "local" }
             hasClip = true
             message = "已保存在这台设备上。"
         } catch { message = "未能保存，请重试。" }
@@ -611,7 +635,7 @@ struct FamilyClosingSettings: View {
     private func removeClip() {
         listen?.stop()
         do {
-            try FileManager.default.removeItem(at: preferences.goodnightFile)
+            try FileManager.default.removeItem(at: fileURL)
             if choice == "local" { choice = "off" }
             hasClip = false
             message = "本机录音已删除。"

@@ -283,6 +283,9 @@ struct ReadAlongLocalPreferences {
         }
         preferences.removeObject(forKey: activityKey + ".moonLetter")
         try? FileManager.default.removeItem(at: goodnightFile)
+        try? FileManager.default.removeItem(at: narrationRoot)
+        preferences.removeObject(forKey: activityKey + ".pace")
+        preferences.removeObject(forKey: activityKey + ".spokenName")
         preferences.removeObject(forKey: "preview.interests." + profile.uuidString)
         preferences.removeObject(forKey: activityKey + ".tags")
         preferences.removeObject(forKey: activityKey + ".cartoon")
