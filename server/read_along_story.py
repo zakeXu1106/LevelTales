@@ -182,7 +182,8 @@ def _status(db, row):
     reviews = {r["page"]: r["note"] for r in db.execute(
         "SELECT page,note FROM story_art_review WHERE story=? AND candidate=0", (row["id"],))}
     notes = {str(n): reviews.get(n, "manual") for n in art if reviews.get(n, "manual")}
-    return {"reviewNotes": notes, "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
+    return {"reviewNotes": notes, "focusPages": sorted(map(int, notes)),
+            "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
             "scene": brief.get("scene", scene), "emotion": emotion,
             "canRedraw": not attempts["manual"] and art_attempts < brief.get("pageCount", 8) + 3,
             "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
@@ -651,7 +652,12 @@ def handle(db, actor, method, path, body):
         title, pages = _validate_text(body.get("pages"), json.loads(row["brief"]), body.get("title", row["title"]))
         template = "template" in json.loads(row["brief"])
         keep_art = state == "review_art" and body.get("keepArt") is True and not template
-        if not keep_art:
+        if keep_art:
+            for index, (before, after) in enumerate(zip(original, pages), 1):
+                if before != after:
+                    db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,'text_edited')",
+                               (identifier, index))
+        else:
             if template:
                 changed = {n for n, (before, after) in enumerate(zip(original, pages), 1) if before != after}
                 existing = {r[0] for r in db.execute("SELECT page FROM read_along_art WHERE story=?", (identifier,))}
@@ -662,6 +668,7 @@ def handle(db, actor, method, path, body):
             for index, (before, after) in enumerate(zip(original, pages), 1):
                 if before != after:
                     db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, index))
+                    db.execute("DELETE FROM story_art_review WHERE story=? AND page=? AND candidate=0", (identifier, index))
         db.execute("UPDATE read_along_story SET state=?,title=?,pages=? WHERE id=?",
                    (state if keep_art else "review_text", title, json.dumps(pages, ensure_ascii=False), identifier))
     elif action == "illustrate" and state == "review_text":
@@ -841,6 +848,27 @@ def erase_member(db, member):
     db.execute("DELETE FROM story_system_claim WHERE member=?", (member,))
 
 
+def _parse_sheet_result(result, page_count):
+    if isinstance(result, dict):
+        reason = str(result.get("reason") or result.get("result") or "continuity")
+        raw_pages = result.get("badPages")
+        if isinstance(raw_pages, list):
+            bad = sorted({p for p in raw_pages if type(p) is int and 1 <= p <= page_count})
+            return reason, bad
+        return reason, []
+    if isinstance(result, str) and ":pages:" in result:
+        reason, raw_pages = result.split(":pages:", 1)
+        bad = []
+        for token in raw_pages.split(","):
+            token = token.strip()
+            if token.isdigit():
+                num = int(token)
+                if 1 <= num <= page_count:
+                    bad.append(num)
+        return reason, sorted(set(bad))
+    return result, []
+
+
 def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
     def reference():
         if brief.get("portraitID"):
@@ -888,24 +916,94 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
             batch = dict(db.execute("SELECT page,image FROM read_along_art WHERE story=?", (row["id"],)))
             batch[index] = image
             if len(batch) == len(pages):
-                sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
-                panels = [json.loads(family_story.scene(brief, n, pages)) for n in sorted(batch)]
-                criteria = json.dumps({
-                    "review": "Check every panel in reading order, four per row. Same child identity, "
-                              "consistent companion when present, scene-appropriate clothing, "
-                              "scene continuity, no repeated panels, no text, and safety.",
-                    "lockedAppearance": family_story.appearance(brief),
-                    "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
-                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid", "setting", "continuity") if k in p} for p in panels],
-                }, ensure_ascii=False)
-                with voice.write_transaction(db):
-                    family_story.reserve_estimate(db, row, "inspection", 0)
-                result = engine.inspect(reference(), sheet, criteria)
-                if result == "unsafe":
+                def inspect_sheet():
+                    sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
+                    panels = [json.loads(family_story.scene(brief, n, pages)) for n in sorted(batch)]
+                    criteria = json.dumps({
+                        "review": "Check every panel in reading order, four per row. Same child identity, "
+                                  "consistent companion when present, scene-appropriate clothing, "
+                                  "scene continuity, no repeated panels, no text, and safety.",
+                        "lockedAppearance": family_story.appearance(brief),
+                        "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
+                        "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid", "setting", "continuity") if k in p} for p in panels],
+                    }, ensure_ascii=False)
+                    with voice.write_transaction(db):
+                        family_story.reserve_estimate(db, row, "inspection", 0)
+                    return engine.inspect(reference(), sheet, criteria)
+
+                sheet_result = inspect_sheet()
+                if sheet_result == "unsafe":
                     raise core.APIError(422, "art_unsafe")
-                if result != "pass":
-                    raise core.APIError(422, "art_check")
-            return image, note
+                if sheet_result != "pass":
+                    sheet_reason, bad_pages = _parse_sheet_result(sheet_result, len(pages))
+                    if not bad_pages:
+                        raise core.APIError(422, "art_check")
+                    repaired_pages = {}
+                    if not redraw:
+                        target = bad_pages[0]
+                        with voice.write_transaction(db):
+                            if not db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?",
+                                              (row["id"], lease)).fetchone():
+                                raise core.APIError(409, "story_review_changed")
+                            counts = Counter(r[0] for r in db.execute(
+                                "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
+                            can_repair = (sum(counts.values()) - counts["text"] < len(pages) + 3
+                                          and counts["repair"] < 2)
+                            if can_repair:
+                                try:
+                                    family_story.reserve_estimate(db, row, "illustration", target)
+                                except core.APIError as err:
+                                    if err.code != "art_budget":
+                                        raise
+                                    can_repair = False
+                                else:
+                                    db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)",
+                                               (row["id"], target, "repair", core.now()))
+                        if can_repair:
+                            target_scene = family_story.scene(brief, target, pages)
+                            target_sample = first["image"] if target > 1 and first else None
+                            repair_focus = sheet_reason if sheet_reason in (
+                                "style", "scene", "identity", "companion", "anatomy", "continuity", "action"
+                            ) else "continuity"
+                            repaired = engine.illustrate(reference(), target_scene, repair_focus,
+                                                         original=batch[target], sample=target_sample)
+                            if not valid_image(repaired):
+                                raise core.APIError(502, "invalid_story_image")
+                            family_story.checked(repaired)
+                            with voice.write_transaction(db):
+                                family_story.reserve_estimate(db, row, "inspection", target)
+                            target_result = engine.inspect(reference(), repaired, target_scene)
+                            if target_result == "unsafe":
+                                raise core.APIError(422, "art_unsafe")
+                            target_note = ""
+                            if target_result in ("note:emotion", "note:outfit", "note:prop", "note:expression", "note:detail"):
+                                target_note = target_result[5:]
+                                target_result = "pass"
+                            if target_result == "pass" and not any(
+                                    p != target and img == repaired for p, img in batch.items()):
+                                batch[target] = repaired
+                                if target == index:
+                                    image, note = repaired, target_note
+                                else:
+                                    repaired_pages[target] = (repaired, target_note)
+                                recheck = inspect_sheet()
+                                if recheck == "unsafe":
+                                    raise core.APIError(422, "art_unsafe")
+                                if recheck == "pass":
+                                    return image, note, repaired_pages, {}
+                                _, recheck_bad = _parse_sheet_result(recheck, len(pages))
+                                if recheck_bad:
+                                    bad_pages = recheck_bad
+                                else:
+                                    bad_pages = [p for p in bad_pages if p != target] or [target]
+                    sheet_notes = {}
+                    for bad_page in bad_pages:
+                        if bad_page == index:
+                            note = "continuity"
+                        else:
+                            sheet_notes[bad_page] = "continuity"
+                    return image, note, repaired_pages, sheet_notes
+            return image, note, {}, {}
         source = image if result in ("companion", "identity", "anatomy", "continuity") else None
         correction = result if result in ("style", "scene", "identity", "companion", "anatomy", "continuity", "action") else "distinct page composition"
     raise core.APIError(422, "art_check")
@@ -953,8 +1051,9 @@ def worker(db, provider=None):
             anchor = core._string(raw, "anchor", 280)
             core._safety(anchor)
         elif index is not None:
+            repaired_pages, sheet_notes = {}, {}
             if "template" in brief:
-                image, note = _illustrate(db, row, engine, brief, pages, index, redraw, lease)
+                image, note, repaired_pages, sheet_notes = _illustrate(db, row, engine, brief, pages, index, redraw, lease)
             else:
                 image = engine.draw(row["anchor"], pages[index - 1])
             if not valid_image(image):
@@ -965,8 +1064,16 @@ def worker(db, provider=None):
             if held:
                 _change_review(db, identifier)
                 if not writing and index is not None and "template" in brief:
+                    for target_page, (target_img, target_note) in repaired_pages.items():
+                        db.execute("INSERT OR REPLACE INTO read_along_art VALUES (?,?,?)",
+                                   (identifier, target_page, target_img))
+                        db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,?)",
+                                   (identifier, target_page, target_note))
                     db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,?,?)",
                                (identifier, index, int(bool(redraw)), note))
+                    for flagged_page, flagged_note in sheet_notes.items():
+                        db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,?)",
+                                   (identifier, flagged_page, flagged_note))
                 if writing:
                     db.execute("""UPDATE read_along_story SET state=?,title=?,pages=?,anchor=?,
                                   lease=NULL,due=NULL WHERE id=?""",

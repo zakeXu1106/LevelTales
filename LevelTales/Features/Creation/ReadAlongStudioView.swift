@@ -94,6 +94,24 @@ private struct ReadAlongSegmentJob: Decodable {
     let state: String
 }
 
+enum ReadAlongPollBackoff: Sendable {
+    static let maxConsecutiveFailures = 5
+
+    nonisolated static func delaySeconds(
+        forFailureCount failures: Int,
+        baseSeconds: Int = 3,
+        maxSeconds: Int = 30,
+        maxAttempts: Int = maxConsecutiveFailures
+    ) -> Int? {
+        guard failures >= 1, failures <= maxAttempts, baseSeconds > 0, maxSeconds >= baseSeconds else {
+            return nil
+        }
+        let shift = min(failures - 1, 10)
+        let scaled = baseSeconds * (1 << shift)
+        return min(maxSeconds, scaled)
+    }
+}
+
 @MainActor
 struct ReadAlongStudioView: View {
     @ObservedObject var store: LibraryStore
@@ -128,6 +146,10 @@ struct ReadAlongStudioView: View {
     @State private var segmentTarget: String?
     @State private var segmentPlayer: AVAudioPlayer?
     @State private var problem: String?
+    @State private var pollNotice: String?
+    @State private var pollNonce = UUID()
+    @State private var showAllReviewPages = false
+    @State private var inspectedReviewPage: Int?
     @State private var request = UUID()
     @State private var operation: Task<Void, Never>?
     @State private var restartRequest = UUID()
@@ -203,7 +225,7 @@ struct ReadAlongStudioView: View {
             guard let current = segmentJob else { return }
             await watchSegment(current)
         }
-        .task(id: (job?.id ?? "") + "|" + (job?.state ?? "")) {
+        .task(id: "\(job?.id ?? "")|\(job?.state ?? "")|\(pollNonce.uuidString)") {
             if let job, job.running { await poll(job.id) }
             if let job, job.state == "ready", job.versionId != savedVersion, operation == nil {
                 run { try await save(job) }
@@ -250,6 +272,9 @@ struct ReadAlongStudioView: View {
             request = UUID()
             providerDisclosure = false
             problem = nil
+            pollNotice = nil
+            showAllReviewPages = false
+            inspectedReviewPage = nil
         }
     }
 
@@ -758,6 +783,16 @@ struct ReadAlongStudioView: View {
             if let progress = story.segmentProgress, progress.total > 0 {
                 ProgressView(value: Double(progress.completed), total: Double(progress.total))
             }
+            if let pollNotice, story.running {
+                Label(pollNotice, systemImage: "wifi.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if story.running {
+                Button("刷新进度") {
+                    refreshStoryProgress(story)
+                }.disabled(operation != nil)
+            }
             if let error = story.error { Text(errorText(error)).foregroundStyle(.red) }
             if story.error == "story_segment_preparation_failed" {
                 Button("重试未成功的旁白片段") { run { select(try await update(story, "retryaudio")) } }
@@ -851,12 +886,14 @@ struct ReadAlongStudioView: View {
         story.art.filter { story.reviewNotes?[String($0)] != nil }
     }
 
-    private func reviewReason(_ code: String) -> String {
+    nonisolated static func reviewReason(_ code: String) -> String {
         switch code {
         case "emotion": "这里情绪比较强烈，看看宝贝能否接受。"
         case "outfit": "部分穿搭被遮挡，请核对衣服和配饰。"
         case "prop": "请核对画面中的关键物品和正文。"
         case "expression": "请看看表情是否符合这段故事。"
+        case "text_edited": "本页文字已修改，请顺眼确认与画面是否匹配"
+        case "continuity": "整本联排检查提示本页画风或角色略有偏差，建议查看或重绘"
         case "manual": "旧稿缺少自动检查记录，请核对图文。"
         default: "有细节需要家长核对。"
         }
@@ -865,13 +902,45 @@ struct ReadAlongStudioView: View {
     @ViewBuilder private func reviewPage(_ story: ReadAlongStoryJob, page: Int) -> some View {
         Text("第 \(page) 页").font(.headline)
         if let code = story.reviewNotes?[String(page)] {
-            Label(reviewReason(code), systemImage: "eye").font(.subheadline)
+            Label(Self.reviewReason(code), systemImage: "eye").font(.subheadline)
         }
         artChoice(story, page: page)
         if story.pages.indices.contains(page - 1) {
             Text(story.pages[page - 1])
             if !narrator.isEmpty && allowance?.paid == true {
                 revoiceMenu(story, page: page)
+            }
+        }
+    }
+
+    private func reviewThumbnailStrip(_ story: ReadAlongStoryJob) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("快速扫一眼全书画风，点击任意页可展开查看或修改")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(story.art, id: \.self) { page in
+                        let selected = inspectedReviewPage == page && !showAllReviewPages
+                        Button {
+                            if inspectedReviewPage == page && !showAllReviewPages {
+                                inspectedReviewPage = nil
+                            } else {
+                                showAllReviewPages = false
+                                inspectedReviewPage = page
+                            }
+                        } label: {
+                            ReadAlongReviewThumbnail(
+                                path: path(story) + "/art/\(page)",
+                                page: page,
+                                selected: selected
+                            )
+                            .id(artKey(story, page))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 2)
             }
         }
     }
@@ -888,9 +957,23 @@ struct ReadAlongStudioView: View {
                 } else {
                     Text("本稿没有完整的 AI 初审记录，请家长核对后整本确认。")
                 }
+                if focus.isEmpty && !story.art.isEmpty {
+                    reviewThumbnailStrip(story)
+                    if let inspected = inspectedReviewPage,
+                       story.art.contains(inspected),
+                       !priority.contains(inspected),
+                       !showAllReviewPages {
+                        HStack {
+                            Text("正在查看第 \(inspected) 页").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("收起") { inspectedReviewPage = nil }.font(.footnote)
+                        }
+                        reviewPage(story, page: inspected)
+                    }
+                }
                 ForEach(priority, id: \.self) { page in reviewPage(story, page: page) }
                 if !others.isEmpty {
-                    DisclosureGroup(priority.isEmpty ? "翻看整本图文" : "查看其余 \(others.count) 页") {
+                    DisclosureGroup(priority.isEmpty ? "翻看整本图文" : "查看其余 \(others.count) 页", isExpanded: $showAllReviewPages) {
                         ForEach(others, id: \.self) { page in reviewPage(story, page: page) }
                     }
                 }
@@ -993,6 +1076,9 @@ struct ReadAlongStudioView: View {
             job = nil
             segmentJob = nil
             segmentTarget = nil
+            pollNotice = nil
+            showAllReviewPages = false
+            inspectedReviewPage = nil
             stopSegmentPreview()
             request = UUID()
             run { await loadJobs() }
@@ -1097,26 +1183,66 @@ struct ReadAlongStudioView: View {
         catch { problem = error.localizedDescription }
     }
 
+    private func refreshStoryProgress(_ story: ReadAlongStoryJob) {
+        run {
+            let latest = try await client.decode(ReadAlongStoryJob.self, path(story))
+            pollNotice = nil
+            select(latest)
+            if latest.running { pollNonce = UUID() }
+        }
+    }
+
     private func poll(_ identifier: String) async {
-        do {
-            while job?.id == identifier {
-                try await Task.sleep(for: .seconds(2))
+        var consecutiveFailures = 0
+        var nextDelay = 2
+        defer { pollNotice = nil }
+        while !Task.isCancelled, job?.id == identifier {
+            do {
+                try await Task.sleep(for: .seconds(nextDelay))
                 let latest = try await client.decode(ReadAlongStoryJob.self, Self.route + "/" + identifier)
                 guard job?.id == identifier else { return }
+                consecutiveFailures = 0
+                nextDelay = 2
+                pollNotice = nil
+                problem = nil
                 if latest.running { job = latest; continue }
                 select(latest)
                 return
+            } catch is CancellationError {
+                return
+            } catch {
+                guard job?.id == identifier else { return }
+                if !client.connected || !client.isParentSession {
+                    pollNotice = nil
+                    problem = error.localizedDescription
+                    return
+                }
+                consecutiveFailures += 1
+                if let retryDelay = ReadAlongPollBackoff.delaySeconds(forFailureCount: consecutiveFailures) {
+                    nextDelay = retryDelay
+                    pollNotice = "网络波动，正在自动重连…（第 \(consecutiveFailures)/\(ReadAlongPollBackoff.maxConsecutiveFailures) 次）"
+                    continue
+                }
+                pollNotice = nil
+                problem = error.localizedDescription
+                return
             }
-        } catch is CancellationError {}
-        catch { problem = error.localizedDescription }
+        }
     }
 
     private func select(_ selection: ReadAlongStoryJob) {
         let isNewStory = job?.id != selection.id
         job = selection
         edited = selection.pages
+        if !selection.running { pollNotice = nil }
+        if selection.state != "review_art" {
+            showAllReviewPages = false
+            inspectedReviewPage = nil
+        }
         if isNewStory {
             loadedArt = []
+            showAllReviewPages = false
+            inspectedReviewPage = nil
             narrationScene = selection.scene ?? .anytime
             let preferred = selection.brief.voiceRevisionId
             narrator = client.activeVoices.first { $0.voiceRevisionId == preferred }?.voiceRevisionId ?? ""
@@ -1292,6 +1418,64 @@ private struct ReadAlongArchiveCover: View {
             guard let data = try? await ReadAlongIllustrationPreview.fetch(path),
                   !Task.isCancelled, let image = UIImage(data: data) else { return }
             thumbnail = image.preparingThumbnail(of: CGSize(width: 240, height: 180))
+        }
+    }
+}
+
+@MainActor
+private struct ReadAlongReviewThumbnail: View {
+    let path: String
+    let page: Int
+    let selected: Bool
+    @State private var thumbnail: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.secondary.opacity(0.12))
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else if failed {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(width: 88, height: 66)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(selected ? Color.accentColor : Color.secondary.opacity(0.25),
+                            lineWidth: selected ? 2.5 : 1)
+            )
+
+            Text("\(page)")
+                .font(.caption2.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.65), in: Capsule())
+                .padding(4)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("第 \(page) 页缩略图")
+        .accessibilityHint("点击展开查看或修改第 \(page) 页")
+        .task(id: path) {
+            failed = false
+            do {
+                let data = try await ReadAlongIllustrationPreview.fetch(path)
+                try Task.checkCancellation()
+                guard let image = UIImage(data: data) else { failed = true; return }
+                thumbnail = image.preparingThumbnail(of: CGSize(width: 240, height: 180)) ?? image
+            } catch is CancellationError {
+            } catch {
+                failed = true
+            }
         }
     }
 }

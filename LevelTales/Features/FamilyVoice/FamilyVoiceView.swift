@@ -130,6 +130,7 @@ struct VoiceJobView: View {
     @Environment(\.scenePhase) private var phase
     @State private var job: VoiceJob?
     @State private var errorText: String?
+    @State private var retryNotice: String?
     @State private var refreshID = UUID()
 
     var body: some View {
@@ -145,24 +146,57 @@ struct VoiceJobView: View {
                     Button("取消任务", role: .destructive) { change("cancel") }
                 }
             } else { ProgressView("查询进度") }
+            if let retryNotice {
+                Label(retryNotice, systemImage: "wifi.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             if let errorText {
                 Text(errorText).foregroundStyle(.red)
+            }
+            if errorText != nil || retryNotice != nil {
                 Button("重新查询") { refreshID = UUID() }
             }
         }
         .task(id: jobID + refreshID.uuidString + String(phase == .active) + client.generation.uuidString) {
             guard client.connected && phase == .active else { return }
             errorText = nil
-            do {
-                var delay = 1
-                while !Task.isCancelled {
+            retryNotice = nil
+            defer { retryNotice = nil }
+            var delay = 1
+            var consecutiveFailures = 0
+            while !Task.isCancelled {
+                do {
                     let update = try await client.job(jobID)
                     job = update
+                    consecutiveFailures = 0
+                    retryNotice = nil
+                    errorText = nil
                     if update.finished { onFinish(update); break }
                     try await Task.sleep(for: .seconds(delay))
                     delay = min(5, delay + 1)
+                } catch is CancellationError {
+                    break
+                } catch {
+                    if !client.connected || phase != .active {
+                        errorText = error.localizedDescription
+                        break
+                    }
+                    consecutiveFailures += 1
+                    if let retryDelay = ReadAlongPollBackoff.delaySeconds(forFailureCount: consecutiveFailures) {
+                        retryNotice = "网络波动，正在自动重连…（第 \(consecutiveFailures)/\(ReadAlongPollBackoff.maxConsecutiveFailures) 次）"
+                        do {
+                            try await Task.sleep(for: .seconds(retryDelay))
+                        } catch {
+                            break
+                        }
+                        continue
+                    }
+                    retryNotice = nil
+                    errorText = error.localizedDescription
+                    break
                 }
-            } catch is CancellationError {} catch { errorText = error.localizedDescription }
+            }
         }
     }
 

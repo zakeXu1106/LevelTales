@@ -498,3 +498,32 @@ class StoryTests(TestCase):
         self.assertFalse(restore(outsider)["items"])
         with self.assertRaises(core.APIError):
             restore(self.child)
+
+    def test_keep_art_text_edit_flags_edited_pages_for_review(self):
+        path = self.reviewed_story()
+        story_id = path[1:]
+        with self.db:
+            for page in range(1, 9):
+                self.db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,'')", (story_id, page))
+        before = self.request("GET", path)
+        self.assertEqual(before["reviewNotes"], {})
+        self.assertEqual(before["focusPages"], [])
+        pages = list(before["pages"])
+        pages[1] = "A tiny fox jumps over a blue stream."
+        pages[4] = "The fox waves under the warm lantern."
+        edited = self.request("POST", path + "/edit", {
+            "reviewKey": before["reviewKey"], "pages": pages, "keepArt": True,
+        })
+        self.assertEqual(edited["state"], "review_art")
+        self.assertEqual(edited["art"], list(range(1, 9)))
+        self.assertEqual(edited["reviewNotes"], {"2": "text_edited", "5": "text_edited"})
+        self.assertEqual(edited["focusPages"], [2, 5])
+        with self.assertRaisesRegex(core.APIError, "story_review_required"):
+            self.request("POST", path + "/publish", {
+                "reviewKey": edited["reviewKey"], "confirm": True, "focusPages": [],
+            })
+        published = self.request("POST", path + "/publish", {
+            "reviewKey": edited["reviewKey"], "confirm": True, "focusPages": [2, 5],
+        })
+        self.assertEqual(published["state"], "ready")
+

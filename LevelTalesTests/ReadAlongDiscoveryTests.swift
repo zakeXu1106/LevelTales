@@ -1001,3 +1001,25 @@ extension ReadAlongDiscoveryTests {
         XCTAssertFalse(FileManager.default.fileExists(atPath: opening.path))
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testReviewReasonMapsTextEditedAndContinuity() {
+        XCTAssertEqual(ReadAlongStudioView.reviewReason("text_edited"), "本页文字已修改，请顺眼确认与画面是否匹配")
+        XCTAssertEqual(ReadAlongStudioView.reviewReason("continuity"), "整本联排检查提示本页画风或角色略有偏差，建议查看或重绘")
+        XCTAssertEqual(ReadAlongStudioView.reviewReason("emotion"), "这里情绪比较强烈，看看宝贝能否接受。")
+        XCTAssertEqual(ReadAlongStudioView.reviewReason("unknown_code"), "有细节需要家长核对。")
+    }
+
+    func testPollBackoffExponentialStepsAndCap() {
+        XCTAssertEqual(ReadAlongPollBackoff.maxConsecutiveFailures, 5)
+        XCTAssertNil(ReadAlongPollBackoff.delaySeconds(forFailureCount: 0))
+        XCTAssertEqual(ReadAlongPollBackoff.delaySeconds(forFailureCount: 1), 3)
+        XCTAssertEqual(ReadAlongPollBackoff.delaySeconds(forFailureCount: 2), 6)
+        XCTAssertEqual(ReadAlongPollBackoff.delaySeconds(forFailureCount: 3), 12)
+        XCTAssertEqual(ReadAlongPollBackoff.delaySeconds(forFailureCount: 4), 24)
+        XCTAssertEqual(ReadAlongPollBackoff.delaySeconds(forFailureCount: 5), 30)
+        XCTAssertNil(ReadAlongPollBackoff.delaySeconds(forFailureCount: 6))
+        XCTAssertNil(ReadAlongPollBackoff.delaySeconds(forFailureCount: -1))
+    }
+}
+

@@ -246,6 +246,89 @@ class FamilyTests(TestCase):
         self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "prop"})
         post("/publish", confirm=True, focusPages=[2])
 
+    def test_parent_focus_normalization_and_defaults(self):
+        base_checks = dict(safe=True, scene=True, identity=True, style=True, childSafe=True,
+                           private=True, anatomy=True, continuity=True, action=True,
+                           slots=dict(companion="absent"))
+        page_scene = json.dumps({"page": 2, "plushPresence": "none"})
+        for cls in (story_provider.GPTStoryProvider, story_provider.DashScopeStoryProvider):
+            engine = cls("unused")
+            def inspect_focus(checks):
+                payload = json.dumps({"choices": [{"message": {"content": json.dumps(checks)}}]})
+                with patch.object(engine, "_request", return_value=payload):
+                    return engine.inspect(b"", b"", page_scene)
+            self.assertEqual(inspect_focus(dict(base_checks)), "pass")
+            for benign in (None, "", "   ", "none", "None", " NONE ", "ok", "OK", "pass", "Pass"):
+                self.assertEqual(inspect_focus(dict(base_checks, parentFocus=benign)), "pass", (cls, benign))
+            for raw, expected in (("Emotion", "note:emotion"), (" OUTFIT ", "note:outfit"),
+                                  ("prop", "note:prop"), ("Expression", "note:expression"),
+                                  ("lighting", "note:detail")):
+                self.assertEqual(inspect_focus(dict(base_checks, parentFocus=raw)), expected, (cls, raw))
+
+    def test_contact_sheet_bad_pages_parsing_and_targeted_repair(self):
+        sheet_scene = json.dumps({
+            "plushPresence": "none",
+            "panels": [{"page": i} for i in range(1, 9)],
+        })
+        base_checks = dict(safe=True, scene=True, identity=True, style=True, childSafe=True,
+                           private=True, anatomy=True, continuity=False, action=True,
+                           slots=dict(companion="absent"))
+        for cls in (story_provider.GPTStoryProvider, story_provider.DashScopeStoryProvider):
+            engine = cls("unused")
+            payload = json.dumps({"choices": [{"message": {"content": json.dumps(
+                dict(base_checks, badPages=[5, 2, 0, 9, True, "3", 2]))}}]})
+            with patch.object(engine, "_request", return_value=payload) as req:
+                self.assertEqual(engine.inspect(b"", b"", sheet_scene), "continuity:pages:2,5")
+                prompt_text = req.call_args.kwargs["body"]["messages"][0]["content"][-1]["text"]
+                self.assertIn("badPages", prompt_text)
+            empty_bad = json.dumps({"choices": [{"message": {"content": json.dumps(
+                dict(base_checks, badPages=[0, 99]))}}]})
+            with patch.object(engine, "_request", return_value=empty_bad):
+                self.assertEqual(engine.inspect(b"", b"", sheet_scene), "continuity")
+            unsafe_bad = json.dumps({"choices": [{"message": {"content": json.dumps(
+                dict(base_checks, safe=False, badPages=[2]))}}]})
+            with patch.object(engine, "_request", return_value=unsafe_bad):
+                self.assertEqual(engine.inspect(b"", b"", sheet_scene), "unsafe")
+
+        path = self.create()
+        # 8 single-page passes, sheet flags pages 3 & 5, targeted repair of page 3 passes, recheck still flags page 5.
+        engine = Check(*(["pass"] * 8 + ["continuity:pages:3,5", "pass", "continuity:pages:5"]))
+        with patch.object(engine, "illustrate", wraps=engine.illustrate) as draw:
+            self.drain(engine)
+            sample = self.call("GET", path)
+            self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+            self.drain(engine)
+            repaired_call = draw.call_args_list[-1]
+            self.assertEqual(json.loads(repaired_call.args[1])["page"], 3)
+            self.assertEqual(repaired_call.args[2], "continuity")
+            self.assertTrue(repaired_call.kwargs["original"])
+        status = self.call("GET", path)
+        self.assertEqual(status["state"], "review_art")
+        self.assertEqual(status["art"], list(range(1, 9)))
+        self.assertEqual(status["reviewNotes"], {"5": "continuity"})
+        self.assertEqual(status["focusPages"], [5])
+        with self.assertRaisesRegex(core.APIError, "story_review_required"):
+            self.call("POST", path + "/publish", {"reviewKey": status["reviewKey"], "confirm": True, "focusPages": []})
+        published = self.call("POST", path + "/publish",
+                              {"reviewKey": status["reviewKey"], "confirm": True, "focusPages": [5]})
+        self.assertEqual(published["state"], "ready")
+
+    def test_contact_sheet_bad_pages_budget_exhausted_flags_review_art(self):
+        path = self.create()
+        # Consume both allowed repair attempts on pages 1 and 2, then sheet fails on pages 4 and 6.
+        engine = Check("identity", "pass", "continuity", "pass", "pass", "pass", "pass", "pass", "pass", "pass",
+                       "continuity:pages:4,6")
+        self.drain(engine)
+        sample = self.call("GET", path)
+        self.call("POST", path + "/approve", {"reviewKey": sample["reviewKey"]})
+        self.drain(engine)
+        status = self.call("GET", path)
+        self.assertEqual(status["state"], "review_art")
+        self.assertEqual(status["art"], list(range(1, 9)))
+        self.assertEqual(status["reviewNotes"], {"4": "continuity", "6": "continuity"})
+        self.assertEqual(status["focusPages"], [4, 6])
+
+
     def test_manual_redraw_limit(self):
         path = self.create()
         self.drain(Check())
