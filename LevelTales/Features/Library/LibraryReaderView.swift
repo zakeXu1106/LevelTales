@@ -8,6 +8,8 @@ import OSLog
 @MainActor
 struct LibraryReaderView: View {
     @ObservedObject var store: LibraryStore
+    @State private var pendingStar: ReadingReward?
+    @State private var starSheet: ReadingReward?
     let initialBook: LibraryBook
     var scope: String?
     var canNarrate: Bool
@@ -138,6 +140,9 @@ struct LibraryReaderView: View {
 
     var body: some View {
         readerLifecycle
+        .sheet(item: $starSheet) { item in
+            if store.family?.profileID == item.profile { StoryStarSheet(reward: item, store: store) }
+        }
         .overlay {
             if ritualFinished { goodnightPage }
             else if bedtimeScreen && sleepMode { bedtimeDisplay }
@@ -323,6 +328,15 @@ struct LibraryReaderView: View {
             }
         }
         .task(id: readKey) { await monitorAccessAndProgress() }
+        .task(id: readKey + book.versionID.uuidString + String(playbackID == nil)) {
+            guard readAlong, scope == nil, phase == .active, !sleepMode,
+                  playbackID == nil, hasCatalogAccess, let profile = store.family?.profileID else { return }
+            let current = page
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, current == page, phase == .active, !sleepMode, playbackID == nil,
+                  profile == store.family?.profileID, hasCatalogAccess, visit != nil else { return }
+            saveStoryCoverage(profile: profile, start: 0, end: 1)
+        }
         .task(id: narrationKey) { await refreshNarrations() }
         .task(id: cachedPlaybackEdition) { await monitorCachedPlayback() }
         .task(id: permissionEnd) { await stopAtExpiry() }
@@ -556,7 +570,12 @@ struct LibraryReaderView: View {
     private func finishReading() {
         stopAudio()
         save(finish: true)
-        if visit?.finishedAt != nil { dismiss() }
+        if visit?.finishedAt != nil {
+            if let pendingStar, !sleepMode {
+                starSheet = pendingStar
+                self.pendingStar = nil
+            } else { dismiss() }
+        }
     }
 
     private var primaryControl: some View {
@@ -1292,6 +1311,7 @@ struct LibraryReaderView: View {
                         save(finish: true)
                         if readAlong, scope == nil, let next = queue.next(),
                            let item = store.playableReadAlongBooks(signedIn: client.fullCatalogAccess).first(where: { $0.versionID == next }) {
+                            pendingStar = nil
                             queuedBook = item
                             lockVoice(item.routedVoice(months: store.ageMonths))
                             useOriginal = false
@@ -1338,6 +1358,8 @@ struct LibraryReaderView: View {
                         if bedtimeMinutes != nil { ritualFinished = true }
                         await playClosing(edition: edition)
                         try Task.checkCancellation()
+                        if !sleepMode && !ritualFinished { starSheet = pendingStar }
+                        pendingStar = nil
                         sleepDeadline = nil
                         sleepMinutes = 0
                         return
@@ -1548,13 +1570,20 @@ struct LibraryReaderView: View {
             : position / max(0.01, audioDuration ?? 1)
         let end = completed ? 1 : current
         guard end > start else { return }
+        saveStoryCoverage(profile: profile, start: start, end: end)
+    }
+
+    private func saveStoryCoverage(profile: UUID, start: Double, end: Double) {
         let preferences = ReadAlongLocalPreferences(profile: profile)
         var activity = preferences.activity
         let awarded = activity.record(book: book.id, revision: book.versionID, page: page,
                                       pageCount: book.pages.count, from: start, to: end,
                                       title: book.title, quiet: sleepMode)
         preferences.activity = activity
-        if awarded && !sleepMode { SproutFeedback.shared.play(.star) }
+        if awarded && !sleepMode {
+            pendingStar = ReadingReward(profile: profile, count: activity.starCount)
+            SproutFeedback.shared.play(.star)
+        }
     }
 
     private func showBedtimeIfReady() {

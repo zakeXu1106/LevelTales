@@ -350,13 +350,15 @@ enum SampleAmbienceMode: String, CaseIterable, Identifiable, Sendable {
 
 enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
     case listen
+    case playful
     case parentRead
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .listen: "听朗读"
+        case .listen: "原版"
+        case .playful: "趣听"
         case .parentRead: "爸妈亲读"
         }
     }
@@ -364,6 +366,7 @@ enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
     var symbolName: String {
         switch self {
         case .listen: "headphones"
+        case .playful: "sparkles"
         case .parentRead: "person.2.fill"
         }
     }
@@ -842,5 +845,47 @@ extension CottageSample {
     var listeningTime: String {
         guard personalHero == nil, let seconds = Self.durations[id], seconds > 0 else { return "约 3–4 分钟" }
         return String(format: "%d 分 %02d 秒", seconds / 60, seconds % 60)
+    }
+}
+
+// A separate script keeps recorded tracks, archived editions and speech caches aligned.
+extension CottageSample {
+    private static let scripts: [String: [String]] = {
+        guard let file = ReadAlongBook.media("Family/playful.json"),
+              let data = try? Data(contentsOf: file),
+              let scripts = try? JSONDecoder().decode([String: [String]].self, from: data)
+        else { return [:] }
+        return scripts
+    }()
+
+    var hasPlayfulScript: Bool { Self.scripts[originalID]?.count == lines.count && !lines.isEmpty }
+
+    func playfulLine(_ index: Int, spoken: Bool = false) -> String {
+        guard lines.indices.contains(index) else { return "" }
+        guard hasPlayfulScript, let script = Self.scripts[originalID] else { return lines[index] }
+        let defaultLead: String = switch originalID {
+        case "brush", "shot", "baby": "桃桃"
+        case "sleep", "pacifier": "月宝"
+        default: "芽芽"
+        }
+        let name = personalHero?.name ?? defaultLead
+        let lead = spoken ? (personalHero?.pronunciation ?? name) : name
+        let other = personalHero?.portrait == 1 ? "芽芽" : "桃桃"
+        let friend = name == other || personalHero?.pronunciation == other ? "小伙伴" : other
+        return script[index].replacingOccurrences(of: "{friend}", with: friend)
+            .replacingOccurrences(of: "{child}", with: lead)
+    }
+}
+
+struct ReadingReward: Identifiable {
+    let id = UUID()
+    let profile: UUID
+    let count: Int
+    var unlocked: CottageItem? { CottageItem.sets.first { $0.target > 0 && $0.target == count } }
+    var next: CottageItem? { CottageItem.sets.filter { $0.target > count }.min { $0.target < $1.target } }
+    var hint: String {
+        if let unlocked { return "新套装 · " + unlocked.name + "，可以穿啦！" }
+        if let next { return "再攒 " + String(next.target - count) + " 颗星，解锁" + next.name }
+        return "所有套装都能穿啦，试试新搭配吧！"
     }
 }

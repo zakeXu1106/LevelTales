@@ -321,3 +321,52 @@ struct StoryLookRestore: View {
         }
     }
 }
+
+struct StoryStarSheet: View {
+    let reward: ReadingReward
+    @ObservedObject var store: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var wearing = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Label("读完一本，故事星 +1", systemImage: "star.fill")
+                        .font(.title2.bold()).foregroundStyle(SproutTheme.day.ink)
+                    let prefs = ReadAlongLocalPreferences(profile: reward.profile)
+                    CottageAvatar(outfit: prefs.outfit.previewing(reward.unlocked ?? reward.next))
+                        .frame(width: 172, height: 172)
+                        .background(SproutTheme.day.mint, in: Circle())
+                        .accessibilityHidden(true)
+                    Text(reward.hint).font(.headline)
+                    if let next = reward.next {
+                        ProgressView(value: Double(reward.count), total: Double(next.target))
+                            .tint(SproutTheme.day.accent)
+                    }
+                    Text("已攒 \(reward.count) 颗星 · 换装不扣星").font(.subheadline)
+                    if let outfit = reward.unlocked {
+                        Button(wearing ? "已穿上" : "穿上" + outfit.name) {
+                            guard store.family?.profileID == reward.profile,
+                                  prefs.activity.starCount >= outfit.target else { return }
+                            prefs.outfit = prefs.outfit.previewing(outfit)
+                            wearing = true
+                        }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(wearing)
+                    }
+                    NavigationLink {
+                        ReadAlongStars(profile: reward.profile, store: store,
+                            books: store.historyBooks(signedIn: FamilyVoiceClient.shared.fullCatalogAccess))
+                    } label: {
+                        Label("去故事小屋换装", systemImage: "tshirt.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(ReadAlongJelly(tone: .green))
+                    Button("下次再换") { dismiss() }.frame(minHeight: 44)
+                }.padding(24).multilineTextAlignment(.center)
+            }
+            .background(SproutTheme.day.background.ignoresSafeArea())
+            .onAppear { wearing = false }
+        }
+        .preferredColorScheme(.light)
+        .onChange(of: store.family?.profileID) { dismiss() }
+    }
+}

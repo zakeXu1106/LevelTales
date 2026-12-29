@@ -1116,6 +1116,7 @@ struct FamilyStoryEntry: View {
     var onCreateSameTopic: ((String) -> Void)? = nil
     @State private var reading = false
     @State private var chosenCopy: CottageSample?
+    @State private var entryMode: SampleReadingMode = .listen
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -1140,9 +1141,26 @@ struct FamilyStoryEntry: View {
                                     .frame(maxWidth: .infinity)
                             }.buttonStyle(ReadAlongJelly(tone: .honey))
                         }
+                        if book.hasPlayfulScript {
+                            Text("“" + book.playfulLine(0) + "”")
+                                .font(.body).lineSpacing(4)
+                                .padding(14).background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
+                            Button {
+                                entryMode = .parentRead
+                                reading = true
+                            } label: {
+                                Label("爸妈亲读 · 一起演故事", systemImage: "person.2.fill").frame(maxWidth: .infinity)
+                            }.buttonStyle(ReadAlongJelly(tone: .honey))
+                            Button {
+                                entryMode = .playful
+                                reading = true
+                            } label: {
+                                Label("趣听新版 · 本机朗读", systemImage: "sparkles").frame(maxWidth: .infinity)
+                            }.buttonStyle(ReadAlongJelly(tone: .green))
+                        }
                         Button { reading = true } label: {
-                            Label(saved == nil ? "听故事" : "听原版故事", systemImage: "play.fill").frame(maxWidth: .infinity)
-                        }.buttonStyle(ReadAlongJelly(tone: .honey))
+                            Label("听原版故事", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.bordered)
                         ParentAccessLink(saved == nil ? "让宝贝当主角" : "修改专属故事", systemImage: "sparkles") {
                             FamilyPersonalSetup(store: store, profile: profile, original: book)
                         }.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
@@ -1158,7 +1176,7 @@ struct FamilyStoryEntry: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
             }
         } else {
-            SampleReader(book: chosenCopy ?? book, store: store, onBrowse: onBrowse, onCreateSameTopic: chosenCopy == nil ? onCreateSameTopic : nil, autoplay: true)
+            SampleReader(book: chosenCopy ?? book, store: store, onBrowse: onBrowse, onCreateSameTopic: chosenCopy == nil ? onCreateSameTopic : nil, autoplay: entryMode != .parentRead, entryMode: entryMode)
         }
     }
 }

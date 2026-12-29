@@ -1033,3 +1033,39 @@ extension ReadAlongDiscoveryTests {
     }
 }
 
+
+extension ReadAlongDiscoveryTests {
+    func testPlayfulScriptsFollowTheOriginalArtworkAndKeepSpokenNamesSeparate() {
+        XCTAssertEqual(CottageSample.collection.count, 8)
+        for source in CottageSample.collection {
+            XCTAssertTrue(source.hasPlayfulScript, source.id)
+            let old = source.lines
+            var hero = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "乐乐", interests: [])
+            hero.pronunciation = "月月"
+            let copy = source.personalized(hero)
+            let pages = (0..<16).map { copy.playfulLine($0) }
+            XCTAssertEqual(Set(pages).count, 16)
+            XCTAssertTrue(pages.joined().contains("乐乐"))
+            XCTAssertTrue((0..<16).map { copy.playfulLine($0, spoken: true) }.joined().contains("月月"))
+            for (i, page) in pages.enumerated() {
+                XCTAssertFalse(page.isEmpty || page.contains("{") || page.contains("}"))
+                XCTAssertNotEqual(source.playfulLine(i), old[i])
+            }
+            XCTAssertEqual(source.lines, old)
+            XCTAssertEqual(copy.playfulLine(16), "")
+            if source.id == "share" { XCTAssertTrue(pages[1].contains("芽芽")) }
+        }
+    }
+
+    func testStarReceiptUsesOnlyCurrentOutfitsAndHandlesLastMilestone() {
+        for count in 1...18 {
+            let reward = ReadingReward(profile: UUID(), count: count)
+            XCTAssertEqual(reward.unlocked != nil, [1, 3, 5, 8, 12, 16].contains(count))
+            XCTAssertEqual(reward.next?.target, [1, 3, 5, 8, 12, 16].first { $0 > count })
+            if let item = reward.unlocked {
+                XCTAssertEqual(CottageWardrobe().previewing(item).chosen("套装"), item.id)
+                XCTAssertTrue(reward.hint.contains(item.name))
+            }
+        }
+    }
+}
