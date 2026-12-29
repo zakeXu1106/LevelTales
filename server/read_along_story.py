@@ -131,6 +131,14 @@ def _owned(db, actor, identifier):
     return row
 
 
+MANUAL_LIMIT = 2
+EXTRA_INITIAL_ATTEMPTS = 3  # edited pages and retries only
+
+
+def _repair_limit(page_count):
+    return max(2, page_count // 4)
+
+
 def _status(db, row):
     state, error = row["state"], row["error"]
     restarts = db.execute("SELECT COUNT(*) FROM read_along_story_restart WHERE story=?", (row["id"],)).fetchone()[0]
@@ -177,7 +185,7 @@ def _status(db, row):
     brief = json.loads(row["brief"])
     attempts = Counter(item[0] for item in db.execute(
         "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
-    art_attempts = sum(attempts.values()) - attempts["text"]
+    remaining = max(0, MANUAL_LIMIT - attempts["manual"])
     scene, emotion = voice_roles.theme_metadata(brief["theme"])
     reviews = {r["page"]: r["note"] for r in db.execute(
         "SELECT page,note FROM story_art_review WHERE story=? AND candidate=0", (row["id"],))}
@@ -185,7 +193,8 @@ def _status(db, row):
     return {"reviewNotes": notes, "focusPages": sorted(map(int, notes)),
             "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
             "scene": brief.get("scene", scene), "emotion": emotion,
-            "canRedraw": not attempts["manual"] and art_attempts < brief.get("pageCount", 8) + 3,
+            "canRedraw": remaining > 0,
+            "redrawsRemaining": remaining if "template" in brief else None,
             "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
             "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": json.loads(row["brief"]),
             "pages": json.loads(row["pages"]) if row["pages"] else [], "art": art, "error": error,
@@ -623,8 +632,8 @@ def handle(db, actor, method, path, body):
         if not candidate or not candidate["image"]:
             raise core.APIError(409, "story_review_changed")
         if action == "accept":
-            db.execute("DELETE FROM story_art_review WHERE story=? AND page=? AND candidate=0", (identifier, candidate["page"]))
-            db.execute("UPDATE story_art_review SET candidate=0 WHERE story=? AND page=? AND candidate=1", (identifier, candidate["page"]))
+            # A candidate can change continuity notes on other pages. Promote them atomically.
+            db.execute("UPDATE OR REPLACE story_art_review SET candidate=0 WHERE story=? AND candidate=1", (identifier,))
             db.execute("UPDATE read_along_art SET image=? WHERE story=? AND page=?",
                        (candidate["image"], identifier, candidate["page"]))
         db.execute("DELETE FROM story_art_review WHERE story=? AND candidate=1", (identifier,))
@@ -661,9 +670,9 @@ def handle(db, actor, method, path, body):
             if template:
                 changed = {n for n, (before, after) in enumerate(zip(original, pages), 1) if before != after}
                 existing = {r[0] for r in db.execute("SELECT page FROM read_along_art WHERE story=?", (identifier,))}
-                attempts = db.execute("SELECT COUNT(*) FROM family_art_attempt WHERE story=? AND reason!='text'",
+                attempts = db.execute("SELECT COUNT(*) FROM family_art_attempt WHERE story=? AND reason='initial'",
                                       (identifier,)).fetchone()[0]
-                if attempts + len(pages) - len(existing - changed) > len(pages) + 3:
+                if attempts + len(pages) - len(existing - changed) > len(pages) + EXTRA_INITIAL_ATTEMPTS:
                     raise core.APIError(429, "art_budget")
             for index, (before, after) in enumerate(zip(original, pages), 1):
                 if before != after:
@@ -677,7 +686,7 @@ def handle(db, actor, method, path, body):
         if db.execute("SELECT 1 FROM read_along_redraw WHERE story=?", (identifier,)).fetchone():
             raise core.APIError(409, "story_choose_art")
         if "template" in json.loads(row["brief"]) and db.execute(
-                "SELECT 1 FROM family_art_attempt WHERE story=? AND reason='manual'", (identifier,)).fetchone():
+                "SELECT COUNT(*) FROM family_art_attempt WHERE story=? AND reason='manual'", (identifier,)).fetchone()[0] >= MANUAL_LIMIT:
             raise core.APIError(429, "art_budget")
         focus = body.get("focus")
         if focus not in (None, "identity", "hat", "clothes", "shoes", "companion", "scene"):
@@ -891,8 +900,9 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
             counts = Counter(r[0] for r in db.execute(
                 "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
             reason = "repair" if attempt else ("manual" if redraw else "initial")
-            if (sum(counts.values()) - counts["text"] >= len(pages) + 3 or (attempt and counts["repair"] >= 2)
-                    or (reason == "manual" and counts["manual"])):
+            limits = {"initial": len(pages) + EXTRA_INITIAL_ATTEMPTS,
+                      "repair": _repair_limit(len(pages)), "manual": MANUAL_LIMIT}
+            if counts[reason] >= limits[reason]:
                 raise core.APIError(429, "art_budget")
             db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)", (row["id"], index, reason, core.now()))
             family_story.reserve_estimate(db, row, "illustration", index)
@@ -947,8 +957,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                                 raise core.APIError(409, "story_review_changed")
                             counts = Counter(r[0] for r in db.execute(
                                 "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
-                            can_repair = (sum(counts.values()) - counts["text"] < len(pages) + 3
-                                          and counts["repair"] < 2)
+                            can_repair = counts["repair"] < _repair_limit(len(pages))
                             if can_repair:
                                 try:
                                     family_story.reserve_estimate(db, row, "illustration", target)
@@ -1072,8 +1081,8 @@ def worker(db, provider=None):
                     db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,?,?)",
                                (identifier, index, int(bool(redraw)), note))
                     for flagged_page, flagged_note in sheet_notes.items():
-                        db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,?)",
-                                   (identifier, flagged_page, flagged_note))
+                        db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,?,?)",
+                                   (identifier, flagged_page, int(bool(redraw)), flagged_note))
                 if writing:
                     db.execute("""UPDATE read_along_story SET state=?,title=?,pages=?,anchor=?,
                                   lease=NULL,due=NULL WHERE id=?""",

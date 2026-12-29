@@ -16,7 +16,7 @@ import time
 import uuid
 from collections.abc import Callable
 
-from .provider import ProviderError, _check_synthesis, _pcm, quality_check
+from .provider import ProviderError, _check_signal, _check_synthesis, _pcm, quality_check
 
 
 HOST = "dashscope.aliyuncs.com"
@@ -267,7 +267,8 @@ class CosyVoiceProvider:
             raise ProviderError("cosyvoice_voice_not_ready", retryable=True)
         data = self._transport.synthesis(model, profile, text, _language(locale), speed)
         try:
-            _, rate = _pcm(data, MAX_AUDIO_SECONDS)
+            samples, rate = _pcm(data, MAX_AUDIO_SECONDS)
+            _check_signal(samples, rate, min_seconds=0.08)
             if rate != 24_000:
                 raise ProviderError("invalid_wav")
         except ProviderError:

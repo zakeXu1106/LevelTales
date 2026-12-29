@@ -23,11 +23,11 @@ MODEL = "cosyvoice-v3-flash"
 PROFILE = f"{MODEL}-{_prefix(VOICE_ID, CONSENT_ID)}-vendor123"
 
 
-def narration():
+def narration(frame=b"\x00\x08" * 40 + b"\x00\xf8" * 40):
     output = io.BytesIO()
     with wave.open(output, "wb") as writer:
         writer.setparams((1, 2, 24_000, 0, "NONE", "not compressed"))
-        writer.writeframes(b"\0\0" * 2_400)
+        writer.writeframes(frame * (4800 // len(frame)))
     return output.getvalue()
 
 
@@ -136,6 +136,13 @@ class CosyVoiceTests(unittest.TestCase):
         self.vendor.audio = fixture_recording(1)
         with self.assertRaisesRegex(ProviderError, "cosyvoice_invalid_audio"):
             self.provider.synthesize(PROFILE, "Hello", "en-US")
+
+    def test_silent_clipped_and_noisy_output_is_rejected(self):
+        self.vendor.voices[PROFILE] = "OK"
+        for frame in (b"\0\0", b"\xff\x7f", b"\0\x08\0\xf8"):
+            self.vendor.audio = narration(frame)
+            with self.assertRaisesRegex(ProviderError, "cosyvoice_invalid_audio"):
+                self.provider.synthesize(PROFILE, "Hello", "en-US")
 
     def test_explicit_provider_configuration_fail_closed(self):
         with patch.dict("os.environ", {}, clear=True):

@@ -70,6 +70,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let systemNarration: Bool?
     let restartsRemaining: Int?
     let canRedraw: Bool?
+    let redrawsRemaining: Int?
     let segmentProgress: SegmentProgress?
     let segmentClips: [SegmentClip]?
 
@@ -377,7 +378,7 @@ struct ReadAlongStudioView: View {
                     }
                 }
                 if entry.state == "draft" && entry.brief.moonEdition != true {
-                    Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
+                    Text("大纲免费，可逐页编辑。首图满意后继续制作，每本可主动重绘 2 次。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if entry.state == "draft" && entry.brief.moonEdition != true {
@@ -846,7 +847,7 @@ struct ReadAlongStudioView: View {
             Button("保留原图") { run { select(try await update(story, "keep/\(page)")) } }
                 .disabled(operation != nil)
         } else if story.candidatePage == nil && story.canRedraw != false {
-            Menu("修改第 \(page) 页 · 全书一次，不另扣") {
+            Menu("修改第 \(page) 页 · 不另扣名额") {
                 repairButton("人物不像", "identity", story, page)
                 repairButton("伙伴不对", "companion", story, page)
                 repairButton("服装不搭", "clothes", story, page)
@@ -951,6 +952,10 @@ struct ReadAlongStudioView: View {
             let priority = story.art.filter { focus.contains($0) || story.candidatePage == $0 }
             let others = story.art.filter { !priority.contains($0) }
             Section("整本预览 · \(story.art.count) 页") {
+                if let left = story.redrawsRemaining {
+                    Text("还可主动重绘 \(left) 次 · 自动修图不占次数").font(.footnote)
+                    if left > 0 { Text("开始重绘就会使用一次，保留原图也会计次。").font(.caption) }
+                }
                 if story.aiReviewed == true {
                     Label(focus.isEmpty ? "AI 初审完成，未发现需特别留意的页面" : "AI 初审完成，建议看看这 \(focus.count) 页",
                           systemImage: focus.isEmpty ? "checkmark.circle" : "eye")
@@ -1390,7 +1395,7 @@ struct ReadAlongStudioView: View {
         case "art_check": "画面和故事不一致，请重试这一页。"
         case "story_review_required": "请刷新稿件并查看最新提示后再确认整本。"
         case "art_unsafe": "画面未通过安全检查，已拦截。"
-        case "redraw_failed": "新插图生成失败，原图已保留。可以继续使用或重新绘制。"
+        case "redraw_failed": "新插图生成失败，原图已保留。请查看剩余重绘次数。"
         case "story_segment_preparation_failed":
             "部分旁白未合成。可以重读相应片段，或用设备朗读。"
         case "story_provider_mode_changed":

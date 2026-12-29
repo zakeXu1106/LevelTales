@@ -1179,6 +1179,7 @@ struct FamilyPersonalSetup: View {
     @State private var openedBook: CottageSample?
     @State private var deleting = false
     @State private var pronunciation = ""
+    @State private var pendingAlias: String?
     @State private var consent = false
     @State private var pin = ""
     @State private var selectedVoice = StoryVoicePlan.huhu
@@ -1230,6 +1231,24 @@ struct FamilyPersonalSetup: View {
 
     private var narrationOptions: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !snapshot.readingChoices.isEmpty {
+                Text("小名有多种读法，选个同音词试听。书里的名字不会变。").font(.footnote)
+                HStack {
+                    ForEach(snapshot.readingChoices, id: \.self) { alias in
+                        Button {
+                            if pronunciation == alias {
+                                stopPreview()
+                                Task { try? await preview.speak("晚安，" + alias, language: "zh-CN") }
+                            } else {
+                                pronunciation = alias
+                                pendingAlias = alias
+                            }
+                        } label: {
+                            Label("像" + alias, systemImage: pronunciation == alias ? "checkmark.circle.fill" : "speaker.wave.2")
+                        }.buttonStyle(.bordered)
+                    }
+                }
+            }
             TextField("小名怎么念？例如 Zane 念作赞恩", text: $pronunciation)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: pronunciation) { pronunciation = String(pronunciation.prefix(16)) }
@@ -1407,7 +1426,13 @@ struct FamilyPersonalSetup: View {
         }
         .onDisappear { stopPreview() }
         .onChange(of: consent) { stopPreview() }
-        .onChange(of: pronunciation) { stopPreview() }
+        .onChange(of: pronunciation) {
+            stopPreview()
+            if let alias = pendingAlias, pronunciation == alias {
+                Task { try? await preview.speak("晚安，" + alias, language: "zh-CN") }
+            }
+            pendingAlias = nil
+        }
         .onChange(of: parent.isOpen) { if !parent.isOpen { stopPreview() } }
         .sheet(item: $openedBook) { book in
             SampleReader(book: book, store: store, autoplay: true, prepareVoice: consent, speechPin: pin)

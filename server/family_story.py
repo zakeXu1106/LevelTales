@@ -190,7 +190,8 @@ def v5_sprites(child, layers):
 def appearance(brief):
     friend = selected_companion(brief)
     companion_desc = COMPANIONS[friend]["appearance"] if friend else "none; do not add a companion plush"
-    attire = SCENE_ATTIRE.get(brief.get("template"), DEFAULT_ATTIRE)
+    attire = ("Exact reference outfit, hat, shoes and accessories whenever visible."
+              if brief.get("moonEdition") else SCENE_ATTIRE.get(brief.get("template"), DEFAULT_ATTIRE))
     if brief.get("portraitID"):
         return {
             "identity": "custom portrait; preserve visible facial traits, hair, age and proportions; do not substitute a doll",
@@ -323,8 +324,13 @@ MOON_TITLE = "爸爸把晚安藏在月亮里"
 def moon_pages(brief):
     name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
     pages = json.loads((ROOT / "Trip/pages.json").read_text())
-    return [text.replace("芽芽", name).replace("小嫩芽", "小宝贝") if name != "芽芽" else text
-            for text in pages]
+    # Only these pronouns refer to the child. Pages 5 and 14 refer to Dad.
+    for page in (8, 10, 11, 15):
+        if brief["portrait"] == 1:
+            pages[page - 1] = pages[page - 1].replace("他", "她")
+    if name != "芽芽":
+        pages = [text.replace("小嫩芽", "小宝贝").replace("芽芽", name) for text in pages]
+    return pages
 
 
 def story_reference(brief):
@@ -406,7 +412,6 @@ def scene(brief, page, pages):
     if brief.get("moonEdition"):
         board = MOON_BOARD[page - 1]
         payload.update(board)
-        payload["lockedAppearance"]["attire"] = "Exact reference outfit, hat, shoes and accessories whenever visible."
         payload["rule"] = ("Only draw the listed cast. Recalled voices are invisible. Follow the shot and avoid list. "
                            "Same father throughout: short black hair, tan cardigan. Mother: long dark braid, sage blouse. "
                            "Home: oak window frame, amber lamp, navy curtains. Keep clothing identical to reference. "

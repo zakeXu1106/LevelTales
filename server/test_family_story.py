@@ -241,10 +241,14 @@ class FamilyTests(TestCase):
         with self.assertRaisesRegex(core.APIError, "story_review_required"):
             post("/publish", confirm=True, focusPages=[])
         post("/redraw/2")
-        self.drain(Check("note:prop"))
+        self.drain(Check("note:prop", "continuity:pages:3"))
+        post("/keep/2")
+        self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "emotion"})
+        post("/redraw/2")
+        self.drain(Check("note:prop", "continuity:pages:4"))
         post("/accept/2")
-        self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "prop"})
-        post("/publish", confirm=True, focusPages=[2])
+        self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "prop", "4": "continuity"})
+        post("/publish", confirm=True, focusPages=[2, 4])
 
     def test_parent_focus_normalization_and_defaults(self):
         base_checks = dict(safe=True, scene=True, identity=True, style=True, childSafe=True,
@@ -329,6 +333,17 @@ class FamilyTests(TestCase):
         self.assertEqual(status["focusPages"], [4, 6])
 
 
+    def test_moon_pronouns_and_review_attire(self):
+        brief = dict(portrait=1, character="安安", moonEdition=True, template="trip")
+        pages = family_story.moon_pages(brief)
+        for page in (8, 10, 11, 15):
+            self.assertIn("她", pages[page-1])
+        self.assertIn("他悄悄说", pages[4])
+        self.assertIn("他摸摸耳朵", pages[13])
+        self.assertNotIn("芽芽", "".join(pages))
+        self.assertIn("Exact reference", family_story.appearance(brief)["attire"])
+        self.assertIn("他摸摸耳朵", family_story.moon_pages(dict(brief, portrait=2))[7])
+
     def test_manual_redraw_limit(self):
         path = self.create()
         self.drain(Check())
@@ -346,6 +361,11 @@ class FamilyTests(TestCase):
             self.assertEqual(draw.call_args.args[2], "shoes")
             self.assertTrue(draw.call_args.kwargs["original"])
         post("/keep/2")
+        self.assertEqual(self.call("GET", path)["redrawsRemaining"], 1)
+        post("/redraw/3")
+        self.drain(Check())
+        post("/keep/3")
+        self.assertFalse(self.call("GET", path)["canRedraw"])
         with self.assertRaisesRegex(core.APIError, "art_budget"):
             post("/redraw/4")
 

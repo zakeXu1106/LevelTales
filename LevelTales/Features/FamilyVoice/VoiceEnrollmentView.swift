@@ -22,6 +22,7 @@ private final class EnrollmentRecorder: ObservableObject {
     @Published private(set) var clipping = false
     @Published private(set) var clips: [Clip: Data] = [:]
     @Published var elapsed = 0
+    @Published private(set) var audibleSeconds = 0.0
     @Published var checkingRoom = false
     @Published var advice = ""
     @Published var replaying = false
@@ -116,16 +117,23 @@ private final class EnrollmentRecorder: ObservableObject {
             guard recording.record(forDuration: 60) else { throw VoiceFailure("麦克风暂时不可用。") }
             checkingRoom = room
             elapsed = 0
+            audibleSeconds = 0
             if clip == .sample { advice = "" }
             if !room { clips[clip] = nil }
             recorder = recording
             active = clip
             timer = Task { [weak self] in
                 var levels = [Float]()
+                var lastTime = 0.0
                 while !Task.isCancelled, recording.isRecording {
                     self?.elapsed = Int(recording.currentTime)
                     recording.updateMeters()
                     let power = recording.averagePower(forChannel: 0)
+                    if clip == .sample && !room {
+                        let time = recording.currentTime
+                        if power >= -46 { self?.audibleSeconds += min(0.2, max(0, time - lastTime)) }
+                        lastTime = time
+                    }
                     if room {
                         levels.append(power)
                         if recording.currentTime >= 2.5 {
@@ -274,7 +282,7 @@ struct VoiceEnrollmentView: View {
                             if recorder.checkingRoom { ProgressView("正在检测，不上传环境录音") }
                             if !recorder.advice.isEmpty { Text(recorder.advice).font(.callout.bold()) }
                             if !comparison.isEmpty {
-                                Text("请用约 20–30 秒朗读以下文字。为便于试听对比，服务会临时保留原声，启用后清理，试听完成前最长保留 30 分钟。")
+                                Text("请用约 25–35 秒朗读以下文字。为便于试听对比，服务会临时保留原声，启用后清理，试听完成前最长保留 30 分钟。")
                                 Text(comparison).font(.title3).lineSpacing(7).padding(.vertical, 8)
                             } else {
                                 Text("在安静环境中朗读 10–60 秒。")
@@ -335,6 +343,15 @@ struct VoiceEnrollmentView: View {
         }
         if recorder.active == clip {
             Text(String(format: "已录 %02d 秒", recorder.elapsed)).monospacedDigit()
+            if clip == .sample && !recorder.checkingRoom {
+                Text("估计有声 \(Int(recorder.audibleSeconds)) 秒 · 至少 10 秒，录完会再次检查")
+                    .font(.caption)
+                if recorder.elapsed >= 50 {
+                    Text("快到 60 秒了，请读完这句话后停止。").font(.caption)
+                } else if recorder.audibleSeconds >= 15 && recorder.elapsed >= 25 {
+                    Text("已达到建议时长，读完后可以停止并回听。").font(.caption)
+                }
+            }
             ProgressView(value: Double(recorder.level)).accessibilityLabel("录音电平")
             if recorder.elapsed >= 2 && recorder.level < 0.12 { Text("音量较低，请确认手机距离。").font(.caption) }
             if recorder.clipping { Text("声音较响，请离麦克风远一些。").font(.caption) }

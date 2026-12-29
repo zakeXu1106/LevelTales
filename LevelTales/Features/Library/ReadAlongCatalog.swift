@@ -493,6 +493,19 @@ struct MoonLetter: Codable, Equatable {
         interest = interests.first
     }
 
+    // Spoken aliases only. Display text and picture captions retain the original name.
+    var readingChoices: [String] {
+        switch name {
+        case "乐乐": ["乐乐", "月月"]
+        case "茜茜": ["倩倩", "西西"]
+        case "重重": ["虫虫", "仲仲"]
+        case "行行": ["形形", "航航"]
+        case "朝朝": ["昭昭", "潮潮"]
+        case "长长": ["常常", "掌掌"]
+        default: []
+        }
+    }
+
     var beats: [Int: String] {
         switch companion {
         case "turtle":
@@ -573,7 +586,7 @@ extension CottageSample {
                 }
                 if hero == "桃桃", letter.portrait != 1 {
                     text = text.replacingOccurrences(of: "她", with: "他")
-                } else if hero != "桃桃", letter.portrait == 1 {
+                } else if letter.portrait == 1 && ["school", "pacifier"].contains(original.id) {
                     text = text.replacingOccurrences(of: "他", with: "她")
                 }
                 if original.id == "school", letter.portrait != 0 {
@@ -616,9 +629,11 @@ extension CottageSample {
         let beats = letter.beats
         storyFriend = beats.isEmpty ? nil : letter.companion
         lines = original.lines.enumerated().map { index, line in
-            var text = line.replacingOccurrences(of: "小嫩芽", with: "小月亮")
+            // Pages 5 and 14 refer to Dad, not the protagonist.
+            let childLine = letter.portrait == 1 && [8, 10, 11, 15].contains(index + 1)
+                ? line.replacingOccurrences(of: "他", with: "她") : line
+            var text = childLine.replacingOccurrences(of: "小嫩芽", with: "小月亮")
                 .replacingOccurrences(of: "他们", with: "两个人")
-                .replacingOccurrences(of: "他", with: letter.portrait == 1 ? "她" : "他")
                 .replacingOccurrences(of: "芽芽", with: narratorName)
             if index == 11, let interest = letter.interest {
                 text += "明天，还要在月亮旁边画上最喜欢的" + interest + "。"

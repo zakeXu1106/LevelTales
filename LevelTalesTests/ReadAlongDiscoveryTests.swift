@@ -809,6 +809,16 @@ extension ReadAlongDiscoveryTests {
                 }
                 XCTAssertEqual(Set(variants).count, 3, "\(source.id) page \(page + 1)")
             }
+            if source.id == "trip" {
+                XCTAssertTrue(books[1].lines[4].contains("他悄悄说"))
+                XCTAssertTrue(books[1].lines[7].contains("她摸摸耳朵"))
+                XCTAssertTrue(books[1].lines[13].contains("他摸摸耳朵"))
+                XCTAssertTrue(books[1].lines[14].contains("她打了个哈欠"))
+                var child = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "乐乐", interests: [])
+                XCTAssertEqual(child.readingChoices, ["乐乐", "月月"])
+                child.pronunciation = "月月"
+                XCTAssertTrue(source.personalized(child).lines[0].contains("乐乐"))
+            }
             if source.id == "share" {
                 XCTAssertTrue(books[1].lines[0].hasPrefix("桃桃"))
                 XCTAssertTrue(books[1].lines[1].hasPrefix("芽芽抱着小白兔"))

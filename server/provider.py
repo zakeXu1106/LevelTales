@@ -68,6 +68,10 @@ def quality_check(data: bytes, min_seconds: float = 10, max_seconds: float = 60)
     if not isinstance(data, bytes) or len(data) > 48_000 * 2 * max_seconds + 65_536:
         raise ProviderError("invalid_wav")
     samples, rate = _pcm(data, max_seconds)
+    return _check_signal(samples, rate, min_seconds)
+
+
+def _check_signal(samples, rate, min_seconds):
     if len(samples) < min_seconds * rate:
         raise ProviderError("sample_duration")
     active = clipped = crossings = 0
