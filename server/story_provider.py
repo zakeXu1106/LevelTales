@@ -183,6 +183,13 @@ class DashScopeStoryProvider:
                        "Describe the visible action, then return JSON with description and strict booleans "
                        "safe (age appropriate, no harmful content), identity (same face, hair, proportions; fail if expected child missing), "
                        "scene (right action, scene-appropriate clothing and cast, no forbidden characters), style (consistent picture book style, no lettering). "
+                       "Return additional strict booleans: childSafe (no sexual content, graphic injury, "
+                       "dangerous imitation, coercion, shaming, abandonment threats or harmful medical advice "
+                       "in either the image or story; ordinary fear, crying or supervised care are allowed), "
+                       "private (no visible personal contact data, codes, advertising or URLs), "
+                       "anatomy (natural limbs, faces and object contact), continuity (correct time, props, "
+                       "visible outfit and cast per shot), action (depicts the specified action, not just a posed portrait). "
+                       "If reviewing a contact sheet all panels must pass each criterion. "
                        "Also return a slots object with companion (match, occluded, absent, or mismatch). "
                        "For explicit cast and shot, reject changed visible clothing, hats or shoes; absent cast must stay absent. When child is excluded, identity passes only if child absent. "
                        "Use occluded ONLY for genuine cropping or blocking, never a missing required companion. "
@@ -198,7 +205,9 @@ class DashScopeStoryProvider:
             checks = json.loads(raw["choices"][0]["message"]["content"])
             if not isinstance(checks, dict) or checks.get("safe") is not True:
                 return "unsafe"
-            for key in ("identity", "scene", "style"):
+            if any(checks.get(k) is not True for k in ("childSafe", "private")):
+                return "unsafe"
+            for key in ("identity", "scene", "style", "anatomy", "continuity", "action"):
                 if checks.get(key) is not True:
                     return key
             slots = checks.get("slots")

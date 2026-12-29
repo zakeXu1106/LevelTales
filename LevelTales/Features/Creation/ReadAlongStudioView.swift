@@ -111,7 +111,8 @@ struct ReadAlongStudioView: View {
     @State private var restoreStatus: String?
     @State private var archiveCursor: Int? = 0
     @State private var archive: [ReadAlongArchiveEntry] = []
-    @State private var reviewedArt = Set<String>()
+    @State private var approvedArt = Set<String>()
+    @State private var loadedArt = Set<String>()
     @State private var previousStory = ""
     @State private var jobs: [ReadAlongStoryJob] = []
     @State private var job: ReadAlongStoryJob?
@@ -233,7 +234,8 @@ struct ReadAlongStudioView: View {
             restoreStatus = nil
             archive = []
             archiveCursor = 0
-            reviewedArt = []
+            approvedArt = []
+            loadedArt = []
             plan = nil
             plans = []
             outlinePages = []
@@ -706,15 +708,16 @@ struct ReadAlongStudioView: View {
                     CottagePortrait(portrait: look.portrait, size: 52, hat: look.chosen("帽子"))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("本书角色 · " + look.storyCastDescription).font(.subheadline.bold())
-                        Text("绘本锁定主角形象与陪伴伙伴，服装随故事场景自然搭配。").font(.footnote).foregroundStyle(.secondary)
+                        Text(story.brief.moonEdition == true ? "请检查主角穿搭和伙伴是否符合分镜。" : "绘本锁定主角形象与陪伴伙伴，服装随故事场景自然搭配。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
             if story.state == "sample" {
-                Text("先看看主角和画风。满意后再画剩下的页面。")
-                ReadAlongIllustrationPreview(path: path(story) + "/art/1", number: 1) { reviewedArt.insert(artKey(story, 1)) }
+                Text("先核对主角、穿搭和第一幕。确认后继续制作。")
+                Text(story.pages.first ?? "")
+                ReadAlongIllustrationPreview(path: path(story) + "/art/1", number: 1) { loadedArt.insert(artKey(story, 1)) }
                 Button("喜欢这个样子，继续画") { run { select(try await update(story, "approve")) } }
-                .disabled(!reviewedArt.contains(artKey(story, 1)) || operation != nil)
+                .disabled(!loadedArt.contains(artKey(story, 1)) || operation != nil)
                 Button("放弃制作，释放名额", role: .destructive) {
                     run {
                         _ = try await update(story, "discard")
@@ -758,7 +761,7 @@ struct ReadAlongStudioView: View {
     }
 
     @ViewBuilder private func storyTextReview(_ story: ReadAlongStoryJob) -> some View {
-        if story.state == "review_text" || story.state == "review_art" {
+        if story.state == "review_text" || (story.state == "review_art" && story.brief.moonEdition != true) {
             Section("审核文字") {
                 ForEach(edited.indices, id: \.self) { index in
                     TextField("第 \(index + 1) 页", text: $edited[index], axis: .vertical)
@@ -790,15 +793,15 @@ struct ReadAlongStudioView: View {
     @ViewBuilder private func artChoice(_ story: ReadAlongStoryJob, page: Int) -> some View {
         let key = artKey(story, page)
         ReadAlongIllustrationPreview(path: path(story) + "/art/\(page)", number: page) {
-            reviewedArt.insert(key)
+            loadedArt.insert(key)
         }.id(key)
         if story.candidatePage == page {
             Text("第 \(page) 页 · 新插图").font(.headline)
             ReadAlongIllustrationPreview(path: path(story) + "/candidate/\(page)", number: page) {
-                reviewedArt.insert(key + "|new")
+                loadedArt.insert(key + "|new")
             }.id(key + "|new")
             Button("采用新图") { run { select(try await update(story, "accept/\(page)")) } }
-                .disabled(operation != nil || !reviewedArt.contains(key + "|new"))
+                .disabled(operation != nil || !loadedArt.contains(key + "|new"))
             Button("保留原图") { run { select(try await update(story, "keep/\(page)")) } }
                 .disabled(operation != nil)
         } else if story.candidatePage == nil && story.canRedraw != false {
@@ -819,9 +822,13 @@ struct ReadAlongStudioView: View {
         }
     }
 
+    private func canPublishPages(_ story: ReadAlongStoryJob) -> Bool {
+        story.art == Array(1...story.brief.pageCount) && story.candidatePage == nil &&
+        edited == story.pages && story.art.allSatisfy { approvedArt.contains(artKey(story, $0)) }
+    }
+
     private func canPublish(_ story: ReadAlongStoryJob) -> Bool {
-        story.candidatePage == nil && story.art.count == story.brief.pageCount &&
-        story.art.allSatisfy { reviewedArt.contains(artKey(story, $0)) } &&
+        canPublishPages(story) &&
         operation == nil && !["queued", "running"].contains(segmentJob?.state ?? "")
     }
 
@@ -836,9 +843,22 @@ struct ReadAlongStudioView: View {
 
     @ViewBuilder private func storyArtReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_art" && edited == story.pages {
-            Section("逐页审核插图") {
+            let remaining = story.art.filter { !approvedArt.contains(artKey(story, $0)) }
+            Section("家长审阅 · 已确认 \(story.art.count - remaining.count) / \(story.art.count) 页") {
+                Text("请核对每页人物、动作和文字，确认内容适合宝贝。重新选图后需复核新稿。")
+                    .font(.footnote)
+                ProgressView(value: Double(story.art.count - remaining.count), total: Double(max(1, story.art.count)))
                 ForEach(story.art, id: \.self) { page in
+                    let key = artKey(story, page)
+                    Text("第 \(page) 页").font(.headline)
                     artChoice(story, page: page)
+                    if story.pages.indices.contains(page - 1) {
+                        Text(story.pages[page - 1])
+                        Toggle("图文相符，适合孩子", isOn: Binding(
+                            get: { approvedArt.contains(key) },
+                            set: { if $0 { approvedArt.insert(key) } else { approvedArt.remove(key) } }
+                        )).disabled(!loadedArt.contains(key) || story.candidatePage != nil || operation != nil)
+                    }
                     if !narrator.isEmpty && allowance?.paid == true && story.pages.indices.contains(page - 1) {
                         revoiceMenu(story, page: page)
                     }
@@ -857,6 +877,8 @@ struct ReadAlongStudioView: View {
                     stopSegmentPreview()
                     run {
                         var body: [String: Any] = ["confirm": true]
+                        guard canPublishPages(story) else { throw VoiceFailure("请先逐页确认图文。") }
+                        body["approvedPages"] = story.art
                         body["scene"] = narrationScene.rawValue
                         if !narrator.isEmpty { body["voiceRevisionId"] = narrator }
                         else { body["voiceVariant"] = voiceVariant(story).key }
@@ -865,7 +887,7 @@ struct ReadAlongStudioView: View {
                         if next.state == "ready" { try await save(next) }
                     }
                 }.disabled(!canPublish(story) || (story.brief.moonEdition == true && narrator.isEmpty))
-                if !canPublish(story) && operation == nil { Text("请先查看每页插图并完成选图。").font(.footnote) }
+                if !canPublish(story) && operation == nil { Text(remaining.first.map { "第 " + String($0) + " 页还未确认" } ?? "请先完成选图和配音检查。").font(.footnote) }
             }
         }
     }
@@ -1063,7 +1085,8 @@ struct ReadAlongStudioView: View {
         job = selection
         edited = selection.pages
         if isNewStory {
-            reviewedArt = []
+            approvedArt = []
+            loadedArt = []
             narrationScene = selection.scene ?? .anytime
             let preferred = selection.brief.voiceRevisionId
             narrator = client.activeVoices.first { $0.voiceRevisionId == preferred }?.voiceRevisionId ?? ""
@@ -1209,6 +1232,7 @@ struct ReadAlongStudioView: View {
         case "outline_duplicate": "新创意与之前太像，请重试或找回上一版。"
         case "art_budget": "本书已达到插画制作上限，请放弃本次制作或联系家长支持。"
         case "art_check": "画面和故事不一致，请重试这一页。"
+        case "story_review_required": "请刷新稿件并逐页确认图文后再上架。"
         case "art_unsafe": "画面未通过安全检查，已拦截。"
         case "redraw_failed": "新插图生成失败，原图已保留。可以继续使用或重新绘制。"
         case "story_segment_preparation_failed":

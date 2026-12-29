@@ -216,7 +216,11 @@ class StoryTests(TestCase):
             for _ in range(16):
                 read_along_story.worker(self.db)
             self.assertEqual(self.request("GET", path)["art"], list(range(1, 17)))
-            self.request("POST", path + "/publish", {**self.review(path), "confirm": True, "voiceRevisionId": vid})
+            approval = {**self.review(path), "confirm": True, "voiceRevisionId": vid}
+            for pages in ([], list(range(1, 16)), [1] * 16, [True] + list(range(2, 17))):
+                with self.assertRaisesRegex(core.APIError, "story_review_required"):
+                    self.request("POST", path + "/publish", dict(approval, approvedPages=pages))
+            self.request("POST", path + "/publish", dict(approval, approvedPages=list(range(1, 17))))
             voice.worker(self.db, max_jobs=40)
             self.assertEqual(self.request("GET", path)["state"], "ready")
 

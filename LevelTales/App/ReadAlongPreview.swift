@@ -349,6 +349,7 @@ struct PreviewStoryStudio: View {
     @State private var look = CottageWardrobe()
     @State private var prequelID: UUID?
     @State private var story: PreviewStory?
+    @State private var previewApprovals = Set<Int>()
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
     @State private var narrator = ""
@@ -546,6 +547,7 @@ struct PreviewStoryStudio: View {
                 }
             }
             if reviewing {
+                Text("本机示例 · 已确认 \(previewApprovals.count) / \(draft.pages.count) 页").font(.headline)
                 ForEach(draft.pages.indices, id: \.self) { index in
                     pageCard(draft.pages[index], index: index)
                 }
@@ -566,10 +568,11 @@ struct PreviewStoryStudio: View {
                 }.pickerStyle(.menu).frame(minHeight: 44)
             }
             Button {
-                if reviewing { publish(draft) } else { reviewing = true }
+                if reviewing { publish(draft) } else { previewApprovals = []; reviewing = true }
             } label: {
                 Text(reviewing ? "确认加入我的绘本" : "查看插画和全文").frame(maxWidth: .infinity)
             }.buttonStyle(ReadAlongJelly(tone: .honey))
+            .disabled(reviewing && previewApprovals.count != draft.pages.count)
         }
     }
 
@@ -584,8 +587,15 @@ struct PreviewStoryStudio: View {
             Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
             if reviewing && page.text != page.outline {
                 Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {
+                    previewApprovals.remove(index)
                     if !shortPages.insert(index).inserted { shortPages.remove(index) }
                 }.frame(minHeight: 44).foregroundStyle(palette.accent)
+            }
+            if reviewing {
+                Toggle("已检查本页内容", isOn: Binding(
+                    get: { previewApprovals.contains(index) },
+                    set: { if $0 { previewApprovals.insert(index) } else { previewApprovals.remove(index) } }
+                ))
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).modifier(SproutCard())
     }

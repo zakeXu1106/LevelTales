@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 
 @MainActor
 final class ParentSession: ObservableObject {
@@ -164,6 +165,10 @@ private struct ParentChallenge: View {
     @State private var answer = ""
     @State private var attempts = ParentChallengeAttempts()
     @State private var verifying = false
+    @State private var showMath = false
+    @State private var authentication: LAContext?
+    @State private var notice = ""
+    @FocusState private var typing: Bool
     @State private var checkTask: Task<Void, Never>?
     @AccessibilityFocusState private var focusRetry: Bool
 
@@ -171,29 +176,45 @@ private struct ParentChallenge: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    SproutMascot(pose: .wave, size: 72)
-                    Text("请家长回答这道算术题，即可打开「\(title)」。")
-                        .multilineTextAlignment(.center)
-                    Text("\(left) × \(right) = ?").font(.largeTitle.monospacedDigit())
-                    TextField("输入答案", text: $answer)
-                        .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 180)
-                        .accessibilityLabel("输入答案")
-                    if attempts.failures > 0 && !verifying {
-                        Text("答案不正确，再试一次。")
-                            .accessibilityFocused($focusRetry)
-                    }
-                    Button(action: submit) {
-                        if verifying {
-                            HStack { ProgressView(); Text("正在验证") }
-                        } else {
-                            Text(attempts.failures == 0 ? "验证" : "重试")
+                    Image(systemName: "lock.shield.fill").font(.largeTitle)
+                        .foregroundStyle(SproutTheme.day.accent).accessibilityHidden(true)
+                    Text("请把手机交给家长").font(.title2.bold())
+                    Text("即将打开「\(title)」。验证后，5 分钟内可继续使用家长功能。")
+                        .multilineTextAlignment(.center).font(.subheadline)
+                    if !showMath {
+                        Button(action: authenticate) {
+                            Label("使用设备验证", systemImage: "lock.open")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(ReadAlongJelly(tone: .honey)).disabled(verifying)
+                        if !notice.isEmpty { Text(notice).font(.footnote) }
+                        Button("改用算术题") { showMath = true; typing = true }
+                            .frame(minHeight: 44).disabled(verifying)
+                    } else {
+                        Text("\(left) × \(right) = ?").font(.largeTitle.monospacedDigit())
+                        TextField("输入答案", text: $answer)
+                            .keyboardType(.numberPad).focused($typing)
+                            .multilineTextAlignment(.center).font(.title2)
+                            .onChange(of: answer) { answer = String(answer.filter { $0.isNumber }.prefix(3)) }
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 180)
+                            .accessibilityLabel("输入答案")
+                        if attempts.failures > 0 && !verifying {
+                            Text("答案不正确，再试一次。")
+                                .accessibilityFocused($focusRetry)
                         }
+                        Button(action: submit) {
+                            if verifying {
+                                HStack { ProgressView(); Text("正在验证") }
+                            } else {
+                                Text(attempts.failures == 0 ? "验证" : "重试")
+                            }
+                        }
+                        .buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
+                        .frame(minHeight: 48)
+                        .disabled(verifying || Int(answer) == nil)
                     }
-                    .buttonStyle(ReadAlongJelly(tone: .honey, compact: true))
-                    .frame(minHeight: 48)
-                    .disabled(verifying || Int(answer) == nil)
+                    Text("设备验证使用面容 ID、触控 ID 或设备密码。请由家长操作。")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(24)
                 .modifier(SproutCard())
@@ -214,7 +235,32 @@ private struct ParentChallenge: View {
             do { try await Task.sleep(for: .seconds(120)) } catch { return }
             stop()
         }
-        .onDisappear { checkTask?.cancel() }
+        .onDisappear {
+            checkTask?.cancel()
+            authentication?.invalidate()
+            authentication = nil
+        }
+    }
+
+    private func authenticate() {
+        guard !verifying else { return }
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            showMath = true
+            typing = true
+            return
+        }
+        authentication = context
+        verifying = true
+        checkTask = Task { @MainActor in
+            let success = (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
+                localizedReason: "打开小芽伴读的家长功能")) == true
+            guard !Task.isCancelled, authentication === context else { return }
+            authentication = nil
+            verifying = false
+            if success { unlock() }
+            else { notice = "未完成验证，可以重试或改用算术题。" }
+        }
     }
 
     private func submit() {

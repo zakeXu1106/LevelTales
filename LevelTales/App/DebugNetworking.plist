@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSFaceIDUsageDescription</key>
+    <string>使用面容 ID 打开家长功能，减少重复答题。</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>连接配对的 Mac，为专属故事合成百炼童声。</string>
     <key>FamilyIdentityServiceURL</key>

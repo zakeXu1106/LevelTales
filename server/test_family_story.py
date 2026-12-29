@@ -77,7 +77,8 @@ class FamilyTests(TestCase):
     def test_vlm_ignores_wardrobe_slots_and_enforces_companion(self):
         for cls in (story_provider.GPTStoryProvider, story_provider.DashScopeStoryProvider):
             engine = cls("unused")
-            checks = dict(safe=True, scene=True, identity=True, style=True)
+            checks = dict(safe=True, scene=True, identity=True, style=True, childSafe=True, private=True,
+                          anatomy=True, continuity=True, action=True)
             def inspect(presence="required"):
                 response = {"choices": [{"message": {"content": json.dumps(checks)}}]}
                 with patch.object(engine, "_request", return_value=json.dumps(response)):
@@ -86,6 +87,10 @@ class FamilyTests(TestCase):
             # Cottage hat/clothes/shoes mismatches or absences must not block storybook pages.
             checks["slots"] = dict(hat="absent", clothes="mismatch", shoes="absent", companion="match")
             self.assertEqual(inspect("required"), "pass")
+            for key in ("childSafe", "private", "anatomy", "continuity", "action"):
+                checks.pop(key)
+                self.assertEqual(inspect(), "unsafe" if key in ("childSafe", "private") else key)
+                checks[key] = True
             for bad in ("absent", "mismatch", "occluded"):
                 checks["slots"] = dict(hat="match", clothes="match", shoes="match", companion=bad)
                 self.assertEqual(inspect("required"), "companion")
@@ -96,6 +101,12 @@ class FamilyTests(TestCase):
             checks["slots"] = dict(companion="mismatch")
             self.assertEqual(inspect("optional"), "companion")
             self.assertEqual(inspect("none"), "companion")
+
+    def test_parenting_content(self):
+        stories._check_family_language(["哭也没关系，你可以告诉妈妈。", "我害怕打针。"])
+        for phrase in ("再哭，妈妈就不要你了！", "这是秘密，不能告诉任何大人。", "只有坏孩子才会哭"):
+            with self.assertRaisesRegex(core.APIError, "content_safety_rejected"):
+                stories._plan_pages({"pages": [phrase]}, {"pageCount": 1})
 
     def test_templates(self):
         self.assertEqual(len(family_story.SCENES), 8)

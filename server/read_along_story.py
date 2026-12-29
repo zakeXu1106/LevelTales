@@ -100,12 +100,22 @@ def _brief(body):
                                    "pageCount": pages, "language": language}, body)
 
 
+def _check_family_language(pages):
+    # Narrow, high-risk phrases only. Ordinary fear and crying are valid themes.
+    for text in pages:
+        compact = re.sub(r"[\s，。！？、,!.？]+", "", text)
+        if re.search(r"(再哭|不听话|不睡觉)(爸爸|妈妈|爸妈)?(就)?不要你了|不能告诉(爸爸妈妈|任何大人)|只有坏孩子才会哭", compact):
+            raise core.APIError(422, "content_safety_rejected")
+
+
 def _validate_text(rows, brief, title):
     if not isinstance(rows, list) or len(rows) != brief["pageCount"]:
         raise core.APIError(422, "invalid_story_format")
     checked = core._normalize_book({"title": title, "language": brief["language"], "ageBand": brief.get("ageBand", "24-47"),
                                     "pages": [{"text": text} for text in rows]}, long_story=bool(brief.get("template")))
-    return checked["title"], [page["text"] for page in checked["pages"]]
+    texts = [page["text"] for page in checked["pages"]]
+    _check_family_language([checked["title"], *texts])
+    return checked["title"], texts
 
 
 def _owned(db, actor, identifier):
@@ -207,6 +217,11 @@ def _publish(db, actor, row, body):
     if row["state"] != "review_art" or body.get("confirm") is not True:
         raise core.APIError(409, "story_review_required")
     _check_review(row, body)
+    if row["provider"] != "fixture" or "approvedPages" in body:
+        approved = body.get("approvedPages")
+        if (not isinstance(approved, list) or any(type(i) is not int for i in approved)
+                or sorted(approved) != list(range(1, brief["pageCount"] + 1))):
+            raise core.APIError(409, "story_review_required")
     overview = _status(db, row)
     if overview["candidatePage"] is not None:
         raise core.APIError(409, "story_choose_art")
@@ -259,6 +274,7 @@ def _plan_pages(body, brief):
         if not isinstance(line, str) or not 1 <= len(line.strip()) <= 160 or "\n" in line:
             raise core.APIError(422, "invalid_story_format")
         core._safety(line)
+    _check_family_language(pages)
     return [line.strip() for line in pages]
 
 
@@ -856,7 +872,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                               "scene continuity, no repeated panels, no text, and safety.",
                     "lockedAppearance": family_story.appearance(brief),
                     "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
-                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid") if k in p} for p in panels],
+                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid", "setting", "continuity") if k in p} for p in panels],
                 }, ensure_ascii=False)
                 with voice.write_transaction(db):
                     family_story.reserve_estimate(db, row, "inspection", 0)
@@ -866,8 +882,8 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                 if result != "pass":
                     raise core.APIError(422, "art_check")
             return image
-        source = image if result in ("companion", "identity") else None
-        correction = result if result in ("style", "scene", "identity", "companion") else "distinct page composition"
+        source = image if result in ("companion", "identity", "anatomy", "continuity") else None
+        correction = result if result in ("style", "scene", "identity", "companion", "anatomy", "continuity", "action") else "distinct page composition"
     raise core.APIError(422, "art_check")
 
 
