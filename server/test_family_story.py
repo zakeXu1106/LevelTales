@@ -230,6 +230,22 @@ class FamilyTests(TestCase):
         self.assertEqual(self.call("GET", path)["state"], "review_art")
         self.assertEqual(len(engine.references), 11)
 
+    def test_whole_book_review_with_advisory(self):
+        path = self.create()
+        def post(suffix, **extra):
+            return self.call("POST", path + suffix, dict(reviewKey=self.call("GET", path)["reviewKey"], **extra))
+        self.drain(Check())
+        post("/approve")
+        self.drain(Check("note:emotion"))
+        self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "emotion"})
+        with self.assertRaisesRegex(core.APIError, "story_review_required"):
+            post("/publish", confirm=True, focusPages=[])
+        post("/redraw/2")
+        self.drain(Check("note:prop"))
+        post("/accept/2")
+        self.assertEqual(self.call("GET", path)["reviewNotes"], {"2": "prop"})
+        post("/publish", confirm=True, focusPages=[2])
+
     def test_manual_redraw_limit(self):
         path = self.create()
         self.drain(Check())

@@ -349,7 +349,6 @@ struct PreviewStoryStudio: View {
     @State private var look = CottageWardrobe()
     @State private var prequelID: UUID?
     @State private var story: PreviewStory?
-    @State private var previewApprovals = Set<Int>()
     @State private var reviewing = false
     @State private var shortPages = Set<Int>()
     @State private var narrator = ""
@@ -519,7 +518,7 @@ struct PreviewStoryStudio: View {
             }
             .padding(12)
             .modifier(SproutCard())
-            Text(reviewing ? "确认后会加入本机体验书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
+            Text(reviewing ? "本机示例未调用 AI 审核。翻看后确认整本即可加入书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {
                 HStack {
@@ -547,9 +546,10 @@ struct PreviewStoryStudio: View {
                 }
             }
             if reviewing {
-                Text("本机示例 · 已确认 \(previewApprovals.count) / \(draft.pages.count) 页").font(.headline)
-                ForEach(draft.pages.indices, id: \.self) { index in
-                    pageCard(draft.pages[index], index: index)
+                DisclosureGroup("翻看整本图文 · \(draft.pages.count) 页") {
+                    ForEach(draft.pages.indices, id: \.self) { index in
+                        pageCard(draft.pages[index], index: index)
+                    }
                 }
             } else {
                 StoryOutlineSummary(pages: draft.pages.map(\.outline))
@@ -568,11 +568,10 @@ struct PreviewStoryStudio: View {
                 }.pickerStyle(.menu).frame(minHeight: 44)
             }
             Button {
-                if reviewing { publish(draft) } else { previewApprovals = []; reviewing = true }
+                if reviewing { publish(draft) } else { reviewing = true }
             } label: {
                 Text(reviewing ? "确认加入我的绘本" : "查看插画和全文").frame(maxWidth: .infinity)
             }.buttonStyle(ReadAlongJelly(tone: .honey))
-            .disabled(reviewing && previewApprovals.count != draft.pages.count)
         }
     }
 
@@ -587,15 +586,8 @@ struct PreviewStoryStudio: View {
             Text(reviewing && !shortPages.contains(index) ? page.text : page.outline)
             if reviewing && page.text != page.outline {
                 Button(shortPages.contains(index) ? "恢复完整文字" : "这一页只读第一句") {
-                    previewApprovals.remove(index)
                     if !shortPages.insert(index).inserted { shortPages.remove(index) }
                 }.frame(minHeight: 44).foregroundStyle(palette.accent)
-            }
-            if reviewing {
-                Toggle("已检查本页内容", isOn: Binding(
-                    get: { previewApprovals.contains(index) },
-                    set: { if $0 { previewApprovals.insert(index) } else { previewApprovals.remove(index) } }
-                ))
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).modifier(SproutCard())
     }

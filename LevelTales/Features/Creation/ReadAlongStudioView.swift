@@ -55,6 +55,8 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     let emotion: String?
     let pages: [String]
     let art: [Int]
+    let reviewNotes: [String: String]?
+    let aiReviewed: Bool?
     let reviewKey: String?
     let candidatePage: Int?
     let error: String?
@@ -111,7 +113,6 @@ struct ReadAlongStudioView: View {
     @State private var restoreStatus: String?
     @State private var archiveCursor: Int? = 0
     @State private var archive: [ReadAlongArchiveEntry] = []
-    @State private var approvedArt = Set<String>()
     @State private var loadedArt = Set<String>()
     @State private var previousStory = ""
     @State private var jobs: [ReadAlongStoryJob] = []
@@ -234,7 +235,6 @@ struct ReadAlongStudioView: View {
             restoreStatus = nil
             archive = []
             archiveCursor = 0
-            approvedArt = []
             loadedArt = []
             plan = nil
             plans = []
@@ -342,7 +342,7 @@ struct ReadAlongStudioView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
                 if entry.brief.moonEdition == true {
-                    Text("16 页定稿 · 使用 2 个名额。先审首图，再制作其余插画。逐页确认后提交家人配音。")
+                    Text("16 页定稿 · 使用 2 个名额。先审首图，再制作其余插画。制作完成后整本确认一次。")
                 }
                 if let look = entry.brief.snapshot {
                     Label("锁定主角与伙伴：" + look.storyCastDescription + (entry.brief.moonEdition == true ? "（沿用本次穿搭）" : "（服装随故事场景自然搭配）"), systemImage: "lock.fill").font(.footnote)
@@ -732,7 +732,13 @@ struct ReadAlongStudioView: View {
                     run { select(try await client.decode(ReadAlongStoryJob.self, path(story))) }
                 }.disabled(operation != nil)
             }
-            storyTextReview(story)
+            if story.state == "review_art" && story.brief.moonEdition != true {
+                DisclosureGroup(edited == story.pages ? "修改故事文字" : "有未保存的修改") {
+                    storyTextReview(story)
+                }
+            } else {
+                storyTextReview(story)
+            }
             storyArtReview(story)
             storyRestartActions(story)
             storyAudioAndSave(story)
@@ -824,7 +830,7 @@ struct ReadAlongStudioView: View {
 
     private func canPublishPages(_ story: ReadAlongStoryJob) -> Bool {
         story.art == Array(1...story.brief.pageCount) && story.candidatePage == nil &&
-        edited == story.pages && story.art.allSatisfy { approvedArt.contains(artKey(story, $0)) }
+        edited == story.pages && focusPages(story).allSatisfy { loadedArt.contains(artKey(story, $0)) }
     }
 
     private func canPublish(_ story: ReadAlongStoryJob) -> Bool {
@@ -841,26 +847,51 @@ struct ReadAlongStudioView: View {
         return NarrationVariant(role: role, accent: prefs.accent)
     }
 
+    private func focusPages(_ story: ReadAlongStoryJob) -> [Int] {
+        story.art.filter { story.reviewNotes?[String($0)] != nil }
+    }
+
+    private func reviewReason(_ code: String) -> String {
+        switch code {
+        case "emotion": "这里情绪比较强烈，看看宝贝能否接受。"
+        case "outfit": "部分穿搭被遮挡，请核对衣服和配饰。"
+        case "prop": "请核对画面中的关键物品和正文。"
+        case "expression": "请看看表情是否符合这段故事。"
+        case "manual": "旧稿缺少自动检查记录，请核对图文。"
+        default: "有细节需要家长核对。"
+        }
+    }
+
+    @ViewBuilder private func reviewPage(_ story: ReadAlongStoryJob, page: Int) -> some View {
+        Text("第 \(page) 页").font(.headline)
+        if let code = story.reviewNotes?[String(page)] {
+            Label(reviewReason(code), systemImage: "eye").font(.subheadline)
+        }
+        artChoice(story, page: page)
+        if story.pages.indices.contains(page - 1) {
+            Text(story.pages[page - 1])
+            if !narrator.isEmpty && allowance?.paid == true {
+                revoiceMenu(story, page: page)
+            }
+        }
+    }
+
     @ViewBuilder private func storyArtReview(_ story: ReadAlongStoryJob) -> some View {
         if story.state == "review_art" && edited == story.pages {
-            let remaining = story.art.filter { !approvedArt.contains(artKey(story, $0)) }
-            Section("家长审阅 · 已确认 \(story.art.count - remaining.count) / \(story.art.count) 页") {
-                Text("请核对每页人物、动作和文字，确认内容适合宝贝。重新选图后需复核新稿。")
-                    .font(.footnote)
-                ProgressView(value: Double(story.art.count - remaining.count), total: Double(max(1, story.art.count)))
-                ForEach(story.art, id: \.self) { page in
-                    let key = artKey(story, page)
-                    Text("第 \(page) 页").font(.headline)
-                    artChoice(story, page: page)
-                    if story.pages.indices.contains(page - 1) {
-                        Text(story.pages[page - 1])
-                        Toggle("图文相符，适合孩子", isOn: Binding(
-                            get: { approvedArt.contains(key) },
-                            set: { if $0 { approvedArt.insert(key) } else { approvedArt.remove(key) } }
-                        )).disabled(!loadedArt.contains(key) || story.candidatePage != nil || operation != nil)
-                    }
-                    if !narrator.isEmpty && allowance?.paid == true && story.pages.indices.contains(page - 1) {
-                        revoiceMenu(story, page: page)
+            let focus = focusPages(story)
+            let priority = story.art.filter { focus.contains($0) || story.candidatePage == $0 }
+            let others = story.art.filter { !priority.contains($0) }
+            Section("整本预览 · \(story.art.count) 页") {
+                if story.aiReviewed == true {
+                    Label(focus.isEmpty ? "AI 初审完成，未发现需特别留意的页面" : "AI 初审完成，建议看看这 \(focus.count) 页",
+                          systemImage: focus.isEmpty ? "checkmark.circle" : "eye")
+                } else {
+                    Text("本稿没有完整的 AI 初审记录，请家长核对后整本确认。")
+                }
+                ForEach(priority, id: \.self) { page in reviewPage(story, page: page) }
+                if !others.isEmpty {
+                    DisclosureGroup(priority.isEmpty ? "翻看整本图文" : "查看其余 \(others.count) 页") {
+                        ForEach(others, id: \.self) { page in reviewPage(story, page: page) }
                     }
                 }
             }
@@ -873,12 +904,12 @@ struct ReadAlongStudioView: View {
                     if story.brief.moonEdition != true { Text("系统旁白 · " + voiceVariant(story).title).tag("") }
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
-                Button("确认上架 · 使用已预留的名额") {
+                Button("确认整本并上架") {
                     stopSegmentPreview()
                     run {
                         var body: [String: Any] = ["confirm": true]
-                        guard canPublishPages(story) else { throw VoiceFailure("请先逐页确认图文。") }
-                        body["approvedPages"] = story.art
+                        guard canPublishPages(story) else { throw VoiceFailure("请先查看提示页并完成选图。") }
+                        body["focusPages"] = focusPages(story)
                         body["scene"] = narrationScene.rawValue
                         if !narrator.isEmpty { body["voiceRevisionId"] = narrator }
                         else { body["voiceVariant"] = voiceVariant(story).key }
@@ -887,7 +918,7 @@ struct ReadAlongStudioView: View {
                         if next.state == "ready" { try await save(next) }
                     }
                 }.disabled(!canPublish(story) || (story.brief.moonEdition == true && narrator.isEmpty))
-                if !canPublish(story) && operation == nil { Text(remaining.first.map { "第 " + String($0) + " 页还未确认" } ?? "请先完成选图和配音检查。").font(.footnote) }
+                if !canPublish(story) && operation == nil { Text("请等待提示页加载完毕，并完成选图和配音检查。").font(.footnote) }
             }
         }
     }
@@ -1085,7 +1116,6 @@ struct ReadAlongStudioView: View {
         job = selection
         edited = selection.pages
         if isNewStory {
-            approvedArt = []
             loadedArt = []
             narrationScene = selection.scene ?? .anytime
             let preferred = selection.brief.voiceRevisionId
@@ -1232,7 +1262,7 @@ struct ReadAlongStudioView: View {
         case "outline_duplicate": "新创意与之前太像，请重试或找回上一版。"
         case "art_budget": "本书已达到插画制作上限，请放弃本次制作或联系家长支持。"
         case "art_check": "画面和故事不一致，请重试这一页。"
-        case "story_review_required": "请刷新稿件并逐页确认图文后再上架。"
+        case "story_review_required": "请刷新稿件并查看最新提示后再确认整本。"
         case "art_unsafe": "画面未通过安全检查，已拦截。"
         case "redraw_failed": "新插图生成失败，原图已保留。可以继续使用或重新绘制。"
         case "story_segment_preparation_failed":

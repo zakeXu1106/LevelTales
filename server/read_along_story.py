@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS read_along_story (
     book TEXT, version TEXT, hash TEXT, edition TEXT, audio_job TEXT,
     UNIQUE(member,request)
 );
+CREATE TABLE IF NOT EXISTS story_art_review (
+    story TEXT NOT NULL REFERENCES read_along_story(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL, candidate INTEGER NOT NULL, note TEXT NOT NULL,
+    PRIMARY KEY(story,page,candidate)
+);
 CREATE TABLE IF NOT EXISTS family_portrait (
     id TEXT PRIMARY KEY, member TEXT NOT NULL REFERENCES member(id), family TEXT NOT NULL REFERENCES family(id),
     provider TEXT NOT NULL, declaration TEXT NOT NULL, created INTEGER NOT NULL, image BLOB, revoked INTEGER
@@ -174,7 +179,11 @@ def _status(db, row):
         "SELECT reason FROM family_art_attempt WHERE story=?", (row["id"],)))
     art_attempts = sum(attempts.values()) - attempts["text"]
     scene, emotion = voice_roles.theme_metadata(brief["theme"])
-    return {"scene": brief.get("scene", scene), "emotion": emotion,
+    reviews = {r["page"]: r["note"] for r in db.execute(
+        "SELECT page,note FROM story_art_review WHERE story=? AND candidate=0", (row["id"],))}
+    notes = {str(n): reviews.get(n, "manual") for n in art if reviews.get(n, "manual")}
+    return {"reviewNotes": notes, "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
+            "scene": brief.get("scene", scene), "emotion": emotion,
             "canRedraw": not attempts["manual"] and art_attempts < brief.get("pageCount", 8) + 3,
             "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
             "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": json.loads(row["brief"]),
@@ -217,12 +226,18 @@ def _publish(db, actor, row, body):
     if row["state"] != "review_art" or body.get("confirm") is not True:
         raise core.APIError(409, "story_review_required")
     _check_review(row, body)
-    if row["provider"] != "fixture" or "approvedPages" in body:
-        approved = body.get("approvedPages")
-        if (not isinstance(approved, list) or any(type(i) is not int for i in approved)
-                or sorted(approved) != list(range(1, brief["pageCount"] + 1))):
-            raise core.APIError(409, "story_review_required")
     overview = _status(db, row)
+    if "approvedPages" in body:  # Older clients explicitly confirmed every page.
+        approved = body["approvedPages"]
+        expected = list(range(1, brief["pageCount"] + 1))
+    else:
+        approved = body.get("focusPages", [])
+        expected = sorted(map(int, overview["reviewNotes"]))
+        if row["provider"] == "fixture" and "focusPages" not in body:
+            expected = []
+    if (not isinstance(approved, list) or any(type(i) is not int for i in approved)
+            or sorted(approved) != expected):
+        raise core.APIError(409, "story_review_required")
     if overview["candidatePage"] is not None:
         raise core.APIError(409, "story_choose_art")
     if overview["state"] == "preparing_audio":
@@ -475,6 +490,7 @@ def restart_story(db, actor, row, body):
         voice_store.deletion_queued(db, actor, clip["asset"], [("media", clip["asset"], None)])
     db.execute("DELETE FROM read_along_revoice WHERE story=?", (identifier,))
     db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
+    db.execute("DELETE FROM story_art_review WHERE story=?", (identifier,))
     db.execute("DELETE FROM read_along_art WHERE story=?", (identifier,))
     db.execute("DELETE FROM family_art_attempt WHERE story=?", (identifier,))
     db.execute("INSERT INTO read_along_story_restart VALUES (?,?)", (identifier, request))
@@ -606,8 +622,11 @@ def handle(db, actor, method, path, body):
         if not candidate or not candidate["image"]:
             raise core.APIError(409, "story_review_changed")
         if action == "accept":
+            db.execute("DELETE FROM story_art_review WHERE story=? AND page=? AND candidate=0", (identifier, candidate["page"]))
+            db.execute("UPDATE story_art_review SET candidate=0 WHERE story=? AND page=? AND candidate=1", (identifier, candidate["page"]))
             db.execute("UPDATE read_along_art SET image=? WHERE story=? AND page=?",
                        (candidate["image"], identifier, candidate["page"]))
+        db.execute("DELETE FROM story_art_review WHERE story=? AND candidate=1", (identifier,))
         db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
         _change_review(db, identifier)
     elif action == "approve" and state == "sample":
@@ -625,6 +644,7 @@ def handle(db, actor, method, path, body):
     elif action == "revoice" and page:
         return queue_revoice(db, actor, row, int(page), body)
     elif action == "edit" and state in {"review_text", "review_art"}:
+        db.execute("DELETE FROM story_art_review WHERE story=? AND candidate=1", (identifier,))
         db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
         _change_review(db, identifier)
         original = json.loads(row["pages"])
@@ -858,6 +878,10 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
         result = engine.inspect(reference(), image, scene)
         if result == "unsafe":
             raise core.APIError(422, "art_unsafe")
+        note = ""
+        if result in ("note:emotion", "note:outfit", "note:prop", "note:expression", "note:detail"):
+            note = result[5:]
+            result = "pass"
         if result == "pass" and not db.execute(
                 "SELECT 1 FROM read_along_art WHERE story=? AND page!=? AND image=?",
                 (row["id"], index, image)).fetchone():
@@ -881,7 +905,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                     raise core.APIError(422, "art_unsafe")
                 if result != "pass":
                     raise core.APIError(422, "art_check")
-            return image
+            return image, note
         source = image if result in ("companion", "identity", "anatomy", "continuity") else None
         correction = result if result in ("style", "scene", "identity", "companion", "anatomy", "continuity", "action") else "distinct page composition"
     raise core.APIError(422, "art_check")
@@ -930,7 +954,7 @@ def worker(db, provider=None):
             core._safety(anchor)
         elif index is not None:
             if "template" in brief:
-                image = _illustrate(db, row, engine, brief, pages, index, redraw, lease)
+                image, note = _illustrate(db, row, engine, brief, pages, index, redraw, lease)
             else:
                 image = engine.draw(row["anchor"], pages[index - 1])
             if not valid_image(image):
@@ -940,6 +964,9 @@ def worker(db, provider=None):
             held = db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?", (identifier, lease)).fetchone()
             if held:
                 _change_review(db, identifier)
+                if not writing and index is not None and "template" in brief:
+                    db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,?,?)",
+                               (identifier, index, int(bool(redraw)), note))
                 if writing:
                     db.execute("""UPDATE read_along_story SET state=?,title=?,pages=?,anchor=?,
                                   lease=NULL,due=NULL WHERE id=?""",

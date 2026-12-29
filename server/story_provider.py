@@ -190,6 +190,9 @@ class DashScopeStoryProvider:
                        "anatomy (natural limbs, faces and object contact), continuity (correct time, props, "
                        "visible outfit and cast per shot), action (depicts the specified action, not just a posed portrait). "
                        "If reviewing a contact sheet all panels must pass each criterion. "
+                       "For a single page add parentFocus: none, emotion (potentially intense but age-appropriate), "
+                       "outfit (minor partially obscured detail), prop (ambiguous minor object), or expression "
+                       "(nuance worth parent review). Default none. Never downgrade a failed criterion to a note. "
                        "Also return a slots object with companion (match, occluded, absent, or mismatch). "
                        "For explicit cast and shot, reject changed visible clothing, hats or shoes; absent cast must stay absent. When child is excluded, identity passes only if child absent. "
                        "Use occluded ONLY for genuine cropping or blocking, never a missing required companion. "
@@ -225,6 +228,12 @@ class DashScopeStoryProvider:
             else:
                 if status != "absent":
                     return "companion"
+            if "page" in plan:
+                focus = checks.get("parentFocus")
+                if focus in ("emotion", "outfit", "prop", "expression"):
+                    return "note:" + focus
+                if focus != "none":
+                    return "note:detail"
             return "pass"
         except (KeyError, IndexError, TypeError, ValueError):
             raise APIError(502, "art_check") from None
