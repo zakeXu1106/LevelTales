@@ -185,6 +185,41 @@ class StoryTests(TestCase):
         self.assertEqual(self.request("GET", path + "/art/1"), first_art)
         self.assertEqual(len(worker.calls), 10)
 
+    def test_moon_family_voice(self):
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)", ("paid", self.parent["familyId"]))
+        self.owner = core.provision(self.db, role="adult", family=self.parent["familyId"], adult=True)
+        self.db.commit()
+        self.call = lambda actor, method, path, body=None: app.dispatch(
+            self.db, method, "/v1" + path, body or {}, bearer=actor["token"])[1]
+        self.media = Path(self.db.execute("PRAGMA database_list").fetchone()[2]).parent / "media"
+        with patch.dict("os.environ", {"LEVELTALES_MONTHLY_STORIES": "2", "LEVELTALES_MEDIA_ROOT": str(self.media)}):
+            test_voice_queue.VoiceWorkerTests.submit_voice(self)
+            voice.worker(self.db, max_jobs=20)
+            self.call(self.owner, "POST", self.voice_path + "/preview")
+            self.call(self.owner, "GET", self.voice_path + "/preview")
+            self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
+            route = "/read-along/plans"
+            vid = self.v["voiceRevisionId"]
+            plan = self.call(self.parent, "POST", route, dict(template="trip", portrait=1, theme="trip",
+                language="zh-Hans", pageCount=16, requestId=core.new_id(), character="小桃",
+                moonEdition=True, voiceRevisionId=vid, referenceVersion=5, layers=["body1", "hat2", "feet0", "turtle"]))
+            read_along_story.plan_worker(self.db)
+            route += "/" + plan["id"]
+            pages = self.call(self.parent, "GET", route)["pages"]
+            self.assertIn("小桃", pages[0])
+            started = self.call(self.parent, "POST", route + "/confirm", {"pages": pages})
+            path = "/" + started["storyId"]
+            for _ in range(2):
+                read_along_story.worker(self.db)
+            self.request("POST", path + "/approve", self.review(path))
+            for _ in range(16):
+                read_along_story.worker(self.db)
+            self.assertEqual(self.request("GET", path)["art"], list(range(1, 17)))
+            self.request("POST", path + "/publish", {**self.review(path), "confirm": True, "voiceRevisionId": vid})
+            voice.worker(self.db, max_jobs=40)
+            self.assertEqual(self.request("GET", path)["state"], "ready")
+
     def test_cloned_story_waits_for_timed_audio_before_ready(self):
         self.owner = core.provision(self.db, role="adult", family=self.parent["familyId"], adult=True)
         self.db.commit()

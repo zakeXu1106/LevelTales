@@ -3,6 +3,7 @@ import AVFoundation
 import SwiftUI
 
 struct FamilyVoiceView: View {
+    var requireService = false
     @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
     @State private var busy = false
@@ -12,7 +13,7 @@ struct FamilyVoiceView: View {
 
     var body: some View {
         #if DEBUG
-        if ProductScope.current.localPreview {
+        if ProductScope.current.localPreview && !requireService {
             PreviewVoices()
         } else {
             serviceView

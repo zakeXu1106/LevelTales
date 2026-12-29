@@ -1169,6 +1169,7 @@ struct FamilyPersonalSetup: View {
     let original: CottageSample
     var offerStudio = false
     @State private var name = ""
+    @ObservedObject private var moonClient = FamilyVoiceClient.shared
     @State private var saved: MoonLetter?
     @State private var keepPrevious = true
     @State private var archiveError = false
@@ -1272,6 +1273,20 @@ struct FamilyPersonalSetup: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if original.id == "trip" {
+                    NavigationLink {
+                        ReadAlongStudioView(store: store, suggestedTopic: "trip", moonProject: true)
+                    } label: {
+                        Label("用家人的声音制作 AI 绘本", systemImage: "wand.and.stars")
+                    }.buttonStyle(ReadAlongJelly(tone: .honey))
+                    .disabled(FamilyServiceConfiguration.origin == nil)
+                    if FamilyServiceConfiguration.origin == nil {
+                        Text("本机预览暂不支持复刻。请使用配置了家庭服务的版本。").font(.footnote)
+                    }
+                    Text(moonClient.isParentSession ? "云端创作 · 需已授权音色和 2 个绘本名额" : "需连接完整家庭服务并以家长身份登录。下方可使用本机版本。")
+                        .font(.footnote)
+                    Divider()
+                }
                 let letter = snapshot
                 let book = original.personalized(letter)
                 Group {

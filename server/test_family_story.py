@@ -92,7 +92,7 @@ class FamilyTests(TestCase):
             for ok in ("match", "absent", "occluded"):
                 checks["slots"] = dict(companion=ok)
                 self.assertEqual(inspect("optional"), "pass")
-                self.assertEqual(inspect("none"), "pass")
+                self.assertEqual(inspect("none"), "pass" if ok == "absent" else "companion")
             checks["slots"] = dict(companion="mismatch")
             self.assertEqual(inspect("optional"), "companion")
             self.assertEqual(inspect("none"), "companion")

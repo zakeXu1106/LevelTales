@@ -316,8 +316,21 @@ def reference(brief):
     return _render(brief["referenceVersion"], brief["portrait"], tuple(brief.get("layers", [])))
 
 
+MOON_BOARD = json.loads(Path(__file__).with_name("moon_board.json").read_text())
+MOON_TITLE = "爸爸把晚安藏在月亮里"
+
+
+def moon_pages(brief):
+    name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
+    pages = json.loads((ROOT / "Trip/pages.json").read_text())
+    return [text.replace("芽芽", name).replace("小嫩芽", "小宝贝") if name != "芽芽" else text
+            for text in pages]
+
+
 def story_reference(brief):
     """Reference image for AI storybook generation: protagonist identity + optional companion only."""
+    if brief.get("moonEdition"):
+        return reference(brief)
     friend = selected_companion(brief)
     return _render(4, brief["portrait"], (friend,) if friend else ())
 
@@ -390,6 +403,17 @@ def scene(brief, page, pages):
         "rule": rule.strip(),
         "previousContextOnly": pages[page - 2] if page > 1 else "",
     }
+    if brief.get("moonEdition"):
+        board = MOON_BOARD[page - 1]
+        payload.update(board)
+        payload["lockedAppearance"]["attire"] = "Exact reference outfit, hat, shoes and accessories whenever visible."
+        payload["rule"] = ("Only draw the listed cast. Recalled voices are invisible. Follow the shot and avoid list. "
+                           "Same father throughout: short black hair, tan cardigan. Mother: long dark braid, sage blouse. "
+                           "Home: oak window frame, amber lamp, navy curtains. Keep clothing identical to reference. "
+                           "Page 14 shows ONLY father away, no child or companion. Page 16 is the reunion.")
+        payload["plushPresence"] = ("required" if friend and page in (1, 4, 8, 12, 16) else "none")
+        payload["rule"] += (" Include the selected plush beside the child." if payload["plushPresence"] == "required"
+                            else " Do not draw any plush companion.")
     return json.dumps(payload, ensure_ascii=False)
 
 

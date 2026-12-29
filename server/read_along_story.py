@@ -221,6 +221,8 @@ def _publish(db, actor, row, body):
     core._approve(db, actor, book["versionId"], {"decision": "approved", "contentHash": book["contentHash"]})
     db.execute("INSERT INTO read_along_timed_version VALUES (?)", (book["versionId"],))
     revision = body.get("voiceRevisionId")
+    if brief.get("moonEdition") and brief.get("voiceRevisionId") and not revision:
+        raise core.APIError(409, "voice_not_active")
     edition = None
     if revision is not None:
         _, edition = voice.enqueue_edition(db, actor, book["versionId"], {"voiceRevisionId": revision}, story_id=row["id"])
@@ -287,6 +289,12 @@ def _plan_route(db, actor, method, match, body):
         if not isinstance(request, str) or not SUBMIT.fullmatch(request):
             raise core.APIError(422, "invalid_request_id")
         options = _brief(body)
+        if body.get("moonEdition") is True:
+            if (options.get("template") != "trip" or options["language"] != "zh-Hans"
+                    or options["pageCount"] != 16 or body.get("previousStory") or body.get("portraitID")):
+                raise core.APIError(422, "invalid_family_template")
+            options["moonEdition"] = True
+            options["theme"] = family_story.MOON_TITLE
         if "previousStory" in body and "template" in options:
             source = _prequel(db, actor, core._string(body, "previousStory", 36))
             prior = json.loads(source["brief"])
@@ -339,6 +347,8 @@ def _plan_route(db, actor, method, match, body):
             _prequel(db, actor, brief["previousStory"])
         if brief.get("portraitID"):
             family_story.portrait(db, actor, brief["portraitID"])
+        if brief.get("moonEdition") and pages != family_story.moon_pages(brief):
+            raise core.APIError(422, "invalid_story_format")
         if brief.get("voiceRevisionId"):
             voice.active_revision(db, brief["voiceRevisionId"], actor["family"])
         story = core.new_id()
@@ -411,7 +421,7 @@ def plan_worker(db, provider=None):
                     context["motif"] = (len(previous) + len(prior) + i) % 6
                     if family_story.outline(context) not in context["previous"]:
                         break
-        lines = engine.outline(context)
+        lines = family_story.moon_pages(brief) if brief.get("moonEdition") else engine.outline(context)
         if "template" in brief and lines in previous:
             raise core.APIError(422, "outline_duplicate")
         pages = json.dumps(_plan_pages({"pages": lines}, brief), ensure_ascii=False)
@@ -846,7 +856,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                               "scene continuity, no repeated panels, no text, and safety.",
                     "lockedAppearance": family_story.appearance(brief),
                     "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
-                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence")} for p in panels],
+                    "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid") if k in p} for p in panels],
                 }, ensure_ascii=False)
                 with voice.write_transaction(db):
                     family_story.reserve_estimate(db, row, "inspection", 0)
@@ -893,7 +903,10 @@ def worker(db, provider=None):
                         raise core.APIError(429, "art_budget")
                     db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)", (identifier, 0, "text", core.now()))
                     family_story.reserve_estimate(db, row, "writing", 0)
-            raw = engine.write(brief)
+            if brief.get("moonEdition"):
+                raw = dict(title=family_story.MOON_TITLE, pages=brief["outline"], anchor="Moon story")
+            else:
+                raw = engine.write(brief)
             if not isinstance(raw, dict):
                 raise core.APIError(422, "invalid_story_format")
             title, texts = _validate_text(raw.get("pages"), brief, raw.get("title"))

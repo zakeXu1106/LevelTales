@@ -31,6 +31,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
         let ageBand: String?
         let seriesId: UUID?
         let episodeNo: Int?
+        let moonEdition: Bool?
         let voiceRevisionId: String?
     }
 
@@ -96,6 +97,7 @@ struct ReadAlongStudioView: View {
     @ObservedObject var store: LibraryStore
     var libraryFirst = false
     var suggestedTopic: String? = nil
+    var moonProject = false
     @ObservedObject private var client = FamilyVoiceClient.shared
     @Environment(\.scenePhase) private var phase
     @State private var theme = ""
@@ -136,7 +138,7 @@ struct ReadAlongStudioView: View {
 
     var body: some View {
         #if DEBUG
-        if ProductScope.current.localPreview {
+        if ProductScope.current.localPreview && !moonProject {
             PreviewStoryStudio(store: store, suggestedTopic: suggestedTopic)
         } else {
             serviceView
@@ -151,6 +153,13 @@ struct ReadAlongStudioView: View {
         let prefs = ReadAlongLocalPreferences(profile: profile)
         interests = prefs.storyInterests
         storyLook = prefs.outfit
+        if moonProject {
+            portraitID = nil
+            interests = []
+            character = prefs.preferences.string(forKey: prefs.activityKey + ".moonName")
+                ?? prefs.preferences.string(forKey: prefs.activityKey + ".personalName") ?? ""
+            return
+        }
         portraitID = prefs.preferences.string(forKey: prefs.activityKey + ".cartoon")
         character = prefs.preferences.string(forKey: prefs.activityKey + ".heroName") ?? ""
     }
@@ -173,6 +182,7 @@ struct ReadAlongStudioView: View {
                 language = ReadAlongLanguageRange.initialValue() == .english ? "en" : "zh-Hans"
             }
             if theme.isEmpty, let suggestedTopic, FamilyScenario.all.contains(where: { $0.id == suggestedTopic }) { theme = suggestedTopic }
+            if moonProject { pageCount = 16; language = "zh-Hans"; theme = "trip" }
             if libraryFirst && archiveCursor == 0 {
                 do { try await loadArchive(0) }
                 catch is CancellationError { return }
@@ -270,7 +280,7 @@ struct ReadAlongStudioView: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if !client.connected || !client.isParentSession {
-                NavigationLink("连接已核验的家庭账号") { FamilyVoiceView() }
+                NavigationLink("连接已核验的家庭账号") { FamilyVoiceView(requireService: moonProject) }
             } else if let job {
                 workflow(job)
             } else {
@@ -329,18 +339,21 @@ struct ReadAlongStudioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
+                if entry.brief.moonEdition == true {
+                    Text("16 页定稿 · 使用 2 个名额。先审首图，再制作其余插画。逐页确认后提交家人配音。")
+                }
                 if let look = entry.brief.snapshot {
-                    Label("锁定主角与伙伴：" + look.storyCastDescription + "（服装随故事场景自然搭配）", systemImage: "lock.fill").font(.footnote)
+                    Label("锁定主角与伙伴：" + look.storyCastDescription + (entry.brief.moonEdition == true ? "（沿用本次穿搭）" : "（服装随故事场景自然搭配）"), systemImage: "lock.fill").font(.footnote)
                     if portraitID == nil && look.portrait != storyLook.portrait {
                         Text("这份大纲创建时锁定了「\(CottageWardrobe.names[look.portrait])」，不会改动故事小屋当前的「\(CottageWardrobe.names[storyLook.portrait])」。如需用当前主角，请返回重新查看大纲。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                if entry.state == "draft" {
+                if entry.state == "draft" && entry.brief.moonEdition != true {
                     Text("大纲免费，可逐页编辑。首图满意后继续制作，含 1 次主动重绘。上架使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额，失败释放。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if entry.state == "draft" {
+                if entry.state == "draft" && entry.brief.moonEdition != true {
                     Button("换一个故事创意 · 免费") {
                         run { showOutline(try await sendPlan("/" + entry.id + "/regenerate", ["pages": outlinePages])) }
                     }.disabled(operation != nil)
@@ -369,7 +382,7 @@ struct ReadAlongStudioView: View {
                     }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
-                if entry.state == "draft" {
+                if entry.state == "draft" && entry.brief.moonEdition != true {
                     Button("归档并返回参数") {
                         run {
                             _ = try await sendPlan("/" + entry.id + "/archive", ["pages": outlinePages])
@@ -397,7 +410,7 @@ struct ReadAlongStudioView: View {
                     Text("已编辑").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if entry.state == "draft" {
+                if entry.state == "draft" && entry.brief.moonEdition != true {
                     Button(editingPage == index ? "完成编辑" : "编辑") {
                         editingPage = editingPage == index ? nil : index
                     }.font(.subheadline)
@@ -593,11 +606,28 @@ struct ReadAlongStudioView: View {
 
     private var creationForm: some View {
         Section("选择故事主题") {
+            if moonProject, let profile = store.family?.profileID {
+                TextField("虚构小名（可选）", text: Binding(get: { character }, set: { name in
+                    character = String(name.prefix(12))
+                    let prefs = ReadAlongLocalPreferences(profile: profile)
+                    prefs.preferences.set(character, forKey: prefs.activityKey + ".moonName")
+                }))
+            }
             if portraitID == nil {
                 StoryProfileSummary(look: finalLook, interests: interests)
             } else {
                 Text("沿用家庭创作档案中的专属卡通形象。").font(.footnote)
             }
+            if moonProject {
+                Text("爸爸把晚安藏在月亮里").font(.headline)
+                Text("中文 · 16 页 · 2 个名额。故事中的回家时间为虚构情节。")
+                NavigationLink("录制、试听或启用家人声音") { FamilyVoiceView(requireService: moonProject) }
+                Picker("AI 故事声音", selection: $narrator) {
+                    Text("请选择已授权声音").tag("")
+                    ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
+                }
+                Button("刷新声音列表") { run { try await client.refresh() } }
+            } else {
             FamilyChoices(selection: $theme, english: language.hasPrefix("en"))
             StoryIdeaPicker(topic: theme, english: language.hasPrefix("en"), index: $idea)
                 .onChange(of: idea) { request = UUID() }
@@ -618,6 +648,7 @@ struct ReadAlongStudioView: View {
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
             }
+            }
             if let selected = client.activeVoices.first(where: { $0.voiceRevisionId == narrator }) {
                 Text("计划用\(selected.label)讲故事，可在更多设置中换声。").font(.footnote)
             }
@@ -630,7 +661,7 @@ struct ReadAlongStudioView: View {
                      : "可用绘本名额 \(allowance.availableStories) / \(allowance.storyLimit)")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            OutlineThemePicker(selection: $theme, english: language.hasPrefix("en"))
+            if !moonProject { OutlineThemePicker(selection: $theme, english: language.hasPrefix("en")) }
             if !providerDisclosure {
                 Text("查看云端大纲前，请先阅读并同意上方的创作授权。").font(.footnote)
             }
@@ -640,6 +671,7 @@ struct ReadAlongStudioView: View {
                         "theme": theme, "template": theme, "idea": idea, "portrait": storyLook.portrait, "language": language,
                         "interests": interests, "ageBand": ageBand, "pageCount": pageCount, "requestId": request.uuidString.lowercased(),
                     ]
+                    if moonProject { input["moonEdition"] = true }
                     if !previousStory.isEmpty { input["previousStory"] = previousStory }
                     if portraitID == nil && finalLook.modern { input["referenceVersion"] = 5 }
                     input["layers"] = portraitID == nil ? finalLook.layers : []
@@ -654,7 +686,7 @@ struct ReadAlongStudioView: View {
                     showOutline(try await sendPlan("", input))
                 }
             }
-            .disabled(!providerDisclosure || theme.isEmpty || operation != nil || (portraitID == nil && store.family?.profileID == nil))
+            .disabled((moonProject && !client.activeVoices.contains { $0.voiceRevisionId == narrator }) || !providerDisclosure || theme.isEmpty || operation != nil || (portraitID == nil && store.family?.profileID == nil))
         }
         .onChange(of: interests) { request = UUID() }
         .onChange(of: storyLook.fingerprint) { request = UUID() }
@@ -818,7 +850,7 @@ struct ReadAlongStudioView: View {
                     ForEach(StoryScene.allCases, id: \.self) { scene in Text(scene.title).tag(scene) }
                 }
                 Picker("声音", selection: $narrator) {
-                    Text("系统旁白 · " + voiceVariant(story).title).tag("")
+                    if story.brief.moonEdition != true { Text("系统旁白 · " + voiceVariant(story).title).tag("") }
                     ForEach(client.activeVoices) { voice in Text(voice.label).tag(voice.voiceRevisionId) }
                 }
                 Button("确认上架 · 使用已预留的名额") {
@@ -832,7 +864,7 @@ struct ReadAlongStudioView: View {
                         select(next)
                         if next.state == "ready" { try await save(next) }
                     }
-                }.disabled(!canPublish(story))
+                }.disabled(!canPublish(story) || (story.brief.moonEdition == true && narrator.isEmpty))
                 if !canPublish(story) && operation == nil { Text("请先查看每页插图并完成选图。").font(.footnote) }
             }
         }
@@ -874,6 +906,11 @@ struct ReadAlongStudioView: View {
                     run { select(try await update(story, "publish", ["retry": true])) }
                 }.disabled(operation != nil)
             }
+            if story.brief.moonEdition == true {
+                Button("重试家庭声音配音") {
+                    run { select(try await update(story, "publish", ["voiceRevisionId": narrator])) }
+                }.disabled(operation != nil || narrator.isEmpty)
+            } else {
             Button("改用临时设备朗读并保存") {
                 run {
                     let next = try await update(story, "publish", ["useTemporarySpeech": true])
@@ -881,6 +918,7 @@ struct ReadAlongStudioView: View {
                     if next.state == "ready" { try await save(next) }
                 }
             }.disabled(operation != nil)
+            }
         }
         if story.state == "ready" {
             if savedVersion == story.versionId {
@@ -1092,6 +1130,21 @@ struct ReadAlongStudioView: View {
         case "72+": ages = (72, Int.max)
         default: ages = (24, 71)
         }
+        if story.brief.moonEdition == true {
+            guard let edition = fresh.editionId ?? fresh.laterEditionId else { throw LibraryError.invalidBook }
+            restoreStatus = "正在准备整本家庭旁白"
+            client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
+            let local = VoiceBook(id: book, versionID: version, title: title, locale: locale, ageMonths: ages.0,
+                                  pages: story.pages, isTemplate: false)
+            let versions = try await client.narrations(for: local)
+            guard let selected = versions.first(where: { $0.editionId == edition }) else {
+                throw VoiceFailure("家庭旁白已不可用，请检查音色授权。")
+            }
+            try await client.prepareCachedEdition(selected, for: local)
+            try Task.checkCancellation()
+            guard client.generation == generation, client.narrationCacheScope == owner,
+                  store.family?.profileID == profile else { throw CancellationError() }
+        }
         try store.publishApproved(bookID: book, versionID: version, title: title, language: locale,
                                   minAgeMonths: ages.0, maxAgeMonths: ages.1, pages: story.pages,
                                   topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner,
@@ -1115,6 +1168,7 @@ struct ReadAlongStudioView: View {
         if let edition = fresh.editionId ?? fresh.laterEditionId {
             restoreStatus = "正在验证并下载家庭旁白"
             let preferences = ReadAlongLocalPreferences(profile: profile)
+            if story.brief.moonEdition == true { preferences.setNarration(edition, for: version); return }
             if preferences.narration(for: version) == nil { preferences.setNarration(edition, for: version) }
             let local = VoiceBook(id: book, versionID: version, title: title, locale: locale, ageMonths: ages.0,
                                   pages: story.pages, isTemplate: false)
