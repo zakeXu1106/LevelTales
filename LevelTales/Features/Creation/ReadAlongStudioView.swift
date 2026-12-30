@@ -1747,11 +1747,14 @@ struct FamilyStoryShelf: View {
     var onCreateSameTopic: ((String) -> Void)? = nil
     @State private var sample: CottageSample?
     @State private var pendingCreationTopic: String?
-    private let books = CottageSample.collection.filter { $0.lines.count == 16 }
+    private var books: [CottageSample] {
+        let portrait = (store?.family?.profileID).map { ReadAlongLocalPreferences(profile: $0).outfit.portrait } ?? 1
+        return CottageSample.collection.filter { $0.lines.count == 16 }.map { $0.featuring(portrait) }
+    }
 
     private var shelfSubtitle: String {
         let hasAnyRecorded = books.contains(where: \.hasRecordedAudio)
-        let allRecorded = !books.isEmpty && books.allSatisfy(\.hasRecordedAudio)
+        let allRecorded = !books.isEmpty && books.allSatisfy { $0.hasRecordedAudio && $0.preferredMode == .listen }
         if allRecorded { return "每本 16 页 · 约 3–4 分钟 · AI 朗读" }
         if hasAnyRecorded { return "每本 16 页 · 约 3–4 分钟 · AI 朗读 / 本机朗读" }
         return "每本 16 页 · 约 3–4 分钟 · 本机朗读"
@@ -1771,7 +1774,7 @@ struct FamilyStoryShelf: View {
                                     HStack(spacing: 6) {
                                         Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
                                         Spacer(minLength: 0)
-                                        Text(book.narrationLabel)
+                                        Text(book.featuredVoice)
                                             .font(.caption2.bold())
                                             .foregroundStyle(book.hasRecordedAudio ? SproutTheme.day.accent : SproutTheme.day.secondary)
                                     }
@@ -2220,7 +2223,7 @@ struct SampleReader: View {
     var onCreateSameTopic: ((String) -> Void)? = nil
 
     var autoplay = false
-    var entryMode: SampleReadingMode = .listen
+    var entryMode: SampleReadingMode?
     var prepareVoice = false
     var speechPin = ""
     @State private var plan: StoryVoicePlan?
@@ -2317,9 +2320,16 @@ struct SampleReader: View {
     @State private var awardedCompletion = false
     @State private var reward: ReadingReward?
     @State private var starSheet: ReadingReward?
+    @State private var showingOurTime = false
+    private var offersOurTime: Bool {
+        book.hasTenMinutes && isLastPage && (finished || bookmark.complete) && playback == nil
+    }
 
     private var pageText: String {
-        readingMode == .listen ? book.lines[page] : book.playfulLine(page)
+        if readingMode == .listen { return book.lines[page] }
+        let line = book.playfulLine(page)
+        guard book.hasTenMinutes else { return line }
+        return line.replacingOccurrences(of: "”“", with: "”\n“")
     }
 
     @ViewBuilder private var starBanner: some View {
@@ -2373,7 +2383,7 @@ struct SampleReader: View {
                         Text(book.title).font(SproutTheme.bookTitle)
                     }
                     if readingMode == .listen { voiceProgress }
-                    SampleIllustrationView(path: book.image(page), animate: gentleMotionEnabled)
+                    SampleIllustrationView(path: book.image(page, mode: readingMode), animate: gentleMotionEnabled)
                         .accessibilityHidden(true)
                     if readingMode == .listen, let friend = book.storyFriend, [3, 10, 14].contains(page),
                        let item = CottageItem.all.first(where: { $0.id == friend }) {
@@ -2383,7 +2393,8 @@ struct SampleReader: View {
                         }
                     }
                     if readingMode == .parentRead {
-                        Label("趣味亲读版 · 你来讲，宝贝来接话", systemImage: "person.2.fill")
+                        Label(book.hasTenMinutes && page == 14 ? "停一停，把“三”留给宝贝" : "趣味亲读版 · 你来讲，宝贝来接话",
+                              systemImage: "person.2.fill")
                             .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
                     } else if readingMode == .playful {
                         Label("趣味新版 · 本机朗读", systemImage: "sparkles")
@@ -2395,7 +2406,7 @@ struct SampleReader: View {
                             .font(readingMode == .parentRead ? .title2.weight(.medium) : .title3)
                             .lineSpacing(readingMode == .parentRead ? 9 : 6)
                     }
-                    if interactive, let question = book.question(page) {
+                    if interactive, let question = book.question(page, mode: readingMode) {
                         Label(question, systemImage: "bubble.left.and.bubble.right.fill")
                             .padding(12).modifier(SproutCard())
                     }
@@ -2426,7 +2437,7 @@ struct SampleReader: View {
         .environment(\.sproutTheme, activeTheme)
         .preferredColorScheme(activeTheme.scheme)
         .onAppear {
-            if readerProfile == nil { readingMode = entryMode }
+            if readerProfile == nil { readingMode = entryMode ?? book.preferredMode }
             readerProfile = store?.family?.profileID
             useRecording = book.hasRecordedAudio || customVoice
             if let readerProfile {
@@ -2440,14 +2451,22 @@ struct SampleReader: View {
                !saved.complete, book.lines.indices.contains(saved.page) {
                 bookmark = saved
                 page = saved.page
+                if book.hasTenMinutes, entryMode == nil, !prepareVoice,
+                   let raw = saved.lastMode, let last = SampleReadingMode(rawValue: raw),
+                   last != .parentRead || !autoplay {
+                    readingMode = last
+                }
             }
         }
         .task(id: attempt) {
             await preparePages()
-            if !Task.isCancelled && autoplay && !started {
+            if !Task.isCancelled && autoplay && !started && readingMode != .parentRead {
                 started = true
                 play()
             }
+        }
+        .sheet(isPresented: $showingOurTime) {
+            FamilyTimeView(theme: activeTheme)
         }
         .sheet(item: $starSheet) { item in
             if let store, store.family?.profileID == item.profile {
@@ -2506,7 +2525,9 @@ struct SampleReader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
-            if book.hasRecordedAudio || customVoice {
+            if readingMode == .parentRead {
+                Image(systemName: "person.2.fill").accessibilityLabel("爸妈亲读")
+            } else if readingMode == .listen && (book.hasRecordedAudio || customVoice) {
                 Menu {
                     Button(customVoice ? "专属童声" : "预录童声") { useRecording = true }
                     Button("本机朗读") { useRecording = false }
@@ -2533,6 +2554,7 @@ struct SampleReader: View {
                             guard readingMode != mode else { return }
                             stopNarration()
                             readingMode = mode
+                            if book.hasTenMinutes { savePage(qualified: false) }
                             if mode != .parentRead { play() }
                         } label: {
                             Text(mode.title)
@@ -2617,6 +2639,11 @@ struct SampleReader: View {
 
     private var completionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if book.hasTenMinutes {
+                Text("今晚，也留十分钟给彼此吧。").font(.headline)
+                Text("放下手机，让宝贝决定这十分钟怎么过。中途有事，就让沙漏躺下来等一等。")
+                    .font(.subheadline)
+            }
             if nightMode {
                 Label("故事讲完了，晚安好梦。", systemImage: "moon.stars")
                     .font(.subheadline).foregroundStyle(activeTheme.secondary)
@@ -2629,8 +2656,10 @@ struct SampleReader: View {
                         (already ? "这本今天已经读完啦，明天还能再得星。" : "多读几页吧，读满九成并读完末页就能得星。"))
                         .font(.footnote)
                 }
-                Text("故事里的小约定").font(.headline)
-                Text(book.guide.invitation)
+                if !book.hasTenMinutes {
+                    Text("故事里的小约定").font(.headline)
+                    Text(book.guide.invitation)
+                }
                 HStack {
                     Button("再听一次") { replayFromStart() }.frame(maxWidth: .infinity, minHeight: 44)
                     Button(onBrowse == nil ? "返回" : "选另一个故事") {
@@ -2707,7 +2736,16 @@ struct SampleReader: View {
                 Image(systemName: "forward.end.fill").frame(width: 44, height: 52)
             }.disabled(page + 1 >= book.lines.count).accessibilityLabel("下一页")
         }
-        if readingMode != .parentRead {
+        if offersOurTime {
+            Button {
+                ambienceEngine.stop()
+                showingOurTime = true
+            } label: {
+                Label("开启我们的十分钟", systemImage: "hourglass")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 46)
+                    .background(activeTheme.selectionSurface, in: Capsule())
+            }.buttonStyle(.plain)
+        } else if readingMode != .parentRead {
             Button("只听这一页") {
                 ambienceEngine.cancelSleepTailKeepPlaying()
                 play(single: true)
@@ -2722,6 +2760,7 @@ struct SampleReader: View {
             reward = nil
             awardedCompletion = false
         }
+        if book.hasTenMinutes { bookmark.lastMode = readingMode.rawValue }
         bookmark.visit(page, count: book.lines.count, qualified: qualified)
         prefs.familyBookmarks[book.id] = bookmark
         if bookmark.complete && qualified { recordCompletionIfNeeded() }
@@ -2859,8 +2898,10 @@ struct SampleReader: View {
                         await handleStoryFinished()
                         return
                     }
-                    if interactive && book.question(page) != nil { waiting = true; return }
-                    try await Task.sleep(for: .milliseconds(550))
+                    if interactive && book.question(page, mode: readingMode) != nil { waiting = true; return }
+                    // Leave space for the child to call out “三” before turning the page.
+                    let inviteCount = book.hasTenMinutes && readingMode == .playful && page == 14
+                    try await Task.sleep(for: .milliseconds(inviteCount ? 2200 : 550))
                     page += 1
                 }
             } catch is CancellationError {

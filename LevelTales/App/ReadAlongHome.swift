@@ -25,7 +25,9 @@ struct ReadAlongHome<Parent: View>: View {
     private var tonightBooks: [LibraryBook] {
         tonight.compactMap { version in homeBooks.first { $0.versionID == version } }
     }
-    private let featuredSamples = CottageSample.collection.filter { $0.lines.count == 16 }
+    private var featuredSamples: [CottageSample] {
+        CottageSample.collection.filter { $0.lines.count == 16 }.map { $0.featuring(outfit.portrait) }
+    }
     @State private var selectedSampleID = "brush"
     @State private var browsing = false
     @State private var browseAfterReading = false
@@ -476,7 +478,7 @@ struct ReadAlongHome<Parent: View>: View {
                             .font(.headline)
                             .foregroundStyle(ink)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                        Text("16 页 · \(book.listeningTime) · \(book.narrationLabel)")
+                        Text("16 页 · \(book.featuredTime) · \(book.featuredVoice)")
                             .font(.caption)
                             .foregroundStyle(muted)
                             .lineLimit(1)
@@ -831,7 +833,8 @@ struct ReadAlongListeningHistory: View {
             if let profile = store.family?.profileID {
                 let prefs = ReadAlongLocalPreferences(profile: profile)
                 let marks = prefs.familyBookmarks
-                let family = (CottageSample.collection + prefs.personalBooks)
+                let currentPortrait = prefs.outfit.portrait
+                let family = (CottageSample.collection.map { $0.featuring(currentPortrait) } + prefs.personalBooks)
                     .filter { marks[$0.id] != nil }
                     .sorted { (marks[$0.id]?.updated ?? .distantPast) > (marks[$1.id]?.updated ?? .distantPast) }
                 if !family.isEmpty {
@@ -1098,7 +1101,7 @@ struct FamilyListenRow: View {
                             .frame(maxWidth: 88)
                     }
                 } else {
-                    Text(mark == nil ? book.narrationLabel : "已读完 · 再听一次").font(.caption)
+                    Text(mark == nil ? book.featuredVoice : "已读完 · 再听一次").font(.caption)
                 }
             }
             Spacer(minLength: 0)
@@ -1116,7 +1119,7 @@ struct FamilyStoryEntry: View {
     var onCreateSameTopic: ((String) -> Void)? = nil
     @State private var reading = false
     @State private var chosenCopy: CottageSample?
-    @State private var entryMode: SampleReadingMode = .listen
+    @State private var entryMode: SampleReadingMode?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -1128,7 +1131,7 @@ struct FamilyStoryEntry: View {
                         Text(book.title).font(SproutTheme.bookTitle)
                         let prefs = ReadAlongLocalPreferences(profile: profile)
                         let saved = prefs.personalization(for: book.id)
-                        Text("亲子共读 · 2–6 岁 · " + String(book.lines.count) + " 页 · " + book.listeningTime)
+                        Text((book.hasTenMinutes ? "亲子共读 · 3–6 岁 · " : "亲子共读 · 2–6 岁 · ") + String(book.lines.count) + " 页 · " + book.featuredTime)
                             .font(.subheadline).foregroundStyle(SproutTheme.day.secondary)
                         Text("适合这样的宝贝 · " + book.guide.situation).font(.headline)
                         Text(book.guide.summary).font(.body)
@@ -1142,7 +1145,7 @@ struct FamilyStoryEntry: View {
                             }.buttonStyle(ReadAlongJelly(tone: .honey))
                         }
                         if book.hasPlayfulScript {
-                            Text("“" + book.playfulLine(0) + "”")
+                            Text(book.playfulLine(0))
                                 .font(.body).lineSpacing(4)
                                 .padding(14).background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
                             Button {
@@ -1158,14 +1161,14 @@ struct FamilyStoryEntry: View {
                                 Label("趣听新版 · 本机朗读", systemImage: "sparkles").frame(maxWidth: .infinity)
                             }.buttonStyle(ReadAlongJelly(tone: .green))
                         }
-                        Button { reading = true } label: {
-                            Label("听原版故事", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 44)
+                        Button { entryMode = .listen; reading = true } label: {
+                            Label(book.hasTenMinutes ? "听旧版故事 · 预录童声" : "听原版故事", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered)
                         ParentAccessLink(saved == nil ? "让宝贝当主角" : "修改专属故事", systemImage: "sparkles") {
                             FamilyPersonalSetup(store: store, profile: profile, original: book)
                         }.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                             .background(SproutTheme.day.mint, in: RoundedRectangle(cornerRadius: 18))
-                        Text("用宝贝的小名和伙伴改编，保存到「我的绘本」。").font(.footnote)
+                        Text(book.hasTenMinutes ? "新版沿用故事小屋的角色和故事穿搭。可以为宝贝换上小名。" : "用宝贝的小名和伙伴改编，保存到「我的绘本」。").font(.footnote)
                         DisclosureGroup("给爸爸妈妈的小提示") {
                             Text("读完可以轻轻问一句：“" + book.guide.invitation + "” 不急着等答案。")
                                 .padding(.top, 8)
@@ -1331,7 +1334,7 @@ struct FamilyPersonalSetup: View {
                         Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 22))
                     }
                     Text(book.title).font(SproutTheme.bookTitle)
-                    Text(book.lines.first ?? "")
+                    Text(book.preferredMode == .playful ? book.playfulLine(0) : (book.lines.first ?? ""))
                     TextField("宝贝的小名（可选）", text: $name).textFieldStyle(.roundedBorder)
                         .onChange(of: name) { old, new in
                             if !old.isEmpty && old != new { pronunciation = "" }
@@ -1341,6 +1344,9 @@ struct FamilyPersonalSetup: View {
                     HStack {
                         CottagePortrait(portrait: letter.portrait, size: 50, hat: letter.hat)
                         Text(look.storyCastDescription)
+                    }
+                    if book.hasTenMinutes {
+                        Text("新版支持本机朗读和爸妈亲读。选择百炼童声会使用原版故事和插画。").font(.footnote)
                     }
                     narrationOptions
                     Text("全书沿用主角的故事穿搭。修改后可保留原来的版本。")

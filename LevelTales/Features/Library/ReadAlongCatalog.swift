@@ -209,6 +209,42 @@ struct CottageSample: Identifiable {
             .flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
+    // Keep the recorded edition and its image paths intact. The new story has
+    // its own three casts, frozen with the book while the reader is open.
+    private var featuredPortrait = 1
+    var tenMinuteCast: Int {
+        let cast = personalHero?.portrait ?? featuredPortrait
+        return CottageWardrobe.names.indices.contains(cast) ? cast : 1
+    }
+    var hasTenMinutes: Bool { originalID == "baby" && hasPlayfulScript }
+    var preferredMode: SampleReadingMode {
+        hasTenMinutes && personalHero?.bailianVoice == nil && !id.contains("~") ? .playful : .listen
+    }
+    var featuredVoice: String { preferredMode == .playful ? "本机朗读" : narrationLabel }
+    var featuredTime: String { preferredMode == .playful ? "约 4 分钟" : listeningTime }
+
+    func featuring(_ portrait: Int) -> Self {
+        guard id == "baby", CottageWardrobe.names.indices.contains(portrait) else { return self }
+        var copy = self
+        copy.featuredPortrait = portrait
+        return copy
+    }
+
+    private var tenMinuteFolder: String { "Family/Baby/TenMinutes/cast\(tenMinuteCast)" }
+    func image(_ page: Int, mode: SampleReadingMode) -> String {
+        guard hasTenMinutes, mode != .listen else { return image(page) }
+        return "\(tenMinuteFolder)/\(page + 1).jpg"
+    }
+
+    func question(_ index: Int, mode: SampleReadingMode) -> String? {
+        guard hasTenMinutes, mode != .listen else { return question(index) }
+        switch index {
+        case 3: return "已经知道结尾了，为什么还要等妈妈呢？"
+        case 10: return "有什么办法让沙子也等一等？"
+        default: return nil
+        }
+    }
+
     private(set) var personalHero: MoonLetter?
     var originalID: String {
         let base = String(id.prefix { $0 != "~" })
@@ -236,6 +272,7 @@ struct CottageSample: Identifiable {
     var personalID: String { originalID == "trip" ? "moon-letter" : "personal-" + originalID }
     var topic: String { FamilyScenario.all.first { $0.id == originalID }?.title ?? "" }
     var cover: String {
+        if preferredMode == .playful { return tenMinuteFolder + "/cover.jpg" }
         guard personalHero != nil else { return "\(directory)/cover.jpg" }
         switch originalID {
         case "trip": return image(3)
@@ -448,6 +485,7 @@ struct FamilyBookmark: Codable, Equatable {
     var read = Set<Int>()
     var updated = Date.distantPast
     var complete = false
+    var lastMode: String?
 
     mutating func visit(_ index: Int, count: Int, qualified: Bool, now: Date = .now) {
         guard (0..<count).contains(index) else { return }
@@ -825,7 +863,7 @@ extension CottageSample {
         case "shot": return Guide("害怕打针", "打针前，孩子说出了心里的害怕。原来掉眼泪的时候，也可以很勇敢。", "下次紧张时，你想让我怎么陪你？", "做勇敢的小主角")
         case "share": return Guide("玩具想自己玩", "两个朋友都想驾驶飞船。他们能找到一个两个人都喜欢的玩法吗？", "下次一起玩，怎么决定谁先开飞船？", "驾驶小飞船")
         case "pacifier": return Guide("舍不得奶嘴", "到了睡觉时间，奶嘴也困了。小小的晚安仪式，让告别慢一点。", "要不要帮奶嘴准备一张小床？", "哄奶嘴睡觉")
-        case "baby": return Guide("家里添宝宝了", "家里多了一个小宝宝，孩子和妈妈找回了一段只属于彼此的时间。", "明天只属于我们的十分钟，你想做什么？", "拥有专属十分钟")
+        case "baby": return Guide("家里添宝宝了", "小兔子在河边蹲了整整两天。明明知道它能跳过去，为什么还在等妈妈数到三？", "这十分钟听你的，想和我一起做什么？", "拥有专属十分钟")
         default: return Guide("想爸爸了", "爸爸出差了，月亮替他们保管一句晚安。云遮住月亮时，想念还能送到吗？", "今晚要不要给爸爸留一句晚安？", "把晚安送给爸爸")
         }
     }
@@ -864,7 +902,8 @@ extension CottageSample {
         guard lines.indices.contains(index) else { return "" }
         guard hasPlayfulScript, let script = Self.scripts[originalID] else { return lines[index] }
         let defaultLead: String = switch originalID {
-        case "brush", "shot", "baby": "桃桃"
+        case "brush", "shot": "桃桃"
+        case "baby": CottageWardrobe.names[tenMinuteCast]
         case "sleep", "pacifier": "月宝"
         default: "芽芽"
         }
@@ -872,8 +911,38 @@ extension CottageSample {
         let lead = spoken ? (personalHero?.pronunciation ?? name) : name
         let other = personalHero?.portrait == 1 ? "芽芽" : "桃桃"
         let friend = name == other || personalHero?.pronunciation == other ? "小伙伴" : other
-        return script[index].replacingOccurrences(of: "{friend}", with: friend)
+        let text = originalID == "baby" && tenMinuteCast != 1
+            ? script[index].replacingOccurrences(of: "她", with: "他") : script[index]
+        return text.replacingOccurrences(of: "{friend}", with: friend)
             .replacingOccurrences(of: "{child}", with: lead)
+    }
+}
+
+/// The clock advances through device sleep. Drawing ticks never change the elapsed time.
+struct FamilyTimeSession {
+    static let duration = Duration.seconds(600)
+    private var balance = duration
+    private var start: ContinuousClock.Instant?
+
+    init(now: ContinuousClock.Instant = .now) { start = now }
+
+    var paused: Bool { start == nil }
+
+    func remaining(at now: ContinuousClock.Instant) -> Duration {
+        guard let start else { return balance }
+        return max(.zero, balance - max(.zero, start.duration(to: now)))
+    }
+
+    func seconds(at now: ContinuousClock.Instant) -> Int {
+        let value = remaining(at: now).components
+        return Int(value.seconds) + (value.attoseconds > 0 ? 1 : 0)
+    }
+
+    mutating func toggle(at now: ContinuousClock.Instant) {
+        let left = remaining(at: now)
+        guard left > .zero else { return }
+        balance = left
+        start = paused ? now : nil
     }
 }
 

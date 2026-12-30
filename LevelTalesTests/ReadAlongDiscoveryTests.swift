@@ -1069,3 +1069,62 @@ extension ReadAlongDiscoveryTests {
         }
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testTenMinutesPrintsThreeCastsWithoutReplacingTheRecordedEdition() throws {
+        let source = try XCTUnwrap(CottageSample.collection.first { $0.id == "baby" })
+        XCTAssertEqual(source.preferredMode, .playful)
+        XCTAssertTrue(source.playfulLine(0).contains("兔子的腿要蹲麻啦"))
+        XCTAssertTrue(source.playfulLine(12).contains("书又不会走。"))
+        XCTAssertTrue(source.playfulLine(14).hasSuffix("“二——”"))
+        XCTAssertTrue(source.playfulLine(15).hasSuffix("“我还没抱够呢。”"))
+        XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .playful) != nil }, [3, 10])
+        XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .listen) != nil }, [7, 11])
+        var art = Set<Data>()
+        for cast in 0...2 {
+            let book = source.featuring(cast)
+            XCTAssertEqual(book.id, source.id)
+            XCTAssertTrue(book.playfulLine(1).contains(CottageWardrobe.names[cast]))
+            XCTAssertTrue(book.playfulLine(11).contains(cast == 1 ? "她把沙漏" : "他把沙漏"))
+            XCTAssertTrue(art.insert(try Data(contentsOf: XCTUnwrap(ReadAlongBook.media(book.cover)))).inserted)
+            var hero = MoonLetter(look: CottageWardrobe(portrait: cast), nickname: "乐乐", interests: [])
+            hero.pronunciation = "月月"
+            let copy = source.personalized(hero)
+            XCTAssertEqual(copy.cover, book.cover)
+            XCTAssertTrue(copy.playfulLine(1).contains("乐乐"))
+            XCTAssertTrue(copy.playfulLine(1, spoken: true).contains("月月"))
+            for page in 0..<16 {
+                let path = book.image(page, mode: .playful)
+                XCTAssertEqual(copy.image(page, mode: .parentRead), path)
+                XCTAssertEqual(book.image(page, mode: .listen), source.image(page))
+                XCTAssertTrue(path.contains("/cast\(cast)/\(page + 1).jpg"))
+                XCTAssertTrue(art.insert(try Data(contentsOf: XCTUnwrap(ReadAlongBook.media(path)))).inserted)
+            }
+            hero.bailianVoice = StoryVoicePlan.huhu
+            XCTAssertEqual(source.personalized(hero).preferredMode, .listen)
+        }
+        XCTAssertEqual(art.count, 51)
+        XCTAssertNotNil(ReadAlongBook.media("Family/Baby/TenMinutes/together.jpg"))
+        for book in CottageSample.collection where book.id != "baby" {
+            XCTAssertFalse(book.hasTenMinutes)
+            XCTAssertEqual(book.preferredMode, .listen)
+            XCTAssertEqual(book.image(3, mode: .parentRead), book.image(3))
+        }
+    }
+
+    func testTenMinutesClockExcludesPausesAndCountsSleepWithoutTicks() {
+        let start = ContinuousClock.now
+        var clock = FamilyTimeSession(now: start)
+        XCTAssertEqual(clock.seconds(at: start), 600)
+        clock.toggle(at: start.advanced(by: .milliseconds(90_500)))
+        XCTAssertTrue(clock.paused)
+        let later = start.advanced(by: .seconds(900))
+        XCTAssertEqual(clock.seconds(at: later), 510)
+        clock.toggle(at: later)
+        XCTAssertFalse(clock.paused)
+        XCTAssertEqual(clock.seconds(at: later.advanced(by: .seconds(509))), 1)
+        XCTAssertEqual(clock.seconds(at: later.advanced(by: .milliseconds(509_500))), 0)
+        clock.toggle(at: later.advanced(by: .seconds(520)))
+        XCTAssertEqual(clock.seconds(at: later.advanced(by: .seconds(530))), 0)
+    }
+}
