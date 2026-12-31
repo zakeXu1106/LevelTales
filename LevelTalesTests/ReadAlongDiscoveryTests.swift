@@ -1203,3 +1203,107 @@ extension ReadAlongDiscoveryTests {
     }
 }
 
+extension ReadAlongDiscoveryTests {
+    func testCottageSampleHooksAreNonEmptyAndConcise() {
+        let books = CottageSample.collection
+        XCTAssertEqual(books.count, 8)
+        let hooks = books.map { $0.hook.trimmingCharacters(in: .whitespacesAndNewlines) }
+        XCTAssertEqual(Set(hooks).count, 8)
+        for book in books {
+            let trimmed = book.hook.trimmingCharacters(in: .whitespacesAndNewlines)
+            XCTAssertFalse(trimmed.isEmpty, book.id)
+            XCTAssertLessThanOrEqual(trimmed.count, 40, "\(book.id) hook too long: \(trimmed.count)")
+            let personalized = book.personalized(MoonLetter(look: CottageWardrobe(portrait: 0), nickname: "小芽", interests: []))
+            XCTAssertEqual(personalized.hook, book.hook, book.id)
+        }
+    }
+
+    func testPreviewStoryParentHooksAndRefrainsCoverAllThemes() {
+        #if DEBUG
+        XCTAssertEqual(FamilyScenario.all.count, 8)
+        var zhHooks = Set<String>()
+        var zhRefrains = Set<String>()
+        var enHooks = Set<String>()
+        var enRefrains = Set<String>()
+        for scenario in FamilyScenario.all {
+            let zh = PreviewStory(scenario: scenario, english: false, portrait: 0, count: 8)
+            let en = PreviewStory(scenario: scenario, english: true, portrait: 1, count: 8)
+            XCTAssertFalse(zh.parentHook.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scenario.id)
+            XCTAssertFalse(zh.refrain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scenario.id)
+            XCTAssertFalse(en.parentHook.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scenario.id)
+            XCTAssertFalse(en.refrain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scenario.id)
+            zhHooks.insert(zh.parentHook)
+            zhRefrains.insert(zh.refrain)
+            enHooks.insert(en.parentHook)
+            enRefrains.insert(en.refrain)
+        }
+        XCTAssertEqual(zhHooks.count, 8)
+        XCTAssertEqual(zhRefrains.count, 8)
+        XCTAssertEqual(enHooks.count, 8)
+        XCTAssertEqual(enRefrains.count, 8)
+        #endif
+    }
+
+    func testReadAlongOutlineDecodesLegacyAndHookPayloads() throws {
+        let legacyJSON = Data("""
+        {
+          "id": "plan-legacy-1",
+          "brief": {
+            "theme": "爱上刷牙",
+            "language": "zh-Hans",
+            "pageCount": 12
+          },
+          "pages": ["第 1 页", "第 2 页"],
+          "edited": [false, false],
+          "state": "draft"
+        }
+        """.utf8)
+        let legacy = try JSONDecoder().decode(ReadAlongOutline.self, from: legacyJSON)
+        XCTAssertEqual(legacy.id, "plan-legacy-1")
+        XCTAssertEqual(legacy.pages.count, 2)
+        XCTAssertNil(legacy.parentHook)
+        XCTAssertNil(legacy.refrain)
+
+        let modernJSON = Data("""
+        {
+          "id": "plan-modern-2",
+          "brief": {
+            "theme": "勇敢打针",
+            "language": "zh-Hans",
+            "pageCount": 12
+          },
+          "pages": ["第 1 页", "第 2 页"],
+          "edited": [false, true],
+          "state": "draft",
+          "parentHook": "接纳害怕也允许掉眼泪，陪孩子数到三完成勇敢。",
+          "refrain": "一二三，深呼吸，我可以！"
+        }
+        """.utf8)
+        let modern = try JSONDecoder().decode(ReadAlongOutline.self, from: modernJSON)
+        XCTAssertEqual(modern.id, "plan-modern-2")
+        XCTAssertEqual(modern.parentHook, "接纳害怕也允许掉眼泪，陪孩子数到三完成勇敢。")
+        XCTAssertEqual(modern.refrain, "一二三，深呼吸，我可以！")
+
+        let nullFieldsJSON = Data("""
+        {
+          "id": "plan-null-3",
+          "brief": {
+            "theme": "自己睡觉",
+            "language": "zh-Hans",
+            "pageCount": 8
+          },
+          "pages": ["第 1 页"],
+          "edited": [false],
+          "state": "queued",
+          "parentHook": null,
+          "refrain": null
+        }
+        """.utf8)
+        let nullFields = try JSONDecoder().decode(ReadAlongOutline.self, from: nullFieldsJSON)
+        XCTAssertTrue(nullFields.running)
+        XCTAssertNil(nullFields.parentHook)
+        XCTAssertNil(nullFields.refrain)
+    }
+}
+
+

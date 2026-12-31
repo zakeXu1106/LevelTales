@@ -194,14 +194,16 @@ enum FamilyLength {
 struct CottageSample: Identifiable {
     private(set) var id: String
     private(set) var title: String
+    let hook: String
     let lines: [String]
     let questions: [Int: String]
     private let directory: String
     private(set) var storyFriend: String? = nil
 
-    private init(_ id: String, _ folder: String, _ title: String, _ questions: [Int: String]) {
+    private init(_ id: String, _ folder: String, _ title: String, _ hook: String, _ questions: [Int: String]) {
         self.id = id
         self.title = title
+        self.hook = hook
         self.questions = questions
         directory = "Family/\(folder)"
         lines = ReadAlongBook.media("\(directory)/pages.json")
@@ -310,21 +312,21 @@ struct CottageSample: Identifiable {
 
     // Question keys use the reader's zero-based page index.
     static let collection = [
-        Self("brush", "Train", "泡泡火车最后一站", [
+        Self("brush", "Train", "泡泡火车最后一站", "嘴巴贴了“今日休业”条，牙刷小恐龙怎么敲门都不开！", [
             5: "如果你是司机，想往哪边开？", 12: "你和爸爸妈妈想约定什么暂停手势？"]),
-        Self("school", "School", "口袋里的三个抱抱", [
+        Self("school", "School", "口袋里的三个抱抱", "口袋里藏了三个抱抱，想妈妈的时候就偷偷摸一个。", [
             3: "要是能带一个抱抱出门，你想把它藏在哪儿？", 9: "芽芽可以怎么邀请小朋友一起搭积木？"]),
-        Self("sleep", "Sleep", "小夜灯的最后一班岗", [
+        Self("sleep", "Sleep", "小夜灯的最后一班岗", "关灯后小夜灯站最后一班岗，帮宝贝守住一整夜好梦。", [
             5: "猜猜看，墙上那对长耳朵是谁的？", 11: "你想用小手变出什么影子？"]),
-        Self("shot", "Shot", "勇敢也可以掉眼泪", [
+        Self("shot", "Shot", "勇敢也可以掉眼泪", "勇敢也可以掉眼泪，数到三，小针头就像小蚊子轻轻亲一下。", [
             6: "小熊有点怕，你会怎么陪它？", 10: "要是你也有点紧张，想让大人怎么帮你？"]),
-        Self("trip", "Trip", "爸爸把晚安藏在月亮里", [
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸拉上行李箱去远方，却把今晚的晚安藏进了月亮里。", [
             5: "你想在月亮口袋里藏一句什么话？", 10: "看不见月亮时，还能怎么给爸爸送晚安？"]),
-        Self("share", "Share", "两个人才能开的飞船", [
+        Self("share", "Share", "两个人才能开的飞船", "两个人才能开的飞船，抢方向盘反而飞不起来了！", [
             7: "两个人都想开飞船，有什么好办法？", 12: "如果你是芽芽，现在想对桃桃说什么？"]),
-        Self("pacifier", "Rest", "奶嘴也需要睡觉", [
+        Self("pacifier", "Rest", "奶嘴也需要睡觉", "奶嘴忙了一整天也打哈欠啦，今晚给它盖好被子睡一觉。", [
             3: "小奶嘴的床会是什么样的？", 10: "难过的时候，什么能让你舒服一点？"]),
-        Self("baby", "Baby", "只属于我们的十分钟", [
+        Self("baby", "Baby", "只属于我们的十分钟", "有了小宝宝以后，沙漏一翻，这十分钟还是只属于我们俩。", [
             7: "只属于咱俩的十分钟，你想怎么过？", 11: "怎样才能记住小兔子跳到了哪儿？"])
     ]
 
@@ -580,6 +582,7 @@ extension CottageSample {
     fileprivate init(letter: MoonLetter, original: Self, spoken: Bool = false) {
         let narratorName = spoken ? (letter.pronunciation ?? letter.name) : letter.name
         id = original.personalID
+        hook = original.hook
         personalHero = letter
         if original.id != "trip" {
             title = letter.name + " · " + original.title

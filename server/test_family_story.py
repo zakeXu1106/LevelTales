@@ -929,3 +929,78 @@ class StoryEngineUpgradeTests(TestCase):
             self.assertEqual(edited["brief"]["visualActions"][1], "")
             self.assertTrue(edited["brief"]["visualActions"][0])
 
+    def test_golden_opening_hook_prompts_and_outline_parent_hook_parsing(self):
+        for cls in (story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider):
+            engine = cls("unused")
+            brief = family_story.configure(
+                dict(pageCount=8, language="zh-Hans", ageBand="24-47", parentHook="should-not-leak"),
+                dict(template="brush", portrait=0, idea=0, companion="bear"),
+            )
+            fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
+                "title": "嘴巴贴了休业条",
+                "parentHook": "把不肯刷牙变成“嘴巴休业条”通关游戏，孩子最爱抢着当小站长发车。",
+                "refrain": "呜呜刷呀刷，白山转个圈——下一站！",
+                "pages": ["嘴巴贴了张“今日休业”纸条，牙刷咚咚敲门。"] + ["后续一页。"] * 7,
+            }, ensure_ascii=False)}}]})
+            with patch.object(engine, "_request", return_value=fake_outline) as req:
+                outlined = engine.outline(brief)
+                self.assertIsInstance(outlined, list)
+                self.assertIsInstance(outlined, family_story.OutlinePages)
+                self.assertEqual(outlined[0], "嘴巴贴了张“今日休业”纸条，牙刷咚咚敲门。")
+                self.assertEqual(outlined.title, "嘴巴贴了休业条")
+                self.assertIn("嘴巴休业条", outlined.parent_hook)
+                self.assertEqual(outlined.refrain, "呜呜刷呀刷，白山转个圈——下一站！")
+                as_dict = outlined.to_dict()
+                self.assertEqual(as_dict["title"], "嘴巴贴了休业条")
+                self.assertEqual(as_dict["pages"], list(outlined))
+                self.assertEqual(as_dict["beats"], list(outlined))
+                self.assertEqual(as_dict["parentHook"], outlined.parent_hook)
+                self.assertEqual(as_dict["refrain"], outlined.refrain)
+                body = req.call_args.kwargs["body"]
+                sys_prompt = body["messages"][0]["content"]
+                self.assertIn("Golden Opening Hook", sys_prompt)
+                self.assertIn("今日休业", sys_prompt)
+                self.assertIn("爱上刷牙", sys_prompt)
+                self.assertIn("parentHook", sys_prompt)
+                user_data = json.loads(body["messages"][1]["content"])
+                self.assertNotIn("parentHook", user_data)
+
+            fake_book = json.dumps({"choices": [{"message": {"content": json.dumps({
+                "title": "嘴巴贴了休业条", "anchor": "小芽", "pages": ["第一页。"] * 8,
+            }, ensure_ascii=False)}}]})
+            with patch.object(engine, "_request", return_value=fake_book) as req:
+                engine.write(brief)
+                sys_prompt = req.call_args.kwargs["body"]["messages"][0]["content"]
+                self.assertIn("Golden Opening Hook", sys_prompt)
+                self.assertIn("今日休业", sys_prompt)
+                self.assertIn("学会分享", sys_prompt)
+
+    def test_all_family_scene_hooks_and_fixture_outline_bundle(self):
+        self.assertEqual(set(family_story.SCENE_HOOKS), set(family_story.SCENES))
+        for key in family_story.SCENES:
+            for lang in ("zh-Hans", "en"):
+                brief = family_story.configure(
+                    dict(pageCount=8, language=lang, ageBand="24-47"),
+                    dict(template=key, portrait=0, idea=0),
+                )
+                pages = family_story.outline(brief)
+                self.assertIsInstance(pages, family_story.OutlinePages)
+                self.assertEqual(len(pages), 8)
+                self.assertTrue(pages.parent_hook)
+                self.assertTrue(pages.refrain)
+                core._safety(pages.parent_hook)
+                core._safety(pages.refrain)
+                stories._check_family_language([pages.parent_hook, pages.refrain])
+                if lang == "zh-Hans":
+                    self.assertTrue(22 <= len(pages.parent_hook) <= 45, (key, len(pages.parent_hook), pages.parent_hook))
+                else:
+                    words = len(pages.parent_hook.split())
+                    self.assertTrue(12 <= words <= 25, (key, words, pages.parent_hook))
+                bundle = family_story.outline_bundle(brief)
+                self.assertEqual(bundle["pages"], list(pages))
+                self.assertEqual(bundle["beats"], list(pages))
+                self.assertTrue(bundle["title"])
+                self.assertEqual(bundle["parentHook"], pages.parent_hook)
+                self.assertEqual(bundle["refrain"], pages.refrain)
+
+

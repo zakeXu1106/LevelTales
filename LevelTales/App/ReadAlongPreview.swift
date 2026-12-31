@@ -170,9 +170,70 @@ struct PreviewStory {
         }
     }
 
+    static func parentHighlights(for scenarioID: String, english: Bool) -> (hook: String, refrain: String) {
+        switch scenarioID {
+        case "brush":
+            return english
+                ? ("Turns brushing into a bubble-train ride where your child picks the first stop.",
+                   "Choo-choo! Bubble train, open wide!")
+                : ("把刷牙变成开泡泡火车，孩子自己选第一站，主动张嘴不再躲。",
+                   "呜呜呜，泡泡火车进站啦！")
+        case "school":
+            return english
+                ? ("Tucks three secret hugs into a pocket so goodbye feels warm and safe.",
+                   "Pat my pocket—hugs stay with me!")
+                : ("口袋里装满三个秘密抱抱，把分离焦虑化成孩子摸得着的安全感。",
+                   "摸摸口袋，抱抱一直在！")
+        case "sleep":
+            return english
+                ? ("Befriends bedtime shadows with the nightlight, turning dark rooms cozy and calm.",
+                   "Nightlight on, sweet dreams knock!")
+                : ("和小夜灯一起认识房间里的影子，把怕黑的夜晚变成安心的巡逻。",
+                   "小夜灯亮着，好梦来敲门！")
+        case "shot":
+            return english
+                ? ("Validates tears and nerves while counting to three at your child's own brave pace.",
+                   "One, two, three—deep breath, I can!")
+                : ("接纳害怕也允许掉眼泪，陪孩子数到三，用自己的节奏完成勇敢。",
+                   "一二三，深呼吸，我可以！")
+        case "trip":
+            return english
+                ? ("Hides Dad's goodnight inside the moon so love still arrives from far away.",
+                   "Moon up high, goodnight flies by!")
+                : ("把思念藏进抬头就能看见的月亮里，爸爸不在身边也能每晚说晚安。",
+                   "月亮亮晶晶，晚安送给你！")
+        case "share":
+            return english
+                ? ("Shifts a tug-of-war into a two-pilot spaceship so sharing feels genuinely fun.",
+                   "You steer, I boost—up we go!")
+                : ("从抢方向盘到一起开双人飞船，让孩子在合作里尝到分享的甜头。",
+                   "你掌舵，我点火，一起飞！")
+        case "pacifier":
+            return english
+                ? ("Replaces a sudden goodbye with a gentle bedtime ritual that tucks the pacifier in.",
+                   "Pacifier tucked in, cozy dreams begin!")
+                : ("不硬抢、不催促，用帮奶嘴盖被子的晚安仪式，温柔完成成长告别。",
+                   "奶嘴盖好被，宝贝自己睡！")
+        case "baby":
+            return english
+                ? ("Flips a ten-minute hourglass to reassure your older child their special love never shrinks.",
+                   "Sand falls slow, our love stays whole!")
+                : ("沙漏一翻就是专属亲子十分钟，让大宝确信有了小宝宝爱也没变少。",
+                   "沙漏转一圈，爱不减一分！")
+        default:
+            return english
+                ? ("Turns tonight's big feelings into a gentle adventure your child can navigate with you.",
+                   "Deep breath—let's try together!")
+                : ("把今晚的小情绪变成一场温柔冒险，陪孩子在故事里找到自己的办法。",
+                   "深呼吸，我们一起试试看！")
+        }
+    }
+
     let source: ReadAlongBook
     let pages: [Page]
     let companion: Companion
+    let parentHook: String
+    let refrain: String
     var ideaIndex = 0
     var partnerIndex = 0
 
@@ -183,6 +244,9 @@ struct PreviewStory {
         let hero = CottageWardrobe(portrait: portrait).heroName(english: english)
         let selectedCompanion = Self.companion(for: companionID, variant: variant)
         self.companion = selectedCompanion
+        let highlights = Self.parentHighlights(for: scenario.id, english: english)
+        self.parentHook = highlights.hook
+        self.refrain = highlights.refrain
 
         let isAlternativeIdea = FamilyScenario.alternativeIdeas.contains(where: { $0.zh == scenario.zh })
         let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
@@ -251,6 +315,9 @@ struct PreviewStory {
         guard [6, 8, 12].contains(count), count <= lines.count else { return nil }
         self.source = source
         self.companion = Self.companions[0]
+        let highlights = Self.parentHighlights(for: source.storyCode ?? "", english: source.language != "zh-CN")
+        self.parentHook = highlights.hook
+        self.refrain = highlights.refrain
         let separator = source.language == "zh-CN" ? "" : " "
         pages = (0..<count).map { index in
             let start = index * lines.count / count
@@ -608,6 +675,7 @@ struct PreviewStoryStudio: View {
             }
             .padding(12)
             .modifier(SproutCard())
+            StoryHookHighlightCard(parentHook: draft.parentHook, refrain: draft.refrain)
             Text(reviewing ? "本机示例未调用 AI 审核。翻看后确认整本即可加入书架。" : "共 \(length) 页 · 本地情节演示，下一步选择声音。")
                 .font(SproutTheme.meta).foregroundStyle(palette.secondary)
             if !reviewing, let choice = FamilyScenario.all.first(where: { $0.id == scenario }) {

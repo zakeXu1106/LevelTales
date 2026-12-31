@@ -123,7 +123,7 @@ def _validate_text(rows, brief, title):
     return checked["title"], texts
 
 
-_GENERATED_META_KEYS = ("visualActions", "interactionCues", "refrain")
+_GENERATED_META_KEYS = ("visualActions", "interactionCues", "refrain", "parentHook")
 
 
 def _strip_generated_meta(brief_json):
@@ -151,6 +151,20 @@ def _extract_story_meta(raw, page_count):
         clean_refrain = refrain.strip()[:120]
         core._safety(clean_refrain)
         meta["refrain"] = clean_refrain
+    return meta
+
+
+def _extract_outline_meta(raw):
+    if not isinstance(raw, dict):
+        return {}
+    meta = {}
+    for field, limit in (("parentHook", 180), ("refrain", 120)):
+        value = raw.get(field)
+        if isinstance(value, str) and value.strip():
+            clean = value.strip()[:limit]
+            core._safety(clean)
+            _check_family_language([clean])
+            meta[field] = clean
     return meta
 
 
@@ -317,9 +331,15 @@ PLAN_RETENTION = 7 * 24 * 60 * 60
 def _plan_json(row):
     pages = json.loads(row["pages"]) if row["pages"] else []
     initial = json.loads(row["original_pages"]) if row["original_pages"] else []
-    return {"id": row["id"], "state": row["state"], "brief": json.loads(row["brief"]),
-            "pages": pages, "edited": [a != b for a, b in zip(pages, initial)],
-            "error": row["error"], "storyId": row["story"], "history": json.loads(row["history"])}
+    brief = json.loads(row["brief"])
+    result = {"id": row["id"], "state": row["state"], "brief": brief,
+              "pages": pages, "edited": [a != b for a, b in zip(pages, initial)],
+              "error": row["error"], "storyId": row["story"], "history": json.loads(row["history"])}
+    for key in ("parentHook", "refrain"):
+        value = brief.get(key)
+        if isinstance(value, str) and value.strip():
+            result[key] = value.strip()
+    return result
 
 
 def _plan_pages(body, brief):
@@ -387,7 +407,7 @@ def _plan_route(db, actor, method, match, body):
         existing = db.execute("SELECT * FROM read_along_plan WHERE member=? AND request=?",
                               (actor["member"], request)).fetchone()
         if existing:
-            if existing["brief"] != brief:
+            if _strip_generated_meta(existing["brief"]) != _strip_generated_meta(brief):
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _plan_json(_find_plan(db, actor, existing["id"]))
         count = db.execute("SELECT COUNT(*) FROM read_along_plan WHERE family=? AND state IN ('queued','running')",
@@ -493,13 +513,34 @@ def plan_worker(db, provider=None):
                     context["motif"] = (len(previous) + len(prior) + i) % 6
                     if family_story.outline(context) not in context["previous"]:
                         break
-        lines = family_story.moon_pages(brief) if brief.get("moonEdition") else engine.outline(context)
+        if brief.get("moonEdition"):
+            lines = family_story.moon_pages(brief)
+            outline_meta = _extract_outline_meta(family_story.outline_meta(brief))
+        else:
+            raw_outline = engine.outline(context)
+            if isinstance(raw_outline, dict):
+                lines = raw_outline.get("pages") if raw_outline.get("pages") is not None else raw_outline.get("beats")
+                outline_meta = _extract_outline_meta(raw_outline)
+            elif isinstance(raw_outline, family_story.OutlinePages):
+                lines = raw_outline
+                outline_meta = _extract_outline_meta({
+                    "parentHook": raw_outline.parent_hook,
+                    "refrain": raw_outline.refrain,
+                })
+            else:
+                lines = raw_outline
+                outline_meta = {}
+            if "template" in brief and not outline_meta and row["provider"] == "fixture":
+                outline_meta = _extract_outline_meta(family_story.outline_meta(brief))
         if "template" in brief and lines in previous:
             raise core.APIError(422, "outline_duplicate")
         pages = json.dumps(_plan_pages({"pages": lines}, brief), ensure_ascii=False)
+        updated_brief = _strip_generated_meta(brief)
+        updated_brief.update(outline_meta)
+        brief_json = json.dumps(updated_brief, ensure_ascii=False, sort_keys=True)
         with voice.write_transaction(db):
-            db.execute("""UPDATE read_along_plan SET state='draft',pages=?,original_pages=?,lease=NULL,due=NULL
-                          WHERE id=? AND lease=?""", (pages, pages, row["id"], lease))
+            db.execute("""UPDATE read_along_plan SET state='draft',brief=?,pages=?,original_pages=?,lease=NULL,due=NULL
+                          WHERE id=? AND lease=?""", (brief_json, pages, pages, row["id"], lease))
     except core.APIError as error:
         with voice.write_transaction(db):
             saved = json.loads(row["history"])

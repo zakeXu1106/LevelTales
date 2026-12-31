@@ -565,4 +565,71 @@ class StoryTests(TestCase):
                         "ageBand": "24-47", "pages": [{"text": bad}],
                     })
 
+    def test_outline_plan_persists_and_exposes_parent_hook_and_refrain_compatibly(self):
+        route = "/v1/read-along/plans"
+
+        def call(method, path="", body=None):
+            return app.dispatch(self.db, method, route + path, body or {}, bearer=self.parent["token"])[1]
+
+        # 1. Fixture template plan exposes parentHook & refrain after plan_worker and stays idempotent on POST retry.
+        req_id = core.new_id()
+        payload = {"template": "brush", "portrait": 0, "theme": "brush", "language": "zh-Hans",
+                   "pageCount": 8, "requestId": req_id}
+        queued = call("POST", body=payload)
+        self.assertNotIn("parentHook", queued)
+        self.assertNotIn("refrain", queued)
+        self.assertTrue(read_along_story.plan_worker(self.db))
+        draft = call("GET", "/" + queued["id"])
+        self.assertEqual(draft["state"], "draft")
+        self.assertIn("泡泡小火车", draft["parentHook"])
+        self.assertIn("下一站", draft["refrain"])
+        self.assertEqual(draft["brief"]["parentHook"], draft["parentHook"])
+        self.assertEqual(draft["brief"]["refrain"], draft["refrain"])
+        listed = call("GET")["items"]
+        self.assertEqual(listed[0]["parentHook"], draft["parentHook"])
+        self.assertEqual(listed[0]["refrain"], draft["refrain"])
+        retried = call("POST", body=payload)
+        self.assertEqual(retried["id"], queued["id"])
+        self.assertEqual(retried["parentHook"], draft["parentHook"])
+
+        # 2. Non-template / legacy plan without parentHook/refrain omits both fields cleanly.
+        legacy = call("POST", body={"theme": "A garden", "language": "en", "pageCount": 8, "requestId": core.new_id()})
+        self.assertTrue(read_along_story.plan_worker(self.db))
+        legacy_draft = call("GET", "/" + legacy["id"])
+        self.assertNotIn("parentHook", legacy_draft)
+        self.assertNotIn("refrain", legacy_draft)
+
+        # 3. Dict-returning custom provider also passes through parentHook & refrain safely.
+        class DictOutlineProvider(MockStoryProvider):
+            def outline(self, brief):
+                return {
+                    "title": "拖鞋失踪案",
+                    "parentHook": "用一只藏起来的拖鞋化解离别小情绪，孩子最爱对着月亮传悄悄话。",
+                    "refrain": "捂住小耳朵——月亮传晚安！",
+                    "pages": [f"第{i}页，月亮眨眨眼。" for i in range(1, 9)],
+                }
+
+        custom = call("POST", body={"template": "trip", "portrait": 1, "theme": "trip", "language": "zh-Hans",
+                                    "pageCount": 8, "requestId": core.new_id()})
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=DictOutlineProvider()))
+        custom_draft = call("GET", "/" + custom["id"])
+        self.assertEqual(custom_draft["parentHook"], "用一只藏起来的拖鞋化解离别小情绪，孩子最爱对着月亮传悄悄话。")
+        self.assertEqual(custom_draft["refrain"], "捂住小耳朵——月亮传晚安！")
+
+        # 4. Unsafe parentHook is rejected before saving draft.
+        class UnsafeHookProvider(MockStoryProvider):
+            def outline(self, brief):
+                return {
+                    "parentHook": "再哭妈妈就不要你了，快点听话睡觉。",
+                    "pages": [f"第{i}页。" for i in range(1, 9)],
+                }
+
+        bad = call("POST", body={"template": "sleep", "portrait": 0, "theme": "sleep", "language": "zh-Hans",
+                                 "pageCount": 8, "requestId": core.new_id()})
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=UnsafeHookProvider()))
+        failed = call("GET", "/" + bad["id"])
+        self.assertEqual(failed["state"], "failed")
+        self.assertEqual(failed["error"], "content_safety_rejected")
+
+
 

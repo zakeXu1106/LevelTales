@@ -206,6 +206,99 @@ INTEREST_CALLBACKS = {
     ),
 }
 
+SCENE_HOOKS = {
+    "school": {
+        "parentHookZh": "用“往口袋吹抱抱”把分离焦虑变成小秘密游戏，最甜的互动是和孩子一起往兜里吹一口气。",
+        "parentHookEn": "Turns preschool drop-off jitters into a secret pocket-hug game; kids love blowing an invisible hug into their pocket with you.",
+        "refrainZh": "按按口袋——噗！抱抱还在里面呢！",
+        "refrainEn": "Pat the pocket—poof! A hug is still inside!",
+    },
+    "brush": {
+        "parentHookZh": "把不肯张嘴变成“泡泡小火车开隧道”，让孩子自己点名从哪边出发，轻松化解刷牙拉锯。",
+        "parentHookEn": "Turns tight-lipped brushing battles into a playful bubble-train ride; kids love picking which side the train visits first.",
+        "refrainZh": "呜呜刷呀刷，白山转个圈——下一站！",
+        "refrainEn": "Choo-choo, brush and spin—next tooth station!",
+    },
+    "sleep": {
+        "parentHookZh": "把怕黑听响声变成“给墙上小星星打招呼”，陪孩子挥手找星星，安心迎接独自入睡。",
+        "parentHookEn": "Turns bedtime curtain-rustle fears into waving at a bedside star; kids love listening for the cozy cup clink.",
+        "refrainZh": "小星星眨眨眼，叮——我在这里守着你。",
+        "refrainEn": "Twinkle, little star, ding—I'm glowing right here.",
+    },
+    "shot": {
+        "parentHookZh": "不催孩子“别哭”，改让小熊先说害怕，一起吹走墙上胖云朵，用慢呼气陪孩子撑过那一秒。",
+        "parentHookEn": "Skips 'don't cry' lectures by letting Bear feel scared first; kids love blowing away the wall cloud with slow breaths.",
+        "refrainZh": "害怕也没关系，呼——一起把云吹远吧！",
+        "refrainEn": "Scared is okay—whoosh, blow the cloud away!",
+    },
+    "trip": {
+        "parentHookZh": "从“藏拖鞋留爸爸”的真实小反抗开场，用月亮悄悄话接住想念，孩子最爱捂耳朵听暗号。",
+        "parentHookEn": "Opens with hiding Dad's slipper to stop him leaving, then turns longing into a moon-whisper game kids love cupping ears for.",
+        "refrainZh": "捂住小耳朵——月亮把晚安传过来啦！",
+        "refrainEn": "Cup a little ear—the moon whispers good night!",
+    },
+    "share": {
+        "parentHookZh": "不硬劝“快分享”，改用画小车票定规则，孩子既能开完这一站，又最爱喊“叮——换司机”。",
+        "parentHookEn": "Replaces forced sharing with a handmade train-ticket rule; kids feel respected and love calling 'Ding, next driver!' at the station.",
+        "refrainZh": "小火车进站，叮——轮到拿票的小司机！",
+        "refrainEn": "Into the station, ding—ticket holder drives next!",
+    },
+    "pacifier": {
+        "parentHookZh": "给奶嘴搭一张有星星的迷你小床，用抱抱和短歌接住空落落的小手，温柔告别不硬抢。",
+        "parentHookEn": "Tucks the pacifier into a starry mini-bed instead of taking it away; kids love tapping along to one cozy cuddle song.",
+        "refrainZh": "嘘——奶嘴盖好被，今晚换我抱抱你。",
+        "refrainEn": "Shh—Binky's tucked in bed, tonight it's cuddle time.",
+    },
+    "baby": {
+        "parentHookZh": "直面二胎家庭老大被冷落的委屈，约定“只属于我们的十分钟”，孩子最爱抢着当小鲸鱼讲师。",
+        "parentHookEn": "Honors an older sibling's wish for Mom's attention with ten protected minutes; kids love leading the blue-whale dive together.",
+        "refrainZh": "噗！十分钟潜进大海，只听你讲故事！",
+        "refrainEn": "Splash! Ten minutes under the sea—just you and me!",
+    },
+}
+
+
+class OutlinePages(list):
+    """List of outline pages carrying optional parentHook/refrain metadata while staying list-compatible."""
+
+    def __init__(self, pages, *, title="", parent_hook="", refrain=""):
+        super().__init__(pages)
+        self.title = title or ""
+        self.parent_hook = parent_hook or ""
+        self.refrain = refrain or ""
+
+    def to_dict(self):
+        pages = list(self)
+        data = {"title": self.title, "beats": pages, "pages": pages}
+        if self.parent_hook:
+            data["parentHook"] = self.parent_hook
+        if self.refrain:
+            data["refrain"] = self.refrain
+        return data
+
+
+def outline_meta(brief):
+    template = brief.get("template") if isinstance(brief, dict) else None
+    hooks = SCENE_HOOKS.get(template)
+    if not hooks:
+        return {}
+    english = brief.get("language") == "en"
+    return {
+        "parentHook": hooks["parentHookEn" if english else "parentHookZh"],
+        "refrain": hooks["refrainEn" if english else "refrainZh"],
+    }
+
+
+def outline_bundle(brief):
+    result = outline(brief)
+    return result.to_dict() if isinstance(result, OutlinePages) else {
+        "title": selected_idea(brief)["en" if brief["language"] == "en" else "zh"],
+        "beats": list(result),
+        "pages": list(result),
+        **outline_meta(brief),
+    }
+
+
 
 def selected_companion(brief):
     explicit = brief.get("companion")
@@ -362,7 +455,13 @@ def outline(brief):
         pages.append(text)
         if separate:
             pages.append(detail)
-    return pages
+    meta = outline_meta(brief)
+    return OutlinePages(
+        pages,
+        title=selected_idea(brief)["en" if english else "zh"],
+        parent_hook=meta.get("parentHook", ""),
+        refrain=meta.get("refrain", ""),
+    )
 
 
 def sprites(child, layers):

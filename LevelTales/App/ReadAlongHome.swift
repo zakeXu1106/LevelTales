@@ -40,7 +40,7 @@ struct ReadAlongHome<Parent: View>: View {
     @State private var activeSample: CottageSample?
     @State private var creationTopic: String?
     @State private var pendingCreationTopic: String?
-    @ScaledMetric(relativeTo: .body) private var bannerHeight: CGFloat = 210
+    @ScaledMetric(relativeTo: .body) private var bannerHeight: CGFloat = 236
 
     private let ink = SproutTheme.day.ink
     private let muted = SproutTheme.day.secondary
@@ -478,8 +478,16 @@ struct ReadAlongHome<Parent: View>: View {
                             .font(.headline)
                             .foregroundStyle(ink)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        if !book.hook.isEmpty {
+                            Text(book.hook)
+                                .font(.caption)
+                                .foregroundStyle(ink.opacity(0.8))
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text("16 页 · \(book.featuredTime) · \(book.featuredVoice)")
-                            .font(.caption)
+                            .font(.caption2)
                             .foregroundStyle(muted)
                             .lineLimit(1)
                     }

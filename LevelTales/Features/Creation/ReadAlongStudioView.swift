@@ -15,8 +15,8 @@ private struct ReadAlongArchiveEntry: Decodable, Identifiable {
     let pageCount: Int
 }
 
-private struct ReadAlongStoryJob: Decodable, Identifiable {
-    struct Brief: Decodable {
+struct ReadAlongStoryJob: Decodable, Identifiable {
+    struct Brief: Decodable, Sendable {
         let portrait: Int?
         let portraitID: String?
         let layers: [String]?
@@ -77,7 +77,7 @@ private struct ReadAlongStoryJob: Decodable, Identifiable {
     var running: Bool { ["queued_text", "writing", "queued_art", "drawing", "preparing_audio", "audio"].contains(state) }
 }
 
-private struct ReadAlongOutline: Decodable, Identifiable {
+struct ReadAlongOutline: Decodable, Identifiable, Sendable {
     let id: String
     let brief: ReadAlongStoryJob.Brief
     let pages: [String]
@@ -86,6 +86,8 @@ private struct ReadAlongOutline: Decodable, Identifiable {
     let error: String?
     let storyId: String?
     let history: [[String]]?
+    let parentHook: String?
+    let refrain: String?
 
     var running: Bool { ["queued", "running"].contains(state) }
 }
@@ -367,6 +369,7 @@ struct ReadAlongStudioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(entry.brief.theme).font(.title2.bold())
+                StoryHookHighlightCard(parentHook: entry.parentHook, refrain: entry.refrain)
                 if entry.brief.moonEdition == true {
                     Text("16 页定稿 · 使用 2 个名额。先审首图，再制作其余插画。制作完成后整本确认一次。")
                 }
@@ -2952,6 +2955,61 @@ struct StoryOutlineSummary: View {
                     Text(pages[i]).fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).modifier(SproutCard())
+        }
+    }
+}
+
+struct StoryHookHighlightCard: View {
+    let parentHook: String?
+    let refrain: String?
+
+    private var trimmedHook: String? {
+        guard let value = parentHook?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    private var trimmedRefrain: String? {
+        guard let value = refrain?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    var body: some View {
+        if trimmedHook != nil || trimmedRefrain != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("今晚共读看点", systemImage: "sparkles")
+                    .font(.caption.bold())
+                    .foregroundStyle(SproutTheme.day.accent)
+                if let hook = trimmedHook {
+                    Text(hook)
+                        .font(.subheadline)
+                        .foregroundStyle(SproutTheme.day.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let refrain = trimmedRefrain {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("全书互动口号")
+                            .font(.caption2.bold())
+                            .foregroundStyle(SproutTheme.day.secondary)
+                        Label(refrain, systemImage: "quote.bubble.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SproutTheme.day.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(SproutTheme.day.mint, in: Capsule())
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(SproutTheme.day.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(SproutTheme.day.outline)
+            )
+            .accessibilityElement(children: .combine)
         }
     }
 }
