@@ -65,61 +65,77 @@ COMPANIONS = {
         "id": "bunnyPal",
         "zh": "月光兔",
         "en": "Moonlight Bunny",
-        "traitZh": "温柔细心、喜欢轻声安慰人",
-        "traitEn": "gentle, attentive, and soothing with soft words",
+        "traitZh": "温柔细心、爱轻声安慰人，但一害羞两只长耳朵就会偷偷打结",
+        "traitEn": "gentle and soothing, yet shyly knots its two long ears when flustered",
+        "quirkZh": "害羞或突然被夸时，两只长耳朵会悄悄打个蝴蝶结，要深吸一口气才解开",
+        "quirkEn": "ties its two long ears into a tiny knot whenever shy, untying them after a deep breath",
+        "catchphraseZh": "耳朵打结啦，呼——慢一点就好。",
+        "catchphraseEn": "Ears in a knot—breathe slow, we got this.",
         "appearance": "white plush bunny holding a crescent moon",
         "keywords": ("月光兔", "小兔", "兔子", "moonlight bunny", "bunny"),
-        "openZh": "月光兔轻轻靠过来，温柔地陪着。",
-        "openEn": "Moonlight Bunny stayed softly close.",
-        "midZh": "月光兔贴贴耳朵，轻声安抚着。",
-        "midEn": "Moonlight Bunny gave a soft nudge.",
-        "endZh": "月光兔笑着点点头，一起分享温暖。",
-        "endEn": "Moonlight Bunny smiled warmly too.",
+        "openZh": "月光兔害羞得耳朵打结，轻声说：“慢一点就好。”",
+        "openEn": "Moonlight Bunny knotted its ears shyly.",
+        "midZh": "月光兔深吸一口气解开耳朵结，轻轻贴过来打气。",
+        "midEn": "Moonlight Bunny untied its ears to cheer.",
+        "endZh": "月光兔笑着晃晃长耳朵：“慢一点，真的行！”",
+        "endEn": "Moonlight Bunny wiggled its ears with joy.",
     },
     "turtle": {
         "id": "turtle",
         "zh": "小乌龟",
         "en": "Little Turtle",
-        "traitZh": "沉稳耐心、一步一步不着急",
-        "traitEn": "calm, patient, and steady one step at a time",
+        "traitZh": "沉稳耐心、爱当节奏小队长，出发前总要扶正花朵壳数三下",
+        "traitEn": "calm and patient, always straightening its flower shell and counting to three before moving",
+        "quirkZh": "每次出发前都要认真扶正花朵壳，笃定地数“一、二、三，稳稳走”",
+        "quirkEn": "straightens its flower shell and counts one-two-three before every big step",
+        "catchphraseZh": "扶正壳，一、二、三，稳稳走！",
+        "catchphraseEn": "Shell straight—one, two, three, steady!",
         "appearance": "green plush turtle with flower shell",
         "keywords": ("小乌龟", "乌龟", "little turtle", "turtle"),
-        "openZh": "小乌龟不慌不忙地跟在身旁。",
-        "openEn": "Little Turtle walked calmly beside.",
-        "midZh": "小乌龟点点头，一步一步慢慢来。",
-        "midEn": "Little Turtle nodded, slow and steady.",
-        "endZh": "小乌龟稳稳地拍拍壳，替大家高兴。",
-        "endEn": "Little Turtle beamed with quiet pride.",
+        "openZh": "小乌龟扶正花朵壳，认真数：“一、二、三，稳稳走！”",
+        "openEn": "Little Turtle fixed its shell. One, two, go!",
+        "midZh": "小乌龟拍拍花朵壳，一二三稳稳带路。",
+        "midEn": "Little Turtle counted to three, steady.",
+        "endZh": "小乌龟得意地扶正壳：“一二三，我们做到啦！”",
+        "endEn": "Little Turtle tapped its shell with pride.",
     },
     "bear": {
         "id": "bear",
         "zh": "勇气小熊",
         "en": "Brave Bear",
-        "traitZh": "温暖勇敢、总在需要时给人打气",
-        "traitEn": "warm, brave, and encouraging whenever things feel scary",
+        "traitZh": "爱当大英雄、其实最怕挠痒痒，一紧张就忍不住扶红领结",
+        "traitEn": "acts like a big hero yet is super ticklish and straightens its red bow whenever nervous",
+        "quirkZh": "嘴上说着我最勇敢，其实最怕挠痒痒，一紧张就会偷偷扶正胸口的红领结",
+        "quirkEn": "claims to be fearless yet is super ticklish and fiddles with its red bow when nervous",
+        "catchphraseZh": "扶好红领结，呼——勇敢开工！",
+        "catchphraseEn": "Red bow straight—brave mode on!",
         "appearance": "tan plush teddy bear with red bow",
         "keywords": ("勇气小熊", "小熊", "brave bear", "bear", "teddy"),
-        "openZh": "勇气小熊挺起胸膛，稳稳陪在身边。",
-        "openEn": "Brave Bear stood ready right beside.",
-        "midZh": "勇气小熊挥挥爪子，暖暖地打气。",
-        "midEn": "Brave Bear waved a paw to cheer.",
-        "endZh": "勇气小熊张开双臂，送上一个大抱抱。",
-        "endEn": "Brave Bear shared a big brave hug.",
+        "openZh": "勇气小熊扶了扶红领结：“别挠痒痒，我最勇敢！”",
+        "openEn": "Brave Bear fixed its red bow. No tickles!",
+        "midZh": "勇气小熊捂着怕痒的肚子，扶正领结打气。",
+        "midEn": "Brave Bear held its bow and cheered loudly.",
+        "endZh": "勇气小熊挺起红领结：“呼——今天也超勇敢！”",
+        "endEn": "Brave Bear beamed and gave a brave hug.",
     },
     "bird": {
         "id": "bird",
         "zh": "小黄鸟",
         "en": "Little Yellow Bird",
-        "traitZh": "活泼好奇、爱唱歌逗人开心",
-        "traitEn": "cheerful, curious, and playful with little songs",
+        "traitZh": "活泼好奇、爱抢拍报数，偏偏每次数数都老跳过“3”",
+        "traitEn": "bouncy and curious, loves jumping the beat and always skips the number three when counting",
+        "quirkZh": "一兴奋就抢拍啾啾报数，每次数“一、二、四！”老把“三”漏掉，还要孩子帮忙补上",
+        "quirkEn": "gets excited and counts one-two-four, always skipping three for the child to fix",
+        "catchphraseZh": "一、二、四！哎呀，三去哪儿啦？",
+        "catchphraseEn": "One, two, four! Oops, where is three?",
         "appearance": "yellow plush chick with flower and bow",
         "keywords": ("小黄鸟", "小鸟", "小黄鸡", "little yellow bird", "yellow bird", "bird", "chick"),
-        "openZh": "小黄鸟拍拍翅膀，好奇地跟着出发。",
-        "openEn": "Little Yellow Bird hopped along.",
-        "midZh": "小黄鸟啾啾唱起轻快的歌，逗人开心。",
-        "midEn": "Little Yellow Bird sang a happy note.",
-        "endZh": "小黄鸟绕着飞了一圈，欢快地鼓掌。",
-        "endEn": "Little Yellow Bird chirped with joy.",
+        "openZh": "小黄鸟抢拍喊：“一、二、四！哎呀，漏了三！”",
+        "openEn": "Little Yellow Bird sang: one, two, four!",
+        "midZh": "小黄鸟歪头数一二四，等你帮忙补上三。",
+        "midEn": "Little Yellow Bird skipped three again!",
+        "endZh": "小黄鸟扑棱翅膀：“一、二、三！这次数对啦！”",
+        "endEn": "Little Yellow Bird chirped: one, two, three!",
     },
 }
 
@@ -145,14 +161,49 @@ SCENE_ATTIRE = {
 DEFAULT_ATTIRE = "comfortable, scene-appropriate everyday children's clothes"
 
 INTEREST_PROPS = {
-    "恐龙": ("桌上摆着一只绿色小恐龙玩具。", "A little toy dinosaur waited nearby."),
-    "太空": ("手边放着一本画满太空星球的绘本。", "A space planet book lay nearby."),
-    "火车": ("地板上停着一列彩色小火车。", "A colorful toy train waited nearby."),
-    "动物": ("桌角摆着几个木头小动物积木。", "Wooden animal blocks sat nearby."),
-    "海洋": ("窗边放着一只装满海洋贝壳的小瓶子。", "A jar of ocean shells sat nearby."),
-    "魔法": ("小手正拿着一根会发光的魔法棒。", "A little magic wand glowed nearby."),
-    "森林": ("墙上挂着一幅绿油油的森林小画。", "A small forest picture hung nearby."),
-    "彩虹": ("窗台折出一道小小的彩虹光斑。", "A tiny rainbow shone on the wall."),
+    "恐龙": ("小恐龙举起小红旗喊：“出发当小队长！”", "A tiny dinosaur waved a flag: lead the way!"),
+    "太空": ("太空小飞船滴滴响，邀你一起去探险。", "A little space rocket beeped: ready to zoom?"),
+    "火车": ("彩色小火车鸣笛呜呜：“请小司机上车！”", "A colorful train tooted: all aboard, driver!"),
+    "动物": ("木头小动物排成一队，探头想跟着凑热闹。", "Wooden animals lined up to join the fun."),
+    "海洋": ("海洋贝壳瓶里咕噜响，像在悄悄传暗号。", "An ocean shell jar hummed a secret signal."),
+    "魔法": ("发光魔法棒咻地闪一下，等你说出咒语。", "A glowing magic wand zapped: say the spell!"),
+    "森林": ("森林树叶沙沙挥手，邀你去找小秘密。", "Forest leaves rustled for a tiny quest."),
+    "彩虹": ("彩虹光斑跳到墙上，眨着眼带头往前跑。", "A rainbow beam hopped across the wall ahead."),
+}
+
+INTEREST_CALLBACKS = {
+    "恐龙": (
+        ("小恐龙摇摇尾巴，帮忙探路又报站。", "The little dinosaur scouted ahead for us."),
+        ("小恐龙敲敲小旗子，为今天的冒险喝彩。", "The little dinosaur waved its flag in cheer."),
+    ),
+    "太空": (
+        ("太空小雷达转呀转，指出了闪亮的新方向。", "The space radar spun and showed the way."),
+        ("太空小飞船闪起星星灯，宣布任务成功。", "The space rocket lit up tiny stars of joy."),
+    ),
+    "火车": (
+        ("小火车咔嚓咔嚓转个弯，稳稳拉着往前。", "The toy train chugged round the bend."),
+        ("小火车叮的一声进站，车厢装满开心。", "The toy train dinged into the happy station."),
+    ),
+    "动物": (
+        ("小动物们嘀嘀咕咕出主意，陪着试了一回。", "The little animals whispered a clever plan."),
+        ("小动物们排排坐好，一起鼓起小掌声。", "The wooden animals clapped in a cozy row."),
+    ),
+    "海洋": (
+        ("海浪贝壳闪了闪微光，提醒大家深呼吸。", "The ocean shell glowed to say breathe slow."),
+        ("海洋贝壳哼起轻快浪花歌，庆祝过关啦。", "The ocean shell hummed a cheerful wave song."),
+    ),
+    "魔法": (
+        ("魔法棒轻轻一点，变出一串金色小星光。", "The magic wand tapped and sparked gold dust."),
+        ("魔法棒转了个圆圈，把好运留在身边。", "The magic wand twirled a bright happy ring."),
+    ),
+    "森林": (
+        ("森林里飘来一片小绿叶，帮忙指了指前头。", "A green forest leaf drifted to point ahead."),
+        ("森林树叶哗啦啦鼓掌，风里满是清香。", "Forest leaves clapped in the gentle breeze."),
+    ),
+    "彩虹": (
+        ("彩虹光斑晃出七种颜色，照亮了新办法。", "The rainbow glow lit up a brand-new idea."),
+        ("彩虹光斑搭起一座小桥，暖暖落在手心里。", "The rainbow beam arched softly into a smile."),
+    ),
 }
 
 
@@ -175,6 +226,8 @@ def companion_profile(brief):
         "nameZh": item["zh"],
         "nameEn": item["en"],
         "personality": item["traitEn"] if english else item["traitZh"],
+        "quirk": item["quirkEn"] if english else item["quirkZh"],
+        "catchphrase": item["catchphraseEn"] if english else item["catchphraseZh"],
         "appearance": item["appearance"],
     }
 
@@ -272,9 +325,17 @@ def outline(brief):
         detail = bridges[i].replace("@", name)
         if brief.get("idea") and not separate:
             text += (" " if english else "") + detail
-        if tags and i == 0:
-            prop_zh, prop_en = INTEREST_PROPS[tags[0]]
-            text += (" " + prop_en) if english else prop_zh
+        if tags:
+            if i == 0:
+                prop_zh, prop_en = INTEREST_PROPS[tags[0]]
+                text += (" " + prop_en) if english else prop_zh
+            elif i == 3:
+                mid_tag = tags[1] if len(tags) > 1 else tags[0]
+                cb_zh, cb_en = INTEREST_CALLBACKS[mid_tag][0]
+                text += (" " + cb_en) if english else cb_zh
+            elif i == 6:
+                cb_zh, cb_en = INTEREST_CALLBACKS[tags[0]][1]
+                text += (" " + cb_en) if english else cb_zh
         if comp:
             if i == 0:
                 if motif % 6:
@@ -379,7 +440,32 @@ def _render(version, child, layers):
     return data.getvalue()
 
 
-def scene(brief, page, pages):
+def _page_text(item):
+    if isinstance(item, dict):
+        return str(item.get("text") or "")
+    return str(item or "")
+
+
+def _page_visual_action(brief, page, item, explicit=None):
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    if isinstance(item, dict):
+        action = item.get("visualAction") or item.get("visual_action")
+        if isinstance(action, str) and action.strip():
+            return action.strip()
+    actions = brief.get("visualActions") if isinstance(brief, dict) else None
+    if isinstance(actions, list) and 1 <= page <= len(actions):
+        candidate = actions[page - 1]
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
+def scene(brief, page, pages, visual_action=None):
+    current_item = pages[page - 1]
+    current_text = _page_text(current_item)
+    previous_text = _page_text(pages[page - 2]) if page > 1 else ""
+    resolved_action = _page_visual_action(brief, page, current_item, visual_action)
     rule = ""
     if brief["template"] == "trip" and page > len(pages) // 2:
         rule = "Father is away. Never show him in this room, even if mentioned."
@@ -389,10 +475,10 @@ def scene(brief, page, pages):
     companion = "none"
     if friend:
         comp = COMPANIONS[friend]
-        page_lower = pages[page - 1].lower()
+        combined_lower = (current_text + " " + (resolved_action or "")).lower()
         mention_words = ("伙伴", "玩偶", "玩具", "plush", "companion") + comp["keywords"]
         companion = "required" if page in (1, len(pages)) or any(
-            word in page_lower for word in mention_words
+            word in combined_lower for word in mention_words
         ) else "optional"
         rule += (f" Keep the selected companion ({comp['en']}: {comp['appearance']}) "
                  "consistent with the reference image whenever it appears in the scene.")
@@ -405,10 +491,12 @@ def scene(brief, page, pages):
         "look": "match reference" if brief.get("portraitID") or friend else looks[brief["portrait"]],
         "companion": companion_profile(brief),
         "page": page,
-        "requiredScene": pages[page - 1],
+        "requiredScene": resolved_action or current_text,
         "rule": rule.strip(),
-        "previousContextOnly": pages[page - 2] if page > 1 else "",
+        "previousContextOnly": previous_text,
     }
+    if resolved_action:
+        payload["storyText"] = current_text
     if brief.get("moonEdition"):
         board = MOON_BOARD[page - 1]
         payload.update(board)

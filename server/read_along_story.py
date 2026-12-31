@@ -8,7 +8,7 @@ from collections import Counter
 
 from . import family_story, core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
 from .provider import ProviderError, quality_check
-from .story_provider import MAX_IMAGE, configured_provider
+from .story_provider import MAX_IMAGE, configured_provider, normalize_written_story
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS read_along_story (
@@ -121,6 +121,37 @@ def _validate_text(rows, brief, title):
     texts = [page["text"] for page in checked["pages"]]
     _check_family_language([checked["title"], *texts])
     return checked["title"], texts
+
+
+_GENERATED_META_KEYS = ("visualActions", "interactionCues", "refrain")
+
+
+def _strip_generated_meta(brief_json):
+    data = json.loads(brief_json) if isinstance(brief_json, str) else dict(brief_json)
+    for key in _GENERATED_META_KEYS:
+        data.pop(key, None)
+    return data
+
+
+def _extract_story_meta(raw, page_count):
+    meta = {}
+    for field, limit in (("visualActions", 280), ("interactionCues", 160)):
+        values = raw.get(field)
+        if isinstance(values, list) and len(values) == page_count:
+            cleaned = []
+            for item in values:
+                text = item.strip()[:limit] if isinstance(item, str) else ""
+                if text:
+                    core._safety(text)
+                cleaned.append(text)
+            if any(cleaned):
+                meta[field] = cleaned
+    refrain = raw.get("refrain")
+    if isinstance(refrain, str) and refrain.strip():
+        clean_refrain = refrain.strip()[:120]
+        core._safety(clean_refrain)
+        meta["refrain"] = clean_refrain
+    return meta
 
 
 def _owned(db, actor, identifier):
@@ -504,8 +535,10 @@ def restart_story(db, actor, row, body):
     db.execute("DELETE FROM read_along_art WHERE story=?", (identifier,))
     db.execute("DELETE FROM family_art_attempt WHERE story=?", (identifier,))
     db.execute("INSERT INTO read_along_story_restart VALUES (?,?)", (identifier, request))
-    db.execute("""UPDATE read_along_story SET state='queued_text',title=NULL,anchor=NULL,pages=NULL,
-                  error=NULL,failed_stage=NULL,lease=NULL,due=NULL WHERE id=?""", (identifier,))
+    clean_brief = _strip_generated_meta(row["brief"])
+    db.execute("""UPDATE read_along_story SET state='queued_text',brief=?,title=NULL,anchor=NULL,pages=NULL,
+                  error=NULL,failed_stage=NULL,lease=NULL,due=NULL WHERE id=?""",
+               (json.dumps(clean_brief, ensure_ascii=False, sort_keys=True), identifier))
 
 
 def handle(db, actor, method, path, body):
@@ -580,7 +613,7 @@ def handle(db, actor, method, path, body):
         existing = db.execute("SELECT * FROM read_along_story WHERE member=? AND request=?",
                               (actor["member"], request)).fetchone()
         if existing:
-            if existing["brief"] != brief:
+            if _strip_generated_meta(existing["brief"]) != _strip_generated_meta(brief):
                 raise core.APIError(409, "idempotency_conflict")
             return 200, _status(db, existing)
         identifier = core.new_id()
@@ -658,14 +691,18 @@ def handle(db, actor, method, path, body):
         db.execute("DELETE FROM read_along_redraw WHERE story=?", (identifier,))
         _change_review(db, identifier)
         original = json.loads(row["pages"])
-        title, pages = _validate_text(body.get("pages"), json.loads(row["brief"]), body.get("title", row["title"]))
-        template = "template" in json.loads(row["brief"])
+        brief_data = json.loads(row["brief"])
+        title, pages = _validate_text(body.get("pages"), brief_data, body.get("title", row["title"]))
+        template = "template" in brief_data
         keep_art = state == "review_art" and body.get("keepArt") is True and not template
+        visual_actions = brief_data.get("visualActions") if isinstance(brief_data.get("visualActions"), list) else None
         if keep_art:
             for index, (before, after) in enumerate(zip(original, pages), 1):
                 if before != after:
                     db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,0,'text_edited')",
                                (identifier, index))
+                    if visual_actions and index <= len(visual_actions):
+                        visual_actions[index - 1] = ""
         else:
             if template:
                 changed = {n for n, (before, after) in enumerate(zip(original, pages), 1) if before != after}
@@ -678,8 +715,16 @@ def handle(db, actor, method, path, body):
                 if before != after:
                     db.execute("DELETE FROM read_along_art WHERE story=? AND page=?", (identifier, index))
                     db.execute("DELETE FROM story_art_review WHERE story=? AND page=? AND candidate=0", (identifier, index))
-        db.execute("UPDATE read_along_story SET state=?,title=?,pages=? WHERE id=?",
-                   (state if keep_art else "review_text", title, json.dumps(pages, ensure_ascii=False), identifier))
+                    if visual_actions and index <= len(visual_actions):
+                        visual_actions[index - 1] = ""
+        if visual_actions is not None:
+            if any(visual_actions):
+                brief_data["visualActions"] = visual_actions
+            else:
+                brief_data.pop("visualActions", None)
+        db.execute("UPDATE read_along_story SET state=?,title=?,pages=?,brief=? WHERE id=?",
+                   (state if keep_art else "review_text", title, json.dumps(pages, ensure_ascii=False),
+                    json.dumps(brief_data, ensure_ascii=False), identifier))
     elif action == "illustrate" and state == "review_text":
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
     elif action == "redraw" and state == "review_art" and page and 1 <= int(page) <= len(json.loads(row["pages"])):
@@ -883,7 +928,14 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
         if brief.get("portraitID"):
             return family_story.portrait(db, row, brief["portraitID"])["image"]
         return family_story.story_reference(brief)
-    scene = family_story.scene(brief, index, pages)
+    visual_actions = brief.get("visualActions") if isinstance(brief.get("visualActions"), list) else []
+
+    def page_visual(page_no):
+        if 1 <= page_no <= len(visual_actions) and isinstance(visual_actions[page_no - 1], str):
+            return visual_actions[page_no - 1].strip() or None
+        return None
+
+    scene = family_story.scene(brief, index, pages, visual_action=page_visual(index))
     correction = "identity and action"
     first = db.execute("SELECT image FROM read_along_art WHERE story=? AND page=1",
                        (row["id"],)).fetchone() if index > 1 else None
@@ -928,7 +980,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
             if len(batch) == len(pages):
                 def inspect_sheet():
                     sheet = family_story.contact_sheet([batch[n] for n in sorted(batch)])
-                    panels = [json.loads(family_story.scene(brief, n, pages)) for n in sorted(batch)]
+                    panels = [json.loads(family_story.scene(brief, n, pages, visual_action=page_visual(n))) for n in sorted(batch)]
                     criteria = json.dumps({
                         "review": "Check every panel in reading order, four per row. Same child identity, "
                                   "consistent companion when present, scene-appropriate clothing, "
@@ -969,7 +1021,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                                     db.execute("INSERT INTO family_art_attempt VALUES (?,?,?,?)",
                                                (row["id"], target, "repair", core.now()))
                         if can_repair:
-                            target_scene = family_story.scene(brief, target, pages)
+                            target_scene = family_story.scene(brief, target, pages, visual_action=page_visual(target))
                             target_sample = first["image"] if target > 1 and first else None
                             repair_focus = sheet_reason if sheet_reason in (
                                 "style", "scene", "identity", "companion", "anatomy", "continuity", "action"
@@ -1056,9 +1108,13 @@ def worker(db, provider=None):
                 raw = engine.write(brief)
             if not isinstance(raw, dict):
                 raise core.APIError(422, "invalid_story_format")
+            raw = normalize_written_story(raw)
             title, texts = _validate_text(raw.get("pages"), brief, raw.get("title"))
             anchor = core._string(raw, "anchor", 280)
             core._safety(anchor)
+            story_meta = _extract_story_meta(raw, len(texts))
+            updated_brief = _strip_generated_meta(brief)
+            updated_brief.update(story_meta)
         elif index is not None:
             repaired_pages, sheet_notes = {}, {}
             if "template" in brief:
@@ -1084,9 +1140,10 @@ def worker(db, provider=None):
                         db.execute("INSERT OR REPLACE INTO story_art_review VALUES (?,?,?,?)",
                                    (identifier, flagged_page, int(bool(redraw)), flagged_note))
                 if writing:
-                    db.execute("""UPDATE read_along_story SET state=?,title=?,pages=?,anchor=?,
+                    db.execute("""UPDATE read_along_story SET state=?,brief=?,title=?,pages=?,anchor=?,
                                   lease=NULL,due=NULL WHERE id=?""",
                                ("queued_art" if brief.get("outline") else "review_text",
+                                json.dumps(updated_brief, ensure_ascii=False, sort_keys=True),
                                 title, json.dumps(texts, ensure_ascii=False), anchor, identifier))
                 elif redraw:
                     db.execute("UPDATE read_along_redraw SET image=? WHERE story=?", (image, identifier))

@@ -28,41 +28,100 @@ struct PreviewStory {
     static let companions: [Companion] = [
         Companion(
             id: "bunnyPal", zhName: "月光兔", enName: "Moon Bunny",
-            zhOpening: "月光兔竖起长耳朵，抱着小月亮跳出来，陪@一起出发。",
-            zhMiddle: "月光兔把小月亮举高一点，温柔地替@照亮前路。",
-            zhClosing: "月光兔轻轻蹭了蹭@的手背，把今晚的勇气收进月光口袋。",
-            enOpening: "Moon Bunny perked up its long ears, hugged a little moon, and hopped beside @. ",
-            enMiddle: " Moon Bunny lifted its little moon to light the way for @.",
-            enClosing: " Moon Bunny nuzzled @'s hand and tucked tonight's courage into its moon pocket."
+            zhOpening: "月光兔一紧张两只长耳朵差点打成蝴蝶结，它赶紧抱紧小月亮跳到@身边，小声说：“我们一起出发吧！”",
+            zhMiddle: "月光兔害羞得把长耳朵轻轻绕了个结，又把小月亮举高高，偷偷给@照亮前方的路。",
+            zhClosing: "月光兔解开打结的长耳朵蹭了蹭@的手背，笑眯眯地把今晚的勇气收进月光口袋。",
+            enOpening: "Moon Bunny's long ears nearly tied themselves in a shy knot as it hugged a little moon and hopped beside @. ",
+            enMiddle: " Moon Bunny twisted its shy ears into a tiny bow, then lifted its little moon high to light the way for @.",
+            enClosing: " Moon Bunny untied its floppy ears, nuzzled @'s hand, and tucked tonight's courage into its moon pocket."
         ),
         Companion(
             id: "turtle", zhName: "小乌龟", enName: "Little Turtle",
-            zhOpening: "小乌龟背着小花壳慢慢爬过来，点点头说：“别着急，我陪@一步一步来。”",
-            zhMiddle: "小乌龟拍拍花朵壳，稳稳当当地给@打气。",
-            zhClosing: "小乌龟探出小脑袋朝@笑，慢慢走也能走到终点。",
-            enOpening: "Little Turtle ambled over with its flower shell. 'No rush, @, one step at a time.' ",
-            enMiddle: " Little Turtle tapped its flower shell to cheer @ on.",
-            enClosing: " Little Turtle smiled at @: slow and steady gets you there."
+            zhOpening: "小乌龟先认真扶正背上的花朵壳，慢悠悠数完“一、二、三”，才点点头说：“别着急，我陪@一步一步来。”",
+            zhMiddle: "小乌龟赶紧扶正歪了一点的花朵壳，稳稳数了三下，拍着壳给@打气：“慢一点也没关系！”",
+            zhClosing: "小乌龟扶正花朵壳又数了三下，探出小脑袋朝@笑：慢慢走，也能稳稳走到终点。",
+            enOpening: "Little Turtle straightened its flower shell, counted 'one, two, three,' and ambled over. 'No rush, @, one step at a time.' ",
+            enMiddle: " Little Turtle adjusted its flower shell, counted to three, and tapped it to cheer @ on.",
+            enClosing: " Little Turtle straightened its flower shell one last time and smiled at @: slow and steady gets you there."
         ),
         Companion(
             id: "bear", zhName: "勇气小熊", enName: "Brave Bear",
-            zhOpening: "勇气小熊整了整红领结，张开毛茸茸的胳膊给@一个大拥抱。",
-            zhMiddle: "勇气小熊紧紧拉住@的衣角，小声说：“我们一起试试看！”",
-            zhClosing: "勇气小熊高兴地和@击了个掌，红领结晃呀晃。",
-            enOpening: "Brave Bear straightened its red bow and gave @ a big fuzzy hug. ",
-            enMiddle: " Brave Bear held onto @'s sleeve and whispered, 'Let's try together!'",
-            enClosing: " Brave Bear gave @ a proud high-five as its red bow bobbed."
+            zhOpening: "勇气小熊其实也有点小紧张，它先偷偷扶正胸前的红领结，再张开毛茸茸的胳膊给@一个大拥抱。",
+            zhMiddle: "勇气小熊摸了摸微微发抖的小肚皮，赶紧把红领结扶正，拉住@的衣角说：“深呼吸，我们一起试试看！”",
+            zhClosing: "勇气小熊得意地扶正歪掉的红领结，高兴地和@击了个掌：“原来我们比想象中更勇敢！”",
+            enOpening: "Brave Bear felt a tiny flutter too, so it straightened its red bow first and gave @ a big fuzzy hug. ",
+            enMiddle: " Brave Bear straightened its red bow twice, held onto @'s sleeve, and whispered, 'Let's try together!'",
+            enClosing: " Brave Bear straightened its crooked red bow and gave @ a proud high-five!"
         ),
         Companion(
             id: "bird", zhName: "小黄鸟", enName: "Little Chick",
-            zhOpening: "小黄鸟扑棱着翅膀落在@肩头，叽叽喳喳唱起加油歌。",
-            zhMiddle: "小黄鸟在半空转了个小圈，叽叽叫着提醒@别害怕。",
-            zhClosing: "小黄鸟啾啾唱完最后一节，轻轻蹭了蹭@的脸颊。",
-            enOpening: "Little Chick fluttered onto @'s shoulder and chirped a cheerful song. ",
-            enMiddle: " Little Chick twirled in the air and chirped a bright reminder for @.",
-            enClosing: " Little Chick sang one last happy chirp and brushed @'s cheek."
+            zhOpening: "小黄鸟扑棱着翅膀抢先落在@肩头，急急忙忙起拍：“一、二、四——哎呀又跳过三啦！不管啦，加油出发！”",
+            zhMiddle: "小黄鸟在半空转了个圈，抢拍喊起口号：“一、二、四，@别害怕，跳过三也能稳稳向前！”",
+            zhClosing: "小黄鸟拍着翅膀唱完庆功歌：“一、二、四，耶！”它不好意思地蹭蹭@的脸颊，小声补了一句：“三！”",
+            enOpening: "Little Chick fluttered onto @'s shoulder and jumped the beat: 'One, two, four—oops, skipped three again! Let's go!' ",
+            enMiddle: " Little Chick twirled in the air and chirped ahead of the beat: 'One, two, four—you've got this, @!'",
+            enClosing: " Little Chick cheered 'One, two, four, hooray!' then blushed, brushed @'s cheek, and whispered, 'Three!'"
         )
     ]
+
+    private static let playfulScripts: [String: [String]] = {
+        guard let file = ReadAlongBook.media("Family/playful.json"),
+              let data = try? Data(contentsOf: file),
+              let scripts = try? JSONDecoder().decode([String: [String]].self, from: data)
+        else { return [:] }
+        return scripts
+    }()
+
+    private static func selectedPlayfulIndices(for count: Int, total: Int) -> [Int] {
+        guard total > 0, count > 0 else { return [] }
+        if count >= total { return Array(0..<total) }
+        if total == 16 {
+            switch count {
+            case 8: return [0, 1, 2, 5, 8, 11, 13, 15]
+            case 12: return [0, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 15]
+            default: break
+            }
+        }
+        if count == 1 { return [0] }
+        return (0..<count).map { step in
+            step * (total - 1) / (count - 1)
+        }
+    }
+
+    private static func renderPlayfulLine(_ raw: String, scenarioID: String, hero: String, portrait: Int) -> String {
+        let other = portrait == 1 ? "芽芽" : "桃桃"
+        let friend = hero == other ? "小伙伴" : other
+        let gendered = scenarioID == "baby" && portrait != 1
+            ? raw.replacingOccurrences(of: "她", with: "他")
+            : raw
+        return gendered
+            .replacingOccurrences(of: "{friend}", with: friend)
+            .replacingOccurrences(of: "{child}", with: hero)
+            .replacingOccurrences(of: "小贴纸", with: "小圆钮")
+    }
+
+    private static func outlineSummary(for line: String) -> String {
+        let terminators: Set<Character> = ["。", "！", "？"]
+        var inQuote = false
+        var count = 0
+        var previous: Character?
+        for index in line.indices {
+            let ch = line[index]
+            count += 1
+            if ch == "“" {
+                inQuote = true
+            } else if ch == "”" {
+                inQuote = false
+                if let previous, terminators.contains(previous), count >= 6 {
+                    return String(line[...index])
+                }
+            } else if terminators.contains(ch), !inQuote, count >= 6 {
+                return String(line[...index])
+            }
+            previous = ch
+        }
+        return line
+    }
 
     static func companion(for id: String?, variant: Int = 0) -> Companion {
         let start = id.flatMap { target in companions.firstIndex { $0.id == target } } ?? 0
@@ -74,40 +133,40 @@ struct PreviewStory {
         switch interest {
         case "恐龙":
             return english
-                ? " \(hero) brought along a favorite little dinosaur toy to share the adventure."
-                : "\(hero)还带着最喜欢的恐龙小玩具，一路上和它说说悄悄话。"
+                ? " \(hero) held up a favorite dinosaur toy as a tiny scout, peeking ahead to check if the coast was clear."
+                : "\(hero)把最喜欢的恐龙小玩具举到眼前当探路员，小恐龙张着圆圆的小嘴，好像在替前面探听动静。"
         case "太空":
             return english
-                ? " \(hero) held a tiny space rocket toy, ready to zoom among the stars."
-                : "\(hero)轻轻摸了摸手里的小火箭玩具，假装正准备飞向闪亮的太空。"
+                ? " \(hero) gripped a tiny space rocket toy and whispered 'three, two, one' to fire up the boosters for the adventure."
+                : "\(hero)握紧手里的小火箭玩具，小声倒数“三、二、一”，假装给接下来的小冒险点亮推进器。"
         case "火车":
             return english
-                ? " \(hero) rolled a favorite toy train along, humming a cheerful choo-choo tune."
-                : "\(hero)推着心爱的小火车玩具，呜呜地给接下来的旅程配音。"
+                ? " \(hero) rolled a favorite toy train forward with a soft choo-choo whistle, pulling the jitters far behind."
+                : "\(hero)推着心爱的小火车玩具往前咕噜噜一滑，呜呜吹响发车汽笛，把紧张悄悄拉在车尾后面。"
         case "动物":
             return english
-                ? " \(hero) carried a favorite animal picture book to spot friendly critters along the way."
-                : "\(hero)抱着一本小动物绘本，一路数着书里可爱的小家伙。"
+                ? " \(hero) opened a favorite animal picture book and picked the bravest little hedgehog as a trail guide."
+                : "\(hero)翻开随身带的小动物绘本，挑出最勇敢的小刺猬当向导，准备一起闯过这一关。"
         case "海洋":
             return english
-                ? " \(hero) held a smooth ocean seashell, listening for gentle waves."
-                : "\(hero)把一枚圆溜溜的小贝壳握在手心，好像听见了温柔的海洋波浪声。"
+                ? " \(hero) held a smooth ocean seashell to one ear, letting the gentle hush of waves calm the butterflies inside."
+                : "\(hero)把圆溜溜的小海螺贴在耳边听了一会儿，好像有温柔的海浪在悄悄给心里降温。"
         case "魔法":
             return english
-                ? " \(hero) waved a little magic wand, sure that something wonderful was about to happen."
-                : "\(hero)晃了晃手里的小魔法棒，觉得今天一定会发生奇妙的好事。"
+                ? " \(hero) traced a sparkling arc with a little magic wand and whispered a secret spell for extra courage."
+                : "\(hero)对着空气画了一道亮晶晶的弧线，挥挥小魔法棒念出暗号：“嘀哩咕噜，勇敢变出来！”"
         case "森林":
             return english
-                ? " \(hero) tucked a pretty forest leaf into a pocket like a tiny woodland treasure."
-                : "\(hero)捡起一片好看的小树叶当书签，想象自己正走进安静的森林。"
+                ? " \(hero) held up a crisp forest leaf like a tiny woodland compass, pointing bravely toward the path ahead."
+                : "\(hero)捏着一片脉络清晰的小树叶当指南针，迎着微风指了指前方，像正走进秘密森林。"
         case "彩虹":
             return english
-                ? " \(hero) spun a bright rainbow pinwheel that twirled happily in the breeze."
-                : "\(hero)摇了摇手里的小彩虹风车，七彩的小叶片转得开心极了。"
+                ? " \(hero) blew a gentle breath on a bright rainbow pinwheel, spinning seven colorful sparks along the path."
+                : "\(hero)轻轻吹了一口气，手里的小彩虹风车呼啦啦转起来，把七彩光点洒在脚边当路标。"
         default:
             return english
-                ? " \(hero) brought along a favorite little toy for the adventure."
-                : "\(hero)还带上了自己最喜欢的\(interest)小玩具，准备一起玩。"
+                ? " \(hero) patted a favorite little treasure, inviting it to be today's brave helper."
+                : "\(hero)拍了拍随身带着的\(interest)小宝贝，请它当今天的小助手，一起迎接接下来的考验。"
         }
     }
 
@@ -125,11 +184,45 @@ struct PreviewStory {
         let selectedCompanion = Self.companion(for: companionID, variant: variant)
         self.companion = selectedCompanion
 
-        var lines = (english ? scenario.english : scenario.chinese).map {
+        let isAlternativeIdea = FamilyScenario.alternativeIdeas.contains(where: { $0.zh == scenario.zh })
+        let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
+        let middle = (english ? selectedCompanion.enMiddle : selectedCompanion.zhMiddle).replacingOccurrences(of: "@", with: hero)
+        let closing = (english ? selectedCompanion.enClosing : selectedCompanion.zhClosing).replacingOccurrences(of: "@", with: hero)
+
+        source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
+            language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
+            reader: nil, storyCode: nil, seriesId: series, episodeNo: episode, voiceId: "preview",
+            pages: [], cover: nil, onShelf: false, quickVersionID: nil)
+
+        if !english, !isAlternativeIdea, let rawScript = Self.playfulScripts[scenario.id], rawScript.count >= count {
+            let picked = Self.selectedPlayfulIndices(for: count, total: rawScript.count).map { index in
+                Self.renderPlayfulLine(rawScript[index], scenarioID: scenario.id, hero: hero, portrait: portrait)
+            }
+            let outlines = picked.map(Self.outlineSummary(for:))
+            var texts = picked
+            if let motif = interests.first, texts.indices.contains(1) {
+                texts[1] += Self.interestDetail(for: motif, hero: hero, english: false)
+            }
+            if texts.indices.contains(0) {
+                texts[0] = (series != nil ? "第二天，又有了新故事。" : "") + opening + texts[0]
+            }
+            let middleIndex = texts.count / 2
+            if texts.indices.contains(middleIndex) {
+                texts[middleIndex] += middle
+            }
+            if let lastIndex = texts.indices.last {
+                texts[lastIndex] += closing
+            }
+            pages = zip(outlines, texts).map { Page(outline: $0, text: $1, art: art) }
+            return
+        }
+
+        let outlines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: hero)
         }
+        var lines = outlines
         let details = (english ? scenario.extraEnglish : scenario.extraChinese).map { $0.replacingOccurrences(of: "@", with: hero) }
-        if FamilyScenario.alternativeIdeas.contains(where: { $0.zh == scenario.zh }) {
+        if isAlternativeIdea {
             for i in lines.indices where count == 8 || (count == 12 && !i.isMultiple(of: 2)) {
                 lines[i] += (english ? " " : "") + details[i]
             }
@@ -137,23 +230,20 @@ struct PreviewStory {
         if let motif = interests.first, lines.indices.contains(1) {
             lines[1] += Self.interestDetail(for: motif, hero: hero, english: english)
         }
-        let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
-        let middle = (english ? selectedCompanion.enMiddle : selectedCompanion.zhMiddle).replacingOccurrences(of: "@", with: hero)
-        let closing = (english ? selectedCompanion.enClosing : selectedCompanion.zhClosing).replacingOccurrences(of: "@", with: hero)
         lines[0] = opening + lines[0]
         lines[4] += middle
         lines[7] += closing
         if series != nil {
             lines[0] = (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") + lines[0]
         }
-        lines = lines.enumerated().flatMap { i, line in
-            details.indices.contains(i) && (count == 16 || (count == 12 && i.isMultiple(of: 2))) ? [line, details[i]] : [line]
+        let pairs: [(outline: String, text: String)] = lines.indices.flatMap { i -> [(String, String)] in
+            let base = (outlines[i], lines[i])
+            if details.indices.contains(i) && (count == 16 || (count == 12 && i.isMultiple(of: 2))) {
+                return [base, (details[i], details[i])]
+            }
+            return [base]
         }
-        source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
-            language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
-            reader: nil, storyCode: nil, seriesId: series, episodeNo: episode, voiceId: "preview",
-            pages: [], cover: nil, onShelf: false, quickVersionID: nil)
-        pages = lines.map { Page(outline: $0, text: $0, art: art) }
+        pages = pairs.map { Page(outline: $0.outline, text: $0.text, art: art) }
     }
 
     init?(source: ReadAlongBook, count: Int) {

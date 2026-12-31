@@ -527,3 +527,42 @@ class StoryTests(TestCase):
         })
         self.assertEqual(published["state"], "ready")
 
+    def test_suspense_punctuation_allowed_for_non_bundled_stories(self):
+        zh_pages = [
+            "门后传来沙沙声……",
+            "小芽推开门——",
+            "“三，二……”",
+            "“呼——”",
+            "一座白山，两座白山……等等，右边的隧道堵住了！",
+            "大家屏住呼吸……",
+            "小恐龙跳了出来！",
+            "今晚也晚安啦。",
+        ]
+        zh_brief = {"language": "zh-Hans", "ageBand": "0-23", "pageCount": 8}
+        title, texts = read_along_story._validate_text(zh_pages, zh_brief, "悬念绘本")
+        self.assertEqual(title, "悬念绘本")
+        self.assertEqual(texts, zh_pages)
+
+        en_pages = [
+            "A soft knock came from the door...",
+            "She peeked inside—",
+            "\"Three, two...\"",
+            "\"Whoosh—\"",
+            "One star, two stars... wait, where is the moon?",
+            "Everyone held a breath...",
+            "Out popped Little Turtle!",
+            "Good night, sweet friend.",
+        ]
+        en_brief = {"language": "en", "ageBand": "24-47", "pageCount": 8}
+        _, en_texts = read_along_story._validate_text(en_pages, en_brief, "Page Turn")
+        self.assertEqual(en_texts, en_pages)
+
+        for bad in ("小兔跑到一半", "Unfinished line", "Just a hyphen-"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(core.APIError, "incomplete_sentence"):
+                    core._normalize_book({
+                        "title": "Bad", "language": "zh-Hans" if bad.startswith("小") else "en",
+                        "ageBand": "24-47", "pages": [{"text": bad}],
+                    })
+
+

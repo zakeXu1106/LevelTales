@@ -1128,3 +1128,78 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(clock.seconds(at: later.advanced(by: .seconds(530))), 0)
     }
 }
+
+extension ReadAlongDiscoveryTests {
+    func testPreviewStoryPlayfulScriptsAndCompanionQuirks() throws {
+        #if DEBUG
+        for scenario in FamilyScenario.all {
+            for count in [8, 12, 16] {
+                let story = PreviewStory(
+                    scenario: scenario,
+                    english: false,
+                    portrait: 0,
+                    count: count,
+                    companionID: "bunnyPal",
+                    interests: ["太空"]
+                )
+                XCTAssertEqual(story.pages.count, count, scenario.id)
+                for page in story.pages {
+                    XCTAssertFalse(page.outline.isEmpty, scenario.id)
+                    XCTAssertNotEqual(page.text, page.outline, scenario.id)
+                    XCTAssertGreaterThan(page.text.count, page.outline.count, scenario.id)
+                    XCTAssertGreaterThanOrEqual(page.text.count, 30, scenario.id)
+                    XCTAssertFalse(page.text.contains("@") || page.text.contains("{") || page.text.contains("}"), scenario.id)
+                    XCTAssertFalse(page.outline.contains("@") || page.outline.contains("{") || page.outline.contains("}"), scenario.id)
+                    XCTAssertFalse(page.text.contains("贴纸"), scenario.id)
+                    XCTAssertFalse(page.outline.contains("贴纸"), scenario.id)
+                }
+                XCTAssertTrue(story.pages[0].text.contains("芽芽"), scenario.id)
+                XCTAssertTrue(story.pages[1].text.contains("小火箭玩具"), scenario.id)
+                XCTAssertTrue(story.pages[1].text.contains("推进器"), scenario.id)
+            }
+        }
+
+        let school = try XCTUnwrap(FamilyScenario.all.first { $0.id == "school" })
+        let bunny = PreviewStory(scenario: school, english: false, portrait: 0, count: 8, companionID: "bunnyPal")
+        let turtle = PreviewStory(scenario: school, english: false, portrait: 0, count: 8, companionID: "turtle")
+        let bear = PreviewStory(scenario: school, english: false, portrait: 0, count: 8, companionID: "bear")
+        let bird = PreviewStory(scenario: school, english: false, portrait: 0, count: 8, companionID: "bird")
+
+        XCTAssertTrue(bunny.pages[0].text.contains("蝴蝶结"))
+        XCTAssertTrue(bunny.pages[4].text.contains("绕了个结"))
+        XCTAssertTrue(bunny.pages[7].text.contains("月光口袋"))
+
+        XCTAssertTrue(turtle.pages[0].text.contains("一、二、三"))
+        XCTAssertTrue(turtle.pages[4].text.contains("花朵壳"))
+        XCTAssertTrue(turtle.pages[7].text.contains("数了三下"))
+
+        XCTAssertTrue(bear.pages[0].text.contains("红领结"))
+        XCTAssertTrue(bear.pages[4].text.contains("红领结"))
+        XCTAssertTrue(bear.pages[7].text.contains("击了个掌"))
+
+        XCTAssertTrue(bird.pages[0].text.contains("一、二、四"))
+        XCTAssertTrue(bird.pages[0].text.contains("跳过三"))
+        XCTAssertTrue(bird.pages[4].text.contains("跳过三"))
+        XCTAssertTrue(bird.pages[7].text.contains("一、二、四"))
+
+        let openings = Set([bunny, turtle, bear, bird].map { $0.pages[0].text })
+        XCTAssertEqual(openings.count, 4)
+
+        // Alternative ideas & English stories keep their own scripts rather than overwriting with playful.json
+        let altIdea = try XCTUnwrap(school.ideas.dropFirst().first)
+        let altStory = PreviewStory(scenario: altIdea, english: false, portrait: 1, count: 8, companionID: "bird", interests: ["魔法"])
+        XCTAssertEqual(altStory.pages.count, 8)
+        XCTAssertEqual(altStory.source.title, altIdea.zh)
+        XCTAssertTrue(altStory.pages[1].text.contains("魔法棒"))
+        XCTAssertFalse(altStory.pages.contains { $0.text.contains("贴纸") })
+
+        let enStory = PreviewStory(scenario: school, english: true, portrait: 2, count: 12, companionID: "bird", interests: ["恐龙"])
+        XCTAssertEqual(enStory.pages.count, 12)
+        XCTAssertEqual(enStory.source.language, "en-US")
+        XCTAssertTrue(enStory.pages[0].text.contains("skipped three"))
+        XCTAssertTrue(enStory.pages[1].text.contains("dinosaur toy"))
+        XCTAssertFalse(enStory.pages.contains { $0.text.lowercased().contains("sticker") })
+        #endif
+    }
+}
+

@@ -386,9 +386,9 @@ def _normalize_book(body, *, bundled=False, long_story=False):
         if not isinstance(page, dict) or ("pageNo" in page and page["pageNo"] != index):
             raise APIError(422, "invalid_page_order")
         page_text = _string(page, "text", max_chars)
-        if not (bundled and page_text.endswith("……")) and not re.search(r"[.!?。！？][\"'”’」』)]*$", page_text):
+        if not re.search(r"(?:[.!?。！？]|……|——|\.\.\.|—)[\"'”’」』)]*$", page_text):
             raise APIError(422, "incomplete_sentence")
-        if any(len(chunk.strip()) > max_sentence for chunk in re.split(r"[.!?。！？]+", page_text)):
+        if any(len(chunk.strip()) > max_sentence for chunk in re.split(r"(?:[.!?。！？]|……|——|\.\.\.|—)+", page_text)):
             raise APIError(422, "content_exceeds_age_band")
         image_ref = _string(page, "imageRef", 60, optional=True)
         if image_ref is not None and image_ref != "bundled.placeholder":

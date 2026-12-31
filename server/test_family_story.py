@@ -681,3 +681,251 @@ class CuratedIdeaTests(TestCase):
             with self.assertRaises(core.APIError):
                 stories._brief(dict(theme="trip", template="trip", portrait=1,
                                     language="en", pageCount=12, idea=index))
+
+
+class StoryEngineUpgradeTests(TestCase):
+    call = fixtures.EntitlementTests.call
+    proof = fixtures.EntitlementTests.proof
+
+    def setUp(self):
+        fixtures.EntitlementTests.setUp(self)
+        self.enterContext(patch.dict("os.environ", {"LEVELTALES_STORY_PROVIDER": "fixture",
+                                                  "LEVELTALES_MONTHLY_STORIES": "1"}))
+        self.family = self.parent["familyId"]
+
+    def test_companion_quirks_and_active_interest_hooks(self):
+        quirk_markers = {
+            "bunnyPal": ("打结", "knot"),
+            "turtle": ("花朵壳", "shell"),
+            "bear": ("红领结", "red bow"),
+            "bird": ("漏了三", "four"),
+        }
+        for comp_id, (zh_marker, en_marker) in quirk_markers.items():
+            for lang, marker in (("zh-Hans", zh_marker), ("en", en_marker)):
+                brief = family_story.configure(
+                    dict(pageCount=8, language=lang, ageBand="0-23"),
+                    dict(template="brush", portrait=0, companion=comp_id, interests=["恐龙"]),
+                )
+                profile = family_story.companion_profile(brief)
+                self.assertTrue(profile["quirk"])
+                self.assertTrue(profile["catchphrase"])
+                pages = family_story.outline(brief)
+                self.assertIn(marker, pages[0].lower())
+                stories._validate_text(pages, brief, family_story.SCENES["brush"]["en" if lang == "en" else "zh"])
+
+        for tag in family_story.INTEREST_PROPS:
+            zh_open, en_open = family_story.INTEREST_PROPS[tag]
+            self.assertNotIn("桌上摆着", zh_open)
+            self.assertNotIn("贴纸", zh_open)
+            self.assertNotIn("sticker", en_open.lower())
+            for lang in ("zh-Hans", "en"):
+                brief = family_story.configure(
+                    dict(pageCount=8, language=lang, ageBand="0-23"),
+                    dict(template="brush", portrait=0, idea=2, companion="bear", interests=[tag]),
+                )
+                pages = family_story.outline(brief)
+                self.assertEqual(len(pages), 8)
+                cb_mid = family_story.INTEREST_CALLBACKS[tag][0][1 if lang == "en" else 0]
+                cb_end = family_story.INTEREST_CALLBACKS[tag][1][1 if lang == "en" else 0]
+                self.assertIn(cb_mid, pages[3])
+                self.assertIn(cb_end, pages[6])
+                stories._validate_text(pages, brief, family_story.SCENES["brush"]["en" if lang == "en" else "zh"])
+
+    def test_cloud_prompts_age_matrix_few_shot_and_sampling_params(self):
+        age_markers = {
+            "0-23": "onomatopoeia",
+            "24-47": "personification",
+            "48-71": "failed attempt",
+            "72+": "dialogue banter",
+        }
+        for cls in (story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider):
+            engine = cls("unused")
+            base_brief = family_story.configure(
+                dict(pageCount=8, language="zh-Hans", ageBand="24-47"),
+                dict(template="brush", portrait=1, idea=0, interests=["恐龙"], companion="bear"),
+            )
+            fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
+                "title": "恐龙刷牙列车",
+                "refrain": "刷呀刷，转个圈！",
+                "companionQuirk": "勇气小熊紧张时扶正红领结",
+                "pages": ["第一页。"] * 8,
+            })}}]})
+            with patch.object(engine, "_request", return_value=fake_outline) as req:
+                outlined = engine.outline(base_brief)
+                self.assertEqual(outlined, ["第一页。"] * 8)
+                body = req.call_args.kwargs["body"]
+                self.assertEqual(body["temperature"], 0.85)
+                self.assertEqual(body["presence_penalty"], 0.3)
+                sys_prompt = body["messages"][0]["content"]
+                self.assertIn("Act 1", sys_prompt)
+                self.assertIn("Act 4", sys_prompt)
+                self.assertIn("inspiration", sys_prompt)
+                self.assertIn("refrain", sys_prompt)
+                self.assertIn("companionQuirk", sys_prompt)
+                user_data = json.loads(body["messages"][1]["content"])
+                self.assertTrue(user_data["companion"]["quirk"])
+                self.assertTrue(user_data["companion"]["catchphrase"])
+
+            for age_band, marker in age_markers.items():
+                brief = dict(base_brief, ageBand=age_band)
+                fake_book = json.dumps({"choices": [{"message": {"content": json.dumps({
+                    "title": "泡泡列车", "anchor": "小芽", "pages": ["第一页。"] * 8,
+                })}}]})
+                with patch.object(engine, "_request", return_value=fake_book) as req:
+                    engine.write(brief)
+                    body = req.call_args.kwargs["body"]
+                    self.assertEqual(body["temperature"], 0.8)
+                    self.assertEqual(body["presence_penalty"], 0.3)
+                    sys_prompt = body["messages"][0]["content"]
+                    self.assertIn(marker, sys_prompt)
+                    self.assertIn("刷呀刷，转个圈", sys_prompt)
+                    self.assertIn("两只脚吵了一架", sys_prompt)
+                    self.assertIn("visualAction", sys_prompt)
+                    self.assertIn("interactionCue", sys_prompt)
+                    self.assertIn("10-20", sys_prompt)
+
+            # Model rejecting presence_penalty falls back cleanly without presence_penalty.
+            fake_ok = json.dumps({"choices": [{"message": {"content": json.dumps({
+                "title": "回退成功", "anchor": "小芽", "pages": ["第一页。"] * 8,
+            })}}]})
+            with patch.object(
+                engine, "_request",
+                side_effect=[core.APIError(502, "story_provider_response", retryable=True), fake_ok],
+            ) as req:
+                written = engine.write(base_brief)
+                self.assertEqual(written["title"], "回退成功")
+                self.assertEqual(req.call_count, 2)
+                self.assertIn("presence_penalty", req.call_args_list[0].kwargs["body"])
+                self.assertNotIn("presence_penalty", req.call_args_list[1].kwargs["body"])
+
+            # inspect() keeps default sampling (no temperature / presence_penalty injected).
+            checks = dict(safe=True, scene=True, identity=True, style=True, childSafe=True, private=True,
+                          anatomy=True, continuity=True, action=True, slots={"companion": "absent"})
+            with patch.object(engine, "_request", return_value=json.dumps(
+                {"choices": [{"message": {"content": json.dumps(checks)}}]}
+            )) as req:
+                self.assertEqual(engine.inspect(b"", b"", json.dumps({"plushPresence": "none"})), "pass")
+                inspect_body = req.call_args.kwargs["body"]
+                self.assertNotIn("temperature", inspect_body)
+                self.assertNotIn("presence_penalty", inspect_body)
+
+    def test_dual_track_write_normalization_and_backward_compatibility(self):
+        engine = story_provider.DashScopeStoryProvider("unused")
+        brief = family_story.configure(
+            dict(pageCount=8, language="zh-Hans", ageBand="24-47"),
+            dict(template="brush", portrait=0, companion="turtle"),
+        )
+        dual_payload = {
+            "title": "泡泡站长",
+            "anchor": "小芽与小乌龟",
+            "refrain": "扶正壳，一、二、三，稳稳走！",
+            "pages": [
+                {
+                    "text": f"第{i}页，小芽刷呀刷……",
+                    "visualAction": f"中景镜头，小芽踮脚举着牙刷，小乌龟在杯边扶正花朵壳第{i}幕",
+                    "interactionCue": f"请和孩子一起张大嘴说啊第{i}次",
+                }
+                for i in range(1, 9)
+            ],
+        }
+        with patch.object(engine, "_request", return_value=json.dumps(
+            {"choices": [{"message": {"content": json.dumps(dual_payload, ensure_ascii=False)}}]}
+        )):
+            result = engine.write(brief)
+            self.assertEqual(len(result["pages"]), 8)
+            self.assertTrue(all(isinstance(p, str) for p in result["pages"]))
+            self.assertEqual(result["refrain"], "扶正壳，一、二、三，稳稳走！")
+            self.assertEqual(len(result["visualActions"]), 8)
+            self.assertIn("扶正花朵壳", result["visualActions"][0])
+            self.assertEqual(len(result["interactionCues"]), 8)
+
+        legacy_payload = {"title": "旧版绘本", "anchor": "小芽", "pages": ["第一页。"] * 8}
+        with patch.object(engine, "_request", return_value=json.dumps(
+            {"choices": [{"message": {"content": json.dumps(legacy_payload, ensure_ascii=False)}}]}
+        )):
+            legacy = engine.write(brief)
+            self.assertEqual(legacy["pages"], ["第一页。"] * 8)
+            self.assertNotIn("visualActions", legacy)
+            self.assertNotIn("interactionCues", legacy)
+
+    def test_scene_visual_action_priority_and_fallback(self):
+        brief = family_story.configure(
+            dict(pageCount=8, language="zh-Hans", ageBand="24-47"),
+            dict(template="brush", portrait=0, companion="bear"),
+        )
+        pages = ["她心里有点紧张……"] * 8
+
+        fallback_scene = json.loads(family_story.scene(brief, 2, pages))
+        self.assertEqual(fallback_scene["requiredScene"], "她心里有点紧张……")
+        self.assertNotIn("storyText", fallback_scene)
+
+        explicit = "特写镜头，小芽攥紧牙刷鼓起腮帮，勇气小熊在洗手台边偷偷扶正红领结"
+        explicit_scene = json.loads(family_story.scene(brief, 2, pages, visual_action=explicit))
+        self.assertEqual(explicit_scene["requiredScene"], explicit)
+        self.assertEqual(explicit_scene["storyText"], "她心里有点紧张……")
+        self.assertEqual(explicit_scene["plushPresence"], "required")
+
+        dict_pages = [{"text": "她心里有点紧张……", "visualAction": "全景镜头，小芽在镜子前大笑着挥舞泡泡"}] * 8
+        dict_scene = json.loads(family_story.scene(brief, 2, dict_pages))
+        self.assertEqual(dict_scene["requiredScene"], "全景镜头，小芽在镜子前大笑着挥舞泡泡")
+
+    def test_visual_action_flows_from_write_to_illustrate_and_clears_on_edit(self):
+        class DualTrackProvider(Check):
+            def write(self, brief):
+                return {
+                    "title": "红领结大冒险",
+                    "anchor": family_story.LOOKS[brief["portrait"]],
+                    "refrain": "扶好红领结，呼——勇敢开工！",
+                    "pages": [
+                        {
+                            "text": f"第{i}页，勇气小熊深吸一口气……" if i < 8 else "第8页，勇气小熊露出大笑！",
+                            "visualAction": f"具象动作第{i}页：小芽蹲在床边，勇气小熊双手扶正红领结并眨眼",
+                            "interactionCue": f"第{i}页互动：一起深吸一口气呼——",
+                        }
+                        for i in range(1, 9)
+                    ],
+                }
+
+        plan = self.call("POST", "/read-along/plans", dict(
+            template="brush", portrait=0, theme="brush", language="zh-Hans",
+            pageCount=8, requestId=core.new_id(), companion="bear",
+        ))
+        stories.plan_worker(self.db)
+        draft = self.call("GET", "/read-along/plans/" + plan["id"])
+        confirmed = self.call("POST", "/read-along/plans/" + plan["id"] + "/confirm", {
+            "pages": draft["pages"], "usePack": True,
+        })
+        story_path = "/read-along/stories/" + confirmed["storyId"]
+
+        engine = DualTrackProvider()
+        with patch.object(engine, "illustrate", wraps=engine.illustrate) as draw:
+            for _ in range(3):
+                if not stories.worker(self.db, engine):
+                    break
+            sample = self.call("GET", story_path)
+            self.assertEqual(sample["state"], "sample")
+            self.assertEqual(sample["brief"]["refrain"], "扶好红领结，呼——勇敢开工！")
+            self.assertEqual(len(sample["brief"]["visualActions"]), 8)
+            self.assertEqual(len(sample["brief"]["interactionCues"]), 8)
+            first_scene = json.loads(draw.call_args_list[0].args[1])
+            self.assertEqual(first_scene["requiredScene"], "具象动作第1页：小芽蹲在床边，勇气小熊双手扶正红领结并眨眼")
+            self.assertEqual(first_scene["storyText"], "第1页，勇气小熊深吸一口气……")
+
+            self.call("POST", story_path + "/approve", {"reviewKey": sample["reviewKey"]})
+            for _ in range(15):
+                if not stories.worker(self.db, engine):
+                    break
+            reviewed = self.call("GET", story_path)
+            self.assertEqual(reviewed["state"], "review_art")
+            second_scene = json.loads(draw.call_args_list[1].args[1])
+            self.assertEqual(second_scene["requiredScene"], "具象动作第2页：小芽蹲在床边，勇气小熊双手扶正红领结并眨眼")
+
+            # Editing page 2 clears stale visualAction for page 2 only.
+            edited_pages = list(reviewed["pages"])
+            edited_pages[1] = "小芽改成了去阳台看月亮。"
+            edited = self.call("POST", story_path + "/edit", {
+                "reviewKey": reviewed["reviewKey"], "pages": edited_pages,
+            })
+            self.assertEqual(edited["brief"]["visualActions"][1], "")
+            self.assertTrue(edited["brief"]["visualActions"][0])
+
