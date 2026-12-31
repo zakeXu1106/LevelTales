@@ -334,15 +334,34 @@ class FamilyTests(TestCase):
 
 
     def test_moon_pronouns_and_review_attire(self):
-        brief = dict(portrait=1, character="安安", moonEdition=True, template="trip")
+        brief = dict(portrait=1, character="安安", moonEdition=True, template="trip", companion="turtle")
         pages = family_story.moon_pages(brief)
-        for page in (8, 10, 11, 15):
-            self.assertIn("她", pages[page-1])
-        self.assertIn("他悄悄说", pages[4])
-        self.assertIn("他摸摸耳朵", pages[13])
+        self.assertEqual(len(family_story.MOON_BOARD), 10)
+        self.assertEqual(len(pages), 10)
+        for page in (5, 9):
+            self.assertIn("她", pages[page - 1])
+            self.assertNotIn("他", pages[page - 1])
+        self.assertIn("画只新月亮", pages[6])
+        self.assertIn("他摸摸耳朵", pages[7])
+        self.assertNotIn("她", pages[7])
+        self.assertIn("早安，爸爸", pages[9])
         self.assertNotIn("芽芽", "".join(pages))
+        self.assertNotIn("小嫩芽", "".join(pages))
         self.assertIn("Exact reference", family_story.appearance(brief)["attire"])
-        self.assertIn("他摸摸耳朵", family_story.moon_pages(dict(brief, portrait=2))[7])
+        boy_pages = family_story.moon_pages(dict(brief, portrait=2))
+        self.assertIn("他摸摸耳朵", boy_pages[4])
+        self.assertIn("他摸摸耳朵", boy_pages[7])
+        self.assertIn("他朝窗外", boy_pages[8])
+        for page in range(1, 11):
+            scene = json.loads(family_story.scene(brief, page, pages))
+            expected_plush = "required" if page in (1, 3, 5, 7, 10) else "none"
+            self.assertEqual(scene["plushPresence"], expected_plush, page)
+            self.assertIn("Page 8 shows ONLY father away", scene["rule"])
+            self.assertIn("Page 10 is the reunion", scene["rule"])
+        dad_scene = json.loads(family_story.scene(brief, 8, pages))
+        self.assertEqual(dad_scene["cast"], "爸爸")
+        self.assertEqual(dad_scene["plushPresence"], "none")
+        self.assertIn("Do not draw any plush companion", dad_scene["rule"])
 
     def test_manual_redraw_limit(self):
         path = self.create()
@@ -476,7 +495,7 @@ class FamilyTests(TestCase):
     def test_bilingual_expansion_and_offline_illustrations(self):
         for key in family_story.SCENES:
             for language in ("zh-Hans", "en"):
-                for length in (8, 12, 16):
+                for length in (6, 8, 10, 12, 16):
                     brief = dict(language=language, template=key, pageCount=length, portrait=1,
                                  interests=["太空"], motif=4)
                     lines = family_story.outline(brief)
@@ -664,15 +683,17 @@ class CuratedIdeaTests(TestCase):
         for key, ideas in family_story.IDEAS.items():
             self.assertEqual(len(ideas), 3)
             for language in ("zh-Hans", "en"):
-                for count in (8, 12, 16):
+                for count in (6, 8, 10, 12, 16):
                     outlines = set()
                     for i in range(3):
                         brief = stories._brief(dict(theme=key, template=key, portrait=1, idea=i,
-                            language=language, pageCount=count, character="Alex", companion="turtle"))
+                            language=language, pageCount=count, character="Alex", companion="turtle",
+                            ageBand="0-23" if count in (6, 8, 10, 12) else "24-47"))
                         pages = family_story.outline(brief)
                         self.assertNotIn("@", "".join(pages))
                         self.assertEqual(len(pages), count)
                         stories._plan_pages({"pages": pages}, brief)
+                        stories._validate_text(pages, brief, family_story.selected_idea(brief)["en" if language == "en" else "zh"])
                         outlines.add(tuple(pages))
                     self.assertEqual(len(outlines), 3)
 
@@ -1003,4 +1024,120 @@ class StoryEngineUpgradeTests(TestCase):
                 self.assertEqual(bundle["parentHook"], pages.parent_hook)
                 self.assertEqual(bundle["refrain"], pages.refrain)
 
+    def test_six_and_ten_page_ai_custom_workflow_and_providers(self):
+        # 1. configure() accepts (6, 8, 10, 12, 16) and rejects unsupported counts.
+        for valid in (6, 8, 10, 12, 16):
+            configured = family_story.configure(
+                dict(pageCount=valid, language="zh-Hans", ageBand="0-23"),
+                dict(template="brush", portrait=0, companion="bear", interests=["恐龙", "太空"]),
+            )
+            self.assertEqual(configured["pageCount"], valid)
+        for invalid in (4, 7, 9, 14, 20):
+            with self.assertRaisesRegex(core.APIError, "invalid_family_template"):
+                family_story.configure(
+                    dict(pageCount=invalid, language="zh-Hans", ageBand="24-47"),
+                    dict(template="brush", portrait=0),
+                )
 
+        # 2. 6-page and 10-page outlines weave companion quirks + multi-page interest hooks under ageBand 0-23.
+        for count in (6, 10):
+            for lang in ("zh-Hans", "en"):
+                brief = family_story.configure(
+                    dict(pageCount=count, language=lang, ageBand="0-23", character="Alex" if lang == "en" else "小芽"),
+                    dict(template="trip", portrait=0, idea=1, companion="bird", interests=["恐龙", "彩虹"]),
+                )
+                pages = family_story.outline(brief)
+                self.assertEqual(len(pages), count)
+                stories._plan_pages({"pages": pages}, brief)
+                stories._validate_text(pages, brief, family_story.selected_idea(brief)["en" if lang == "en" else "zh"])
+                comp_name = family_story.COMPANIONS["bird"]["en" if lang == "en" else "zh"]
+                comp_hits = [idx for idx, line in enumerate(pages) if comp_name in line]
+                self.assertGreaterEqual(len(comp_hits), 3, (count, lang, comp_hits))
+                self.assertEqual((comp_hits[0], comp_hits[-1]), (0, count - 1))
+                prop = family_story.INTEREST_PROPS["恐龙"][1 if lang == "en" else 0]
+                cb_mid = family_story.INTEREST_CALLBACKS["彩虹"][0][1 if lang == "en" else 0]
+                cb_end = family_story.INTEREST_CALLBACKS["恐龙"][1][1 if lang == "en" else 0]
+                self.assertIn(prop, pages[0])
+                self.assertTrue(any(cb_mid in line for line in pages[1:-1]))
+                self.assertTrue(any(cb_end in line for line in pages[1:]))
+                first_scene = json.loads(family_story.scene(brief, 1, pages))
+                last_scene = json.loads(family_story.scene(brief, count, pages))
+                self.assertEqual(first_scene["plushPresence"], "required")
+                self.assertEqual(last_scene["plushPresence"], "required")
+                self.assertNotIn("Father is away", first_scene["rule"])
+                self.assertIn("Father is away", last_scene["rule"])
+
+            # 3. Cloud providers receive matching pageCount and storySeed beat count for 6 and 10 pages.
+            for cls in (story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider):
+                engine = cls("unused")
+                brief = family_story.configure(
+                    dict(pageCount=count, language="zh-Hans", ageBand="24-47"),
+                    dict(template="brush", portrait=0, idea=0, companion="turtle", interests=["火车"]),
+                )
+                fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
+                    "title": "小火车出发",
+                    "parentHook": "把刷牙变成小火车进站游戏，孩子最爱数着站台张大嘴。",
+                    "refrain": "呜呜进站啦！",
+                    "pages": [f"第{i}页，小火车开动啦。" for i in range(1, count + 1)],
+                }, ensure_ascii=False)}}]})
+                with patch.object(engine, "_request", return_value=fake_outline) as req:
+                    outlined = engine.outline(brief)
+                    self.assertEqual(len(outlined), count)
+                    user_data = json.loads(req.call_args.kwargs["body"]["messages"][1]["content"])
+                    self.assertEqual(user_data["pageCount"], count)
+                    self.assertEqual(len(user_data["storySeed"]["beats"]), count)
+
+                fake_book = json.dumps({"choices": [{"message": {"content": json.dumps({
+                    "title": "小火车出发",
+                    "anchor": "小芽与小乌龟",
+                    "pages": [
+                        {"text": f"第{i}页，咔嚓刷干净！", "visualAction": f"第{i}页小芽笑着刷牙"}
+                        for i in range(1, count + 1)
+                    ],
+                }, ensure_ascii=False)}}]})
+                with patch.object(engine, "_request", return_value=fake_book):
+                    written = engine.write(brief)
+                    self.assertEqual(len(written["pages"]), count)
+                    self.assertEqual(len(written["visualActions"]), count)
+
+        # 4. End-to-end 6-page & 10-page templated plan -> confirm -> art -> publish each charges 1 credit.
+        with self.db:
+            credits._apply(self.db, self.family, self.proof())
+            credits._apply(self.db, self.family, self.proof(
+                productId="leveltales.story.5", type="Consumable", transactionId="8610",
+            ))
+        for expected_used, count in enumerate((6, 10), 1):
+            plan = self.call("POST", "/read-along/plans", dict(
+                template="school", portrait=0, theme="school", language="zh-Hans",
+                ageBand="0-23", pageCount=count, companion="bunnyPal", interests=["恐龙"],
+                requestId=core.new_id(),
+            ))
+            self.assertTrue(stories.plan_worker(self.db))
+            draft = self.call("GET", "/read-along/plans/" + plan["id"])
+            self.assertEqual(draft["state"], "draft")
+            self.assertEqual(len(draft["pages"]), count)
+            self.assertTrue(draft["parentHook"])
+            self.assertTrue(draft["refrain"])
+            confirmed = self.call("POST", "/read-along/plans/" + plan["id"] + "/confirm", {
+                "pages": draft["pages"], "usePack": True,
+            })
+            self.assertEqual(credits.snapshot(self.db, self.family)["storiesReserved"], 1)
+            story_path = "/read-along/stories/" + confirmed["storyId"]
+            for _ in range(3):
+                if not stories.worker(self.db, Check()):
+                    break
+            sample = self.call("GET", story_path)
+            self.assertEqual((sample["state"], sample["art"]), ("sample", [1]))
+            self.call("POST", story_path + "/approve", {"reviewKey": sample["reviewKey"]})
+            for _ in range(count + 2):
+                if not stories.worker(self.db, Check()):
+                    break
+            reviewed = self.call("GET", story_path)
+            self.assertEqual(reviewed["state"], "review_art")
+            self.assertEqual(reviewed["art"], list(range(1, count + 1)))
+            published = self.call("POST", story_path + "/publish", {
+                "reviewKey": reviewed["reviewKey"], "confirm": True,
+            })
+            self.assertEqual(published["state"], "ready")
+            snap = credits.snapshot(self.db, self.family)
+            self.assertEqual((snap["storiesUsed"], snap["storiesReserved"]), (expected_used, 0))

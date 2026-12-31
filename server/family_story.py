@@ -357,7 +357,7 @@ def configure(options, body):
         return options
     kid = body.get("portrait")
     if (not isinstance(key, str) or key not in SCENES or type(kid) != int
-            or kid not in range(len(LOOKS)) or options["pageCount"] not in (8, 12, 16)):
+            or kid not in range(len(LOOKS)) or options["pageCount"] not in (6, 8, 10, 12, 16)):
         raise core.APIError(422, "invalid_family_template")
     if "idea" in body:
         idea = body["idea"]
@@ -401,6 +401,7 @@ def configure(options, body):
 
 def outline(brief):
     english = brief["language"] == "en"
+    sep = " " if english else ""
     name = brief.get("character") or ("Sunny" if english else "小芽")
     lines = selected_idea(brief)["english" if english else "chinese"]
     n = brief["pageCount"]
@@ -411,13 +412,8 @@ def outline(brief):
            ["小熊", "小狐狸", "小兔子", "海獭", "小恐龙", "熊猫"])[motif % 6]
     bridges = selected_idea(brief)["extraEnglish" if english else "extraChinese"]
     tags = brief.get("interests", [])
-    pages = []
-    for i, line in enumerate(lines):
-        text = line.replace("@", name)
-        separate = n == 16 or (n == 12 and i % 2 == 0)
-        detail = bridges[i].replace("@", name)
-        if brief.get("idea") and not separate:
-            text += (" " if english else "") + detail
+
+    def decorate(text, i):
         if tags:
             if i == 0:
                 prop_zh, prop_en = INTEREST_PROPS[tags[0]]
@@ -452,9 +448,32 @@ def outline(brief):
                 text += " " + pal + " slipped back into the book." if english else pal + "轻轻合上了书。"
         if i == 0 and brief.get("previousStory"):
             text = ("The next morning, a new adventure began. " if english else "第二天，又有了新故事。") + text
-        pages.append(text)
-        if separate:
-            pages.append(detail)
+        return text
+
+    pages = []
+    if n == 6:
+        for group in ((0,), (1, 2), (3,), (4,), (5, 6), (7,)):
+            parts = []
+            for idx in group:
+                part = lines[idx].replace("@", name)
+                if brief.get("idea") and len(group) == 1:
+                    part += sep + bridges[idx].replace("@", name)
+                parts.append(part)
+            text = sep.join(parts)
+            for idx in group:
+                text = decorate(text, idx)
+            pages.append(text)
+    else:
+        for i, line in enumerate(lines):
+            text = line.replace("@", name)
+            separate = n == 16 or (n == 12 and i % 2 == 0) or (n == 10 and i in (0, 6))
+            detail = bridges[i].replace("@", name)
+            if brief.get("idea") and not separate:
+                text += sep + detail
+            text = decorate(text, i)
+            pages.append(text)
+            if separate:
+                pages.append(detail)
     meta = outline_meta(brief)
     return OutlinePages(
         pages,
@@ -484,8 +503,8 @@ MOON_TITLE = "爸爸把晚安藏在月亮里"
 def moon_pages(brief):
     name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
     pages = json.loads((ROOT / "Trip/pages.json").read_text())
-    # Only these pronouns refer to the child. Pages 5 and 14 refer to Dad.
-    for page in (8, 10, 11, 15):
+    # Only these pronouns refer to the child. Page 8 refers to Dad alone.
+    for page in (5, 9):
         if brief["portrait"] == 1:
             pages[page - 1] = pages[page - 1].replace("他", "她")
     if name != "芽芽":
@@ -602,8 +621,8 @@ def scene(brief, page, pages, visual_action=None):
         payload["rule"] = ("Only draw the listed cast. Recalled voices are invisible. Follow the shot and avoid list. "
                            "Same father throughout: short black hair, tan cardigan. Mother: long dark braid, sage blouse. "
                            "Home: oak window frame, amber lamp, navy curtains. Keep clothing identical to reference. "
-                           "Page 14 shows ONLY father away, no child or companion. Page 16 is the reunion.")
-        payload["plushPresence"] = ("required" if friend and page in (1, 4, 8, 12, 16) else "none")
+                           "Page 8 shows ONLY father away, no child or companion. Page 10 is the reunion.")
+        payload["plushPresence"] = ("required" if friend and page in (1, 3, 5, 7, 10) else "none")
         payload["rule"] += (" Include the selected plush beside the child." if payload["plushPresence"] == "required"
                             else " Do not draw any plush companion.")
     return json.dumps(payload, ensure_ascii=False)

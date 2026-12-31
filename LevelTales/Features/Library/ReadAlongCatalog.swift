@@ -179,11 +179,13 @@ struct FamilyScenario: Decodable, Identifiable {
 }
 
 enum FamilyLength {
+    static let options = [6, 8, 10, 12]
+
     static func suggested(months: Int?) -> Int {
         switch months ?? 42 {
         case ..<36: 8
-        case 60...: 16
-        default: 12
+        case 60...: 12
+        default: 10
         }
     }
 
@@ -197,55 +199,39 @@ struct CottageSample: Identifiable {
     let hook: String
     let lines: [String]
     let questions: [Int: String]
+    let partnerPages: [Int]
     private let directory: String
     private(set) var storyFriend: String? = nil
 
-    private init(_ id: String, _ folder: String, _ title: String, _ hook: String, _ questions: [Int: String]) {
+    private init(_ id: String, _ folder: String, _ title: String, _ hook: String, _ questions: [Int: String], _ partnerPages: [Int]) {
         self.id = id
         self.title = title
         self.hook = hook
         self.questions = questions
+        self.partnerPages = partnerPages
         directory = "Family/\(folder)"
         lines = ReadAlongBook.media("\(directory)/pages.json")
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
-    // Keep the recorded edition and its image paths intact. The new story has
-    // its own three casts, frozen with the book while the reader is open.
-    private var featuredPortrait = 1
+    var isShortStory: Bool { lines.count <= 9 }
+    var paceLabel: String { isShortStory ? "轻快短篇" : "温情中篇" }
+
     var tenMinuteCast: Int {
-        let cast = personalHero?.portrait ?? featuredPortrait
+        let cast = personalHero?.portrait ?? 1
         return CottageWardrobe.names.indices.contains(cast) ? cast : 1
     }
-    var hasTenMinutes: Bool { originalID == "baby" && hasPlayfulScript }
-    var preferredMode: SampleReadingMode {
-        hasTenMinutes && personalHero?.bailianVoice == nil && !id.contains("~") ? .playful : .listen
-    }
-    var featuredVoice: String { preferredMode == .playful ? "本机朗读" : narrationLabel }
-    var featuredTime: String { preferredMode == .playful ? "约 4 分钟" : listeningTime }
+    var hasTenMinutes: Bool { originalID == "baby" && !lines.isEmpty }
+    var preferredMode: SampleReadingMode { .listen }
+    var featuredVoice: String { narrationLabel }
+    var featuredTime: String { listeningTime }
 
-    func featuring(_ portrait: Int) -> Self {
-        guard id == "baby", CottageWardrobe.names.indices.contains(portrait) else { return self }
-        var copy = self
-        copy.featuredPortrait = portrait
-        return copy
-    }
+    func featuring(_ portrait: Int) -> Self { self }
 
-    private var tenMinuteFolder: String { "Family/Baby/TenMinutes/cast\(tenMinuteCast)" }
-    func image(_ page: Int, mode: SampleReadingMode) -> String {
-        guard hasTenMinutes, mode != .listen else { return image(page) }
-        return "\(tenMinuteFolder)/\(page + 1).jpg"
-    }
+    func image(_ page: Int, mode: SampleReadingMode) -> String { image(page) }
 
-    func question(_ index: Int, mode: SampleReadingMode) -> String? {
-        guard hasTenMinutes, mode != .listen else { return question(index) }
-        switch index {
-        case 3: return "已经知道结尾了，为什么还要等妈妈呢？"
-        case 10: return "有什么办法让沙子也等一等？"
-        default: return nil
-        }
-    }
+    func question(_ index: Int, mode: SampleReadingMode) -> String? { question(index) }
 
     private(set) var personalHero: MoonLetter?
     var originalID: String {
@@ -274,13 +260,16 @@ struct CottageSample: Identifiable {
     var personalID: String { originalID == "trip" ? "moon-letter" : "personal-" + originalID }
     var topic: String { FamilyScenario.all.first { $0.id == originalID }?.title ?? "" }
     var cover: String {
-        if preferredMode == .playful { return tenMinuteFolder + "/cover.jpg" }
         guard personalHero != nil else { return "\(directory)/cover.jpg" }
         switch originalID {
-        case "trip": return image(3)
-        case "brush": return image(5)
-        case "share": return image(10)
-        case "sleep": return image(11)
+        case "brush": return image(3)
+        case "pacifier": return image(4)
+        case "share": return image(4)
+        case "shot": return image(2)
+        case "school": return image(1)
+        case "sleep": return image(6)
+        case "trip": return image(1)
+        case "baby": return image(11)
         default: return image(0)
         }
     }
@@ -310,30 +299,39 @@ struct CottageSample: Identifiable {
     }
     func question(_ page: Int) -> String? { questions[page] }
 
-    // Question keys use the reader's zero-based page index.
+    // Question keys and partnerPages use the reader's zero-based page index.
     static let collection = [
-        Self("brush", "Train", "泡泡火车最后一站", "嘴巴贴了“今日休业”条，牙刷小恐龙怎么敲门都不开！", [
-            5: "如果你是司机，想往哪边开？", 12: "你和爸爸妈妈想约定什么暂停手势？"]),
-        Self("school", "School", "口袋里的三个抱抱", "口袋里藏了三个抱抱，想妈妈的时候就偷偷摸一个。", [
-            3: "要是能带一个抱抱出门，你想把它藏在哪儿？", 9: "芽芽可以怎么邀请小朋友一起搭积木？"]),
-        Self("sleep", "Sleep", "小夜灯的最后一班岗", "关灯后小夜灯站最后一班岗，帮宝贝守住一整夜好梦。", [
-            5: "猜猜看，墙上那对长耳朵是谁的？", 11: "你想用小手变出什么影子？"]),
-        Self("shot", "Shot", "勇敢也可以掉眼泪", "勇敢也可以掉眼泪，数到三，小针头就像小蚊子轻轻亲一下。", [
-            6: "小熊有点怕，你会怎么陪它？", 10: "要是你也有点紧张，想让大人怎么帮你？"]),
-        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸拉上行李箱去远方，却把今晚的晚安藏进了月亮里。", [
-            5: "你想在月亮口袋里藏一句什么话？", 10: "看不见月亮时，还能怎么给爸爸送晚安？"]),
-        Self("share", "Share", "两个人才能开的飞船", "两个人才能开的飞船，抢方向盘反而飞不起来了！", [
-            7: "两个人都想开飞船，有什么好办法？", 12: "如果你是芽芽，现在想对桃桃说什么？"]),
-        Self("pacifier", "Rest", "奶嘴也需要睡觉", "奶嘴忙了一整天也打哈欠啦，今晚给它盖好被子睡一觉。", [
-            3: "小奶嘴的床会是什么样的？", 10: "难过的时候，什么能让你舒服一点？"]),
-        Self("baby", "Baby", "只属于我们的十分钟", "有了小宝宝以后，沙漏一翻，这十分钟还是只属于我们俩。", [
-            7: "只属于咱俩的十分钟，你想怎么过？", 11: "怎样才能记住小兔子跳到了哪儿？"])
+        Self("brush", "Train", "泡泡火车最后一站", "小嘴挂牌“今日关门”！牙刷小恐龙吹响哨子，三声“嘟嘟嘟”就能开出泡泡火车！", [
+            2: "张大嘴学桃桃喊一声‘啊——’，你的小火车先刷哪边？",
+            5: "咱们现在就演一次：你举小手喊‘红灯’，爸爸妈妈马上变木头人定住！"], [2, 4, 7]),
+        Self("school", "School", "口袋里的三个抱抱", "左脚想去幼儿园，右脚喊回家！口袋里藏好三个抱抱，一按就变大。", [
+            1: "要是能把一个抱抱藏在身上，你想藏在哪里？快指给我看看！",
+            6: "伸出两根小手指，咱们也来演一演小桥上碰一碰、说‘你好呀’！"], [2, 5, 8]),
+        Self("sleep", "Sleep", "小夜灯的最后一班岗", "墙上冒出歪耳朵怪影！抓完拖鞋，小夜灯站好最后一班岗。", [
+            1: "猜猜看，墙上那对一歪一直的长耳朵，是谁藏在那里？",
+            6: "快伸出你的小手，咱们也来变一只会跳的长耳朵小兔吧！"], [1, 5, 8]),
+        Self("shot", "Shot", "勇敢也可以掉眼泪", "一听说打预防针，小熊突然重了十斤！对着胖云朵用力一吹，掉眼泪也可以超勇敢！", [
+            2: "把手按在自己胸口听听看，紧张时里面是不是也在咚咚敲小鼓？",
+            5: "现在一起深吸一口气，对着手心用力喊：呼——把紧张吹飞吧！"], [2, 5, 7]),
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差两晚，先把鞋扣下！摸摸耳朵，晚安藏进月亮口袋里。", [
+            2: "快摸摸你的小耳朵！你想在月亮口袋里，给爸爸或妈妈藏一句什么悄悄话？",
+            5: "呀，乌云把月亮吞掉啦！看不见月亮时，还能用什么办法送晚安？"], [2, 6, 8]),
+        Self("share", "Share", "两个人才能开的飞船", "抢方向盘差点撕破纸箱，一个人喊发射飞船纹丝不动！数够三颗星，两人轮流冲进流星雨！", [
+            3: "快伸出三根手指当裁判！如果两个人都想开，怎么轮流最公平？",
+            5: "轮到换座位啦！现在做个握方向盘或举望远镜的动作吧！"], [1, 4, 6]),
+        Self("pacifier", "Rest", "奶嘴也需要睡觉", "哈——欠！小奶嘴也困啦，拍拍粉被子躺进小黄盒，乖乖睡，明早见！", [
+            3: "伸出小手一起拍一拍、按一按，给小奶嘴铺软软的小被子吧！",
+            5: "快把手指放到嘴边一起‘嘘——’，和小奶嘴说声乖乖睡吧！"], [1, 4, 6]),
+        Self("baby", "Baby", "只属于我们的十分钟", "书里兔子蹲河边两天，腿都要蹲麻啦！沙漏一翻，这十分钟只属于我们俩。", [
+            4: "快学学书里的小兔子，把长耳朵往后倒、小屁股往上翘！",
+            6: "沙子一直往下跑，你有什么聪明办法让沙漏也等一等？"], [2, 8, 11])
     ]
 
-    // Keep page transitions gentle. Adapt in small steps to the installed voice.
+    // Keep page transitions gentle at a natural children's pace (~4 chars/sec) regardless of book length.
     static func nextRate(_ current: Float, elapsed: Double, spoken: Int, total: Int) -> Float {
         guard total > 0, spoken > 0, elapsed.isFinite, elapsed > 0 else { return current }
-        let expected = 230 * Double(spoken) / Double(total)
+        let targetDuration = Double(total) * 0.25
+        let expected = max(1.0, targetDuration * Double(spoken) / Double(total))
         let delta = Float((elapsed / expected - 1) * 0.07)
         return min(0.48, max(0.35, current + min(0.012, max(-0.012, delta))))
     }
@@ -392,20 +390,21 @@ enum SampleReadingMode: String, CaseIterable, Identifiable, Sendable {
     case playful
     case parentRead
 
+    static let selectableModes: [Self] = [.listen, .parentRead]
+    var effective: Self { self == .parentRead ? .parentRead : .listen }
+
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .listen: "原版"
-        case .playful: "趣听"
+        case .listen, .playful: "听故事"
         case .parentRead: "爸妈亲读"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .listen: "headphones"
-        case .playful: "sparkles"
+        case .listen, .playful: "headphones"
         case .parentRead: "person.2.fill"
         }
     }
@@ -552,28 +551,28 @@ struct MoonLetter: Codable, Equatable {
     var beats: [Int: String] {
         switch companion {
         case "turtle":
-            return [3: "小乌龟缩进壳里，又探出头来。原来，一句话也能藏起来呀！",
-                    10: "小乌龟说：“咱们慢慢听，像我走路那么慢。”",
-                    14: "小乌龟慢慢数到三，晚安飞过了屋顶。"]
+            return [2: "小乌龟缩进壳里，又探出头来。原来，一句话也能藏起来呀！",
+                    6: "小乌龟说：“咱们慢慢听，像我走路那么慢。”",
+                    8: "小乌龟慢慢数到三，晚安飞过了屋顶。"]
         case "bear":
-            return [3: "小熊把爸爸的晚安抱了个满怀。",
-                    10: "小熊也想爸爸了。两个好朋友抱了好一会儿，想起了那句悄悄话。",
-                    14: "小熊把两只胳膊张得大大的，送去一个会飞的拥抱。"]
+            return [2: "小熊把爸爸的晚安抱了个满怀。",
+                    6: "小熊也想爸爸了。两个好朋友抱了好一会儿，想起了那句悄悄话。",
+                    8: "小熊把两只胳膊张得大大的，送去一个会飞的拥抱。"]
         case "bird":
-            return [3: "小黄鸟歪着头，想学一句特别的晚安。",
-                    10: "小黄鸟哼了两个音。啊，爸爸的晚安也是这样，先高，再低。",
-                    14: "小黄鸟把晚安唱给风听，请风捎到远方。"]
+            return [2: "小黄鸟歪着头，想学一句特别的晚安。",
+                    6: "小黄鸟哼了两个音。啊，爸爸的晚安也是这样，先高，再低。",
+                    8: "小黄鸟把晚安唱给风听，请风捎到远方。"]
         case "bunnyPal":
-            return [3: "月光兔摸摸怀里的小月亮：“我也有一个口袋！”",
-                    10: "月光兔提醒说：“看不见的月亮，也可以画出来呀。”",
-                    14: "月光兔把两只耳朵弯成一颗心，送给远方的爸爸。"]
+            return [2: "月光兔摸摸怀里的小月亮：“我也有一个口袋！”",
+                    6: "月光兔提醒说：“看不见的月亮，也可以画出来呀。”",
+                    8: "月光兔把两只耳朵弯成一颗心，送给远方的爸爸。"]
         default: return [:]
         }
     }
 
     var book: CottageSample? {
         guard let original = CottageSample.collection.first(where: { $0.id == "trip" }),
-              original.lines.count == 16, (0...2).contains(portrait) else { return nil }
+              !original.lines.isEmpty, (0...2).contains(portrait) else { return nil }
         return CottageSample(letter: self, original: original)
     }
 }
@@ -583,6 +582,7 @@ extension CottageSample {
         let narratorName = spoken ? (letter.pronunciation ?? letter.name) : letter.name
         id = original.personalID
         hook = original.hook
+        partnerPages = original.partnerPages
         personalHero = letter
         if original.id != "trip" {
             title = letter.name + " · " + original.title
@@ -641,19 +641,20 @@ extension CottageSample {
                 return text.replacingOccurrences(of: hero, with: narratorName)
             }
             var quiz = original.questions.mapValues(rewrite)
+            let interestPage = max(0, original.lines.count - 2)
             if let interest = letter.interest {
-                quiz[14] = "如果把你喜欢的" + interest + "画进《" + original.title + "》，你想画在哪一页？"
+                quiz[interestPage] = "如果把你喜欢的" + interest + "画进《" + original.title + "》，你想画在哪一页？"
             }
             if letter.shortPrompts == true {
-                quiz[14] = letter.interest.map { "你想把" + $0 + "画在哪里？指一指吧。" } ?? "你最喜欢谁？指给我看看。"
+                quiz[interestPage] = letter.interest.map { "你想把" + $0 + "画在哪里？指一指吧。" } ?? "你最喜欢谁？指给我看看。"
             }
             questions = quiz
             let friend = CottageItem.all.first { $0.id == letter.companion && $0.slot == "伙伴" }
             storyFriend = friend?.id
-            let moments = [3: 0, 10: 1, 14: 2]
+            let moments = Dictionary(uniqueKeysWithValues: original.partnerPages.enumerated().map { ($1, $0) })
             lines = original.lines.enumerated().map { index, line in
                 let text = rewrite(line)
-                guard let friend, let moment = moments[index] else { return text }
+                guard let friend, let moment = moments[index], prompts.indices.contains(moment) else { return text }
                 let gesture: String
                 switch friend.id {
                 case "bird": gesture = "小黄鸟扑扑翅膀，"
@@ -668,18 +669,18 @@ extension CottageSample {
         title = letter.name + "的月亮口袋"
         directory = original.directory + (letter.portrait == 0 ? "" : "/cast\(letter.portrait)")
         var moonQuestions = original.questions
-        if letter.shortPrompts == true { moonQuestions[5] = "月亮在哪里？指一指吧。" }
+        if letter.shortPrompts == true { moonQuestions[2] = "月亮在哪里？快指一指，再摸摸小耳朵吧！" }
         questions = moonQuestions
         let beats = letter.beats
         storyFriend = beats.isEmpty ? nil : letter.companion
         lines = original.lines.enumerated().map { index, line in
-            // Pages 5 and 14 refer to Dad, not the protagonist.
-            let childLine = letter.portrait == 1 && [8, 10, 11, 15].contains(index + 1)
+            // Page 8 refers to Dad alone, not the protagonist.
+            let childLine = letter.portrait == 1 && [5, 9].contains(index + 1)
                 ? line.replacingOccurrences(of: "他", with: "她") : line
             var text = childLine.replacingOccurrences(of: "小嫩芽", with: "小月亮")
                 .replacingOccurrences(of: "他们", with: "两个人")
                 .replacingOccurrences(of: "芽芽", with: narratorName)
-            if index == 11, let interest = letter.interest {
+            if index == 6, let interest = letter.interest {
                 text += "明天，还要在月亮旁边画上最喜欢的" + interest + "。"
             }
             return text + (beats[index] ?? "")
@@ -765,11 +766,12 @@ extension ReadAlongLocalPreferences {
 
     var personalBooks: [CottageSample] {
         let archived = editions.enumerated().compactMap { index, edition -> CottageSample? in
-            guard let original = CottageSample.collection.first(where: { $0.id == edition.topic }) else { return nil }
+            guard let original = CottageSample.collection.first(where: { $0.id == edition.topic }),
+                  !original.lines.isEmpty else { return nil }
             return original.personalized(edition.hero).archived(edition.key, number: index + 1)
         }
         return CottageSample.collection.compactMap { original in
-            guard original.lines.count == 16, let letter = personalization(for: original.id),
+            guard !original.lines.isEmpty, let letter = personalization(for: original.id),
                   (0...2).contains(letter.portrait) else { return nil }
             return original.personalized(letter)
         } + archived.reversed()
@@ -842,8 +844,18 @@ extension CottageSample {
                            available: [String]) -> String? {
         let related = ["brush": "pacifier", "school": "share", "sleep": "trip", "shot": "school",
                        "trip": "baby", "share": "school", "pacifier": "sleep", "baby": "trip"]
-        let first = favorite.flatMap { related[$0] }.map { [$0] } ?? []
-        let order = (night ? ["sleep", "trip"] : []) + first + ["brush", "share"] + available
+        let shortOrder = ["brush", "share", "shot", "pacifier"]
+        let nightOrder = ["sleep", "trip", "baby", "pacifier", "school"]
+        let preferred = favorite.flatMap { related[$0] }
+        let first: [String]
+        if let preferred, !night || nightOrder.contains(preferred) {
+            first = [preferred]
+        } else {
+            first = []
+        }
+        let order = night
+            ? (["sleep", "trip"] + first + ["baby", "pacifier", "school"] + available)
+            : (first + shortOrder + available)
         return order.first { $0 != recent && $0 != completed && available.contains($0) }
             ?? available.first { $0 != recent } ?? available.first
     }
@@ -884,12 +896,22 @@ extension CottageSample {
     })
 
     var listeningTime: String {
-        guard personalHero == nil, let seconds = Self.durations[id], seconds > 0 else { return "约 3–4 分钟" }
-        return String(format: "%d 分 %02d 秒", seconds / 60, seconds % 60)
+        if personalHero == nil, let seconds = Self.durations[id], seconds > 0 {
+            return seconds >= 60
+                ? String(format: "%d 分 %02d 秒", seconds / 60, seconds % 60)
+                : "\(seconds) 秒"
+        }
+        let chars = lines.joined().count
+        let base = Self.durations[originalID] ?? 0
+        let estimated = max(30, chars > 0 ? Int((Double(chars) * 0.25).rounded()) : base)
+        let halfMinutes = max(2, Int((Double(estimated) / 30.0).rounded()))
+        return halfMinutes.isMultiple(of: 2)
+            ? "约 \(halfMinutes / 2) 分钟"
+            : String(format: "约 %.1f 分钟", Double(halfMinutes) / 2.0)
     }
 }
 
-// A separate script keeps recorded tracks, archived editions and speech caches aligned.
+// Parameterized {child}/{friend} script templates stay aligned with each book's pages.json.
 extension CottageSample {
     private static let scripts: [String: [String]] = {
         guard let file = ReadAlongBook.media("Family/playful.json"),
@@ -905,8 +927,7 @@ extension CottageSample {
         guard lines.indices.contains(index) else { return "" }
         guard hasPlayfulScript, let script = Self.scripts[originalID] else { return lines[index] }
         let defaultLead: String = switch originalID {
-        case "brush", "shot": "桃桃"
-        case "baby": CottageWardrobe.names[tenMinuteCast]
+        case "brush", "shot", "baby": "桃桃"
         case "sleep", "pacifier": "月宝"
         default: "芽芽"
         }

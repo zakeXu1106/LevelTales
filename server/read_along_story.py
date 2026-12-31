@@ -91,7 +91,7 @@ def _brief(body):
     name = core._string(body, "character", 28, optional=True)
     pages = body.get("pageCount")
     language = body.get("language")
-    if language not in ("en", "zh-Hans") or type(pages) is not int or pages not in (6, 8, 12, 16):
+    if language not in ("en", "zh-Hans") or type(pages) is not int or pages not in (6, 8, 10, 12, 16):
         raise core.APIError(422, "invalid_story_format")
     if pages == 16 and not body.get("template"):
         raise core.APIError(422, "invalid_story_format")
@@ -383,7 +383,8 @@ def _plan_route(db, actor, method, match, body):
         options = _brief(body)
         if body.get("moonEdition") is True:
             if (options.get("template") != "trip" or options["language"] != "zh-Hans"
-                    or options["pageCount"] != 16 or body.get("previousStory") or body.get("portraitID")):
+                    or options["pageCount"] != len(family_story.MOON_BOARD)
+                    or body.get("previousStory") or body.get("portraitID")):
                 raise core.APIError(422, "invalid_family_template")
             options["moonEdition"] = True
             options["theme"] = family_story.MOON_TITLE

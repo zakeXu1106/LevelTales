@@ -201,28 +201,39 @@ class StoryTests(TestCase):
             self.call(self.owner, "POST", self.voice_path + "/activate", {"previewConfirmed": True})
             route = "/read-along/plans"
             vid = self.v["voiceRevisionId"]
+            with self.assertRaisesRegex(core.APIError, "invalid_family_template"):
+                self.call(self.parent, "POST", route, dict(template="trip", portrait=1, theme="trip",
+                    language="zh-Hans", pageCount=16, requestId=core.new_id(), character="小桃",
+                    moonEdition=True, voiceRevisionId=vid, referenceVersion=5, layers=["body1", "hat2", "feet0", "turtle"]))
             plan = self.call(self.parent, "POST", route, dict(template="trip", portrait=1, theme="trip",
-                language="zh-Hans", pageCount=16, requestId=core.new_id(), character="小桃",
+                language="zh-Hans", pageCount=10, requestId=core.new_id(), character="小桃",
                 moonEdition=True, voiceRevisionId=vid, referenceVersion=5, layers=["body1", "hat2", "feet0", "turtle"]))
             read_along_story.plan_worker(self.db)
             route += "/" + plan["id"]
             pages = self.call(self.parent, "GET", route)["pages"]
+            self.assertEqual(len(pages), 10)
             self.assertIn("小桃", pages[0])
+            self.assertIn("她摸摸耳朵", pages[4])
+            self.assertIn("他摸摸耳朵", pages[7])
+            self.assertIn("她朝窗外", pages[8])
+            self.assertIn("小桃", pages[9])
             started = self.call(self.parent, "POST", route + "/confirm", {"pages": pages})
+            self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
             path = "/" + started["storyId"]
             for _ in range(2):
                 read_along_story.worker(self.db)
             self.request("POST", path + "/approve", self.review(path))
-            for _ in range(16):
+            for _ in range(10):
                 read_along_story.worker(self.db)
-            self.assertEqual(self.request("GET", path)["art"], list(range(1, 17)))
+            self.assertEqual(self.request("GET", path)["art"], list(range(1, 11)))
             approval = {**self.review(path), "confirm": True, "voiceRevisionId": vid}
-            for pages in ([], list(range(1, 16)), [1] * 16, [True] + list(range(2, 17))):
+            for bad_pages in ([], list(range(1, 10)), [1] * 10, [True] + list(range(2, 11))):
                 with self.assertRaisesRegex(core.APIError, "story_review_required"):
-                    self.request("POST", path + "/publish", dict(approval, approvedPages=pages))
-            self.request("POST", path + "/publish", dict(approval, approvedPages=list(range(1, 17))))
+                    self.request("POST", path + "/publish", dict(approval, approvedPages=bad_pages))
+            self.request("POST", path + "/publish", dict(approval, approvedPages=list(range(1, 11))))
             voice.worker(self.db, max_jobs=40)
             self.assertEqual(self.request("GET", path)["state"], "ready")
+            self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesUsed"], 1)
 
     def test_cloned_story_waits_for_timed_audio_before_ready(self):
         self.owner = core.provision(self.db, role="adult", family=self.parent["familyId"], adult=True)
@@ -631,5 +642,56 @@ class StoryTests(TestCase):
         self.assertEqual(failed["state"], "failed")
         self.assertEqual(failed["error"], "content_safety_rejected")
 
+    def test_six_and_ten_page_custom_stories_charge_one_credit_and_publish(self):
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)", ("paid", self.parent["familyId"]))
+        route = "/v1/read-along/plans"
 
+        def plan_call(method, path="", body=None):
+            return app.dispatch(self.db, method, route + path, body or {}, bearer=self.parent["token"])[1]
 
+        for bad_count in (4, 7, 9, 14, 18):
+            with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
+                plan_call("POST", body={"template": "brush", "portrait": 0, "theme": "brush",
+                                        "language": "zh-Hans", "pageCount": bad_count, "requestId": core.new_id()})
+
+        with patch.dict("os.environ", {"LEVELTALES_PAID_STORIES": "5"}):
+            used = 0
+            for count, template, lang, extra in (
+                (6, "brush", "zh-Hans", {"portrait": 0, "companion": "bear", "interests": ["恐龙"], "ageBand": "0-23"}),
+                (10, "school", "en", {"portrait": 1, "companion": "turtle", "interests": ["太空", "彩虹"], "ageBand": "24-47"}),
+                (10, None, "zh-Hans", {"ageBand": "24-47"}),
+            ):
+                payload = {"theme": template or "晚安散步", "language": lang, "pageCount": count,
+                           "requestId": core.new_id(), **extra}
+                if template:
+                    payload["template"] = template
+                queued = plan_call("POST", body=payload)
+                self.assertTrue(read_along_story.plan_worker(self.db))
+                draft = plan_call("GET", "/" + queued["id"])
+                self.assertEqual(draft["state"], "draft")
+                self.assertEqual(len(draft["pages"]), count)
+                confirmed = plan_call("POST", "/" + queued["id"] + "/confirm", {"pages": draft["pages"]})
+                snap = read_along_entitlements.snapshot(self.db, self.parent["familyId"])
+                self.assertEqual((snap["storiesUsed"], snap["storiesReserved"]), (used, 1))
+                story_path = "/" + confirmed["storyId"]
+                self.drain()
+                if template:
+                    sample = self.request("GET", story_path)
+                    self.assertEqual((sample["state"], sample["art"]), ("sample", [1]))
+                    self.request("POST", story_path + "/approve", {"reviewKey": sample["reviewKey"]})
+                    self.drain()
+                reviewed = self.request("GET", story_path)
+                self.assertEqual(reviewed["state"], "review_art")
+                self.assertEqual(len(reviewed["pages"]), count)
+                self.assertEqual(reviewed["art"], list(range(1, count + 1)))
+                published = self.request("POST", story_path + "/publish",
+                                         {"reviewKey": reviewed["reviewKey"], "confirm": True})
+                self.assertEqual(published["state"], "ready")
+                used += 1
+                snap_after = read_along_entitlements.snapshot(self.db, self.parent["familyId"])
+                self.assertEqual((snap_after["storiesUsed"], snap_after["storiesReserved"]), (used, 0))
+
+            summaries = app.dispatch(self.db, "GET", "/v1/read-along/archive/summary/0", {},
+                                     bearer=self.parent["token"])[1]["items"]
+            self.assertEqual([item["pageCount"] for item in summaries], [10, 10, 6])

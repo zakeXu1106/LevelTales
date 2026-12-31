@@ -26,7 +26,7 @@ struct ReadAlongHome<Parent: View>: View {
         tonight.compactMap { version in homeBooks.first { $0.versionID == version } }
     }
     private var featuredSamples: [CottageSample] {
-        CottageSample.collection.filter { $0.lines.count == 16 }.map { $0.featuring(outfit.portrait) }
+        CottageSample.collection.filter { !$0.lines.isEmpty }.map { $0.featuring(outfit.portrait) }
     }
     @State private var selectedSampleID = "brush"
     @State private var browsing = false
@@ -393,7 +393,9 @@ struct ReadAlongHome<Parent: View>: View {
     }
 
     private func storyPicker(_ selection: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shortStories = featuredSamples.filter(\.isShortStory)
+        let warmStories = featuredSamples.filter { !$0.isShortStory }
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("宝贝最近怎么啦？").font(.title2.bold())
                 Spacer()
@@ -404,38 +406,76 @@ struct ReadAlongHome<Parent: View>: View {
             }
             Text("挑一个故事，陪宝贝慢慢长大").foregroundStyle(muted)
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
-                                         count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 14) {
-                    ForEach(featuredSamples) { book in
-                        let selected = selection.wrappedValue == book.id
-                        let shape = RoundedRectangle(cornerRadius: 18)
-                        Button {
-                            selection.wrappedValue = book.id
-                            browsing = false
-                        } label: {
-                            VStack(spacing: 0) {
-                                Color.clear.aspectRatio(1.65, contentMode: .fit)
-                                    .overlay {
-                                        if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
-                                            Image(uiImage: image).resizable().scaledToFill()
-                                        }
-                                    }.clipped()
-                                Text(book.guide.situation).font(.subheadline.bold())
-                                    .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 44)
-                            }.background(.white).clipShape(shape)
-                            .overlay(shape.strokeBorder(selected ? accent : Color.clear, lineWidth: 3))
-                            .overlay(alignment: .topTrailing) {
-                                if selected {
-                                    Image(systemName: "checkmark.circle.fill").font(.title2)
-                                        .foregroundStyle(accent, .white).padding(7)
-                                }
-                            }
-                        }.buttonStyle(.plain).accessibilityValue(selected ? "已选中" : "")
+                VStack(alignment: .leading, spacing: 18) {
+                    if !shortStories.isEmpty {
+                        storyPickerSection(
+                            title: "2 分钟趣味快读",
+                            subtitle: "刷牙、分享、出门前，边演边读不磨蹭",
+                            books: shortStories,
+                            selection: selection
+                        )
+                    }
+                    if !warmStories.isEmpty {
+                        storyPickerSection(
+                            title: "睡前温情共读",
+                            subtitle: "入园、怕黑、想爸爸、二胎，窝被窝慢慢听",
+                            books: warmStories,
+                            selection: selection
+                        )
                     }
                 }.padding(.vertical, 8)
             }
         }.padding(.horizontal, 18).padding(.top, 20)
             .foregroundStyle(ink).background(paper.ignoresSafeArea())
+    }
+
+    private func storyPickerSection(
+        title: String,
+        subtitle: String,
+        books: [CottageSample],
+        selection: Binding<String>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(subtitle).font(.caption).foregroundStyle(muted)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                     count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 14) {
+                ForEach(books) { book in
+                    let selected = selection.wrappedValue == book.id
+                    let shape = RoundedRectangle(cornerRadius: 18)
+                    Button {
+                        selection.wrappedValue = book.id
+                        browsing = false
+                    } label: {
+                        VStack(spacing: 0) {
+                            Color.clear.aspectRatio(1.65, contentMode: .fit)
+                                .overlay {
+                                    if let url = ReadAlongBook.media(book.cover), let image = UIImage(contentsOfFile: url.path) {
+                                        Image(uiImage: image).resizable().scaledToFill()
+                                    }
+                                }.clipped()
+                            VStack(spacing: 2) {
+                                Text(book.guide.situation).font(.subheadline.bold())
+                                Text("\(book.lines.count) 页 · \(book.featuredTime)")
+                                    .font(.caption2)
+                                    .foregroundStyle(muted)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                        }.background(.white).clipShape(shape)
+                        .overlay(shape.strokeBorder(selected ? accent : Color.clear, lineWidth: 3))
+                        .overlay(alignment: .topTrailing) {
+                            if selected {
+                                Image(systemName: "checkmark.circle.fill").font(.title2)
+                                    .foregroundStyle(accent, .white).padding(7)
+                            }
+                        }
+                    }.buttonStyle(.plain).accessibilityValue(selected ? "已选中" : "")
+                }
+            }
+        }
     }
 
     private func featuredSlide(_ book: CottageSample) -> some View {
@@ -486,7 +526,7 @@ struct ReadAlongHome<Parent: View>: View {
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text("16 页 · \(book.featuredTime) · \(book.featuredVoice)")
+                        Text("\(book.lines.count) 页 · \(book.paceLabel) · \(book.featuredTime) · \(book.narrationLabel)")
                             .font(.caption2)
                             .foregroundStyle(muted)
                             .lineLimit(1)
@@ -735,7 +775,7 @@ private struct StoryCreationActions: View {
         layout {
             ParentAccessLink(StoryHomeAction.create.title, systemImage: "paintbrush.fill", iconOnly: true) {
                 if !expanded, let profile = store.family?.profileID,
-                   let book = CottageSample.collection.first(where: { $0.id == suggestedTopic && $0.lines.count == 16 }) {
+                   let book = CottageSample.collection.first(where: { $0.id == suggestedTopic && !$0.lines.isEmpty }) {
                     FamilyPersonalSetup(store: store, profile: profile, original: book, offerStudio: true)
                 } else {
                     ReadAlongStudioView(store: store, suggestedTopic: suggestedTopic)
@@ -763,7 +803,7 @@ private struct StoryActionStyle: ButtonStyle {
     var count = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     private var story: Bool { action == .create }
-    private var artwork: String { story ? "Family/Baby/cover.jpg" : "Family/Trip/6.jpg" }
+    private var artwork: String { story ? "Family/Baby/cover.jpg" : "Family/Trip/3.jpg" }
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -1102,14 +1142,15 @@ struct FamilyListenRow: View {
             sampleArt(book.cover).frame(width: 60, height: 48)
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title).font(.subheadline.bold()).lineLimit(2)
-                if let mark, !mark.complete {
+                if let mark, !mark.complete, !book.lines.isEmpty {
+                    let safePage = min(max(0, mark.page), max(0, book.lines.count - 1))
                     HStack {
-                        Text("第 \(mark.page + 1) / \(book.lines.count) 页").font(.caption)
-                        ProgressView(value: Double(mark.page + 1), total: Double(book.lines.count))
+                        Text("第 \(safePage + 1) / \(book.lines.count) 页").font(.caption)
+                        ProgressView(value: Double(safePage + 1), total: Double(max(1, book.lines.count)))
                             .frame(maxWidth: 88)
                     }
                 } else {
-                    Text(mark == nil ? book.featuredVoice : "已读完 · 再听一次").font(.caption)
+                    Text(mark == nil ? "\(book.lines.count) 页 · \(book.paceLabel) · \(book.narrationLabel)" : "已读完 · 再听一次").font(.caption)
                 }
             }
             Spacer(minLength: 0)
@@ -1130,6 +1171,14 @@ struct FamilyStoryEntry: View {
     @State private var entryMode: SampleReadingMode?
     @Environment(\.dismiss) private var dismiss
 
+    private var ageSummary: String {
+        switch book.originalID {
+        case "pacifier": return "1.5–3.5 岁"
+        case "baby": return "3–6 岁"
+        default: return "2–6 岁"
+        }
+    }
+
     var body: some View {
         if choose, !reading, let store, let profile = store.family?.profileID, book.personalHero == nil {
             NavigationStack {
@@ -1139,44 +1188,42 @@ struct FamilyStoryEntry: View {
                         Text(book.title).font(SproutTheme.bookTitle)
                         let prefs = ReadAlongLocalPreferences(profile: profile)
                         let saved = prefs.personalization(for: book.id)
-                        Text((book.hasTenMinutes ? "亲子共读 · 3–6 岁 · " : "亲子共读 · 2–6 岁 · ") + String(book.lines.count) + " 页 · " + book.featuredTime)
+                        Text("\(book.paceLabel) · \(ageSummary) · \(book.lines.count) 页 · \(book.featuredTime)")
                             .font(.subheadline).foregroundStyle(SproutTheme.day.secondary)
                         Text("适合这样的宝贝 · " + book.guide.situation).font(.headline)
                         Text(book.guide.summary).font(.body)
+                        if let opening = book.lines.first, !opening.isEmpty {
+                            Text(opening)
+                                .font(.body).lineSpacing(4)
+                                .padding(14).background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
+                        }
                         if let saved {
                             Button {
                                 chosenCopy = book.personalized(saved)
+                                entryMode = .listen
                                 reading = true
                             } label: {
                                 Label("听" + saved.name + "的专属版", systemImage: "headphones")
                                     .frame(maxWidth: .infinity)
                             }.buttonStyle(ReadAlongJelly(tone: .honey))
                         }
-                        if book.hasPlayfulScript {
-                            Text(book.playfulLine(0))
-                                .font(.body).lineSpacing(4)
-                                .padding(14).background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
-                            Button {
-                                entryMode = .parentRead
-                                reading = true
-                            } label: {
-                                Label("爸妈亲读 · 一起演故事", systemImage: "person.2.fill").frame(maxWidth: .infinity)
-                            }.buttonStyle(ReadAlongJelly(tone: .honey))
-                            Button {
-                                entryMode = .playful
-                                reading = true
-                            } label: {
-                                Label("趣听新版 · 本机朗读", systemImage: "sparkles").frame(maxWidth: .infinity)
-                            }.buttonStyle(ReadAlongJelly(tone: .green))
-                        }
-                        Button { entryMode = .listen; reading = true } label: {
-                            Label(book.hasTenMinutes ? "听旧版故事 · 预录童声" : "听原版故事", systemImage: "headphones").frame(maxWidth: .infinity, minHeight: 44)
-                        }.buttonStyle(.bordered)
+                        Button {
+                            entryMode = .listen
+                            reading = true
+                        } label: {
+                            Label("听故事 · \(book.narrationLabel)", systemImage: "headphones").frame(maxWidth: .infinity)
+                        }.buttonStyle(ReadAlongJelly(tone: saved == nil ? .honey : .green))
+                        Button {
+                            entryMode = .parentRead
+                            reading = true
+                        } label: {
+                            Label("爸妈亲读 · 一起演故事", systemImage: "person.2.fill").frame(maxWidth: .infinity)
+                        }.buttonStyle(ReadAlongJelly(tone: .green))
                         ParentAccessLink(saved == nil ? "让宝贝当主角" : "修改专属故事", systemImage: "sparkles") {
                             FamilyPersonalSetup(store: store, profile: profile, original: book)
                         }.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                             .background(SproutTheme.day.mint, in: RoundedRectangle(cornerRadius: 18))
-                        Text(book.hasTenMinutes ? "新版沿用故事小屋的角色和故事穿搭。可以为宝贝换上小名。" : "用宝贝的小名和伙伴改编，保存到「我的绘本」。").font(.footnote)
+                        Text("用宝贝的小名和伙伴改编，保存到「我的绘本」。").font(.footnote)
                         DisclosureGroup("给爸爸妈妈的小提示") {
                             Text("读完可以轻轻问一句：“" + book.guide.invitation + "” 不急着等答案。")
                                 .padding(.top, 8)
@@ -1290,15 +1337,16 @@ struct FamilyPersonalSetup: View {
                 ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
             }.pickerStyle(.segmented)
             Toggle("用百炼童声讲这本书", isOn: $consent)
-            Text("开启并点击「试听小名」或开始读，即同意通过辅助服务将试听句或缺少录音的单页文字（可能含小名和伙伴）发给阿里百炼合成。请用昵称，勿填真实身份信息。试听和新合成会消耗 Mac 所用百炼账号的额度。首次最多合成 16 页，缓存重听不扣费。")
+            Text("开启并点击「试听小名」或开始读，即同意通过辅助服务将试听句或缺少录音的单页文字（可能含小名和伙伴）发给阿里百炼合成。请用昵称，勿填真实身份信息。试听和新合成会消耗 Mac 所用百炼账号的额度。首次最多合成 \(original.lines.count) 页，缓存重听不扣费。")
                 .font(.footnote)
             if consent {
                 Picker("故事声音", selection: $selectedVoice) {
                     Text("温柔女童").tag(StoryVoicePlan.huhu)
                     Text("活泼男童").tag(StoryVoicePlan.jelly)
                 }.pickerStyle(.segmented).onChange(of: selectedVoice) { stopPreview() }
+                let total = original.lines.count
                 let count = StoryVoicePlan(original.personalized(snapshot), profile: profile).missing.count
-                Text("已有录音 \(16 - count) 页 · 待合成 \(count) 页").font(.subheadline.bold())
+                Text("已有录音 \(max(0, total - count)) 页 · 待合成 \(count) 页").font(.subheadline.bold())
                 #if DEBUG
                 DisclosureGroup("家长设置 · 配对语音服务") {
                     Text("和 Mac 连同一 Wi-Fi，运行 Bailian-Mac.command，粘贴终端最后一整行。不要填写 API Key。").font(.footnote)
@@ -1331,7 +1379,7 @@ struct FamilyPersonalSetup: View {
                     if FamilyServiceConfiguration.origin == nil {
                         Text("本机预览暂不支持复刻。请使用配置了家庭服务的版本。").font(.footnote)
                     }
-                    Text(moonClient.isParentSession ? "云端创作 · 需已授权音色和 2 个绘本名额" : "需连接完整家庭服务并以家长身份登录。下方可使用本机版本。")
+                    Text(moonClient.isParentSession ? "云端创作 · 需已授权音色和 \(FamilyLength.units(10)) 个绘本名额" : "需连接完整家庭服务并以家长身份登录。下方可使用本机版本。")
                         .font(.footnote)
                     Divider()
                 }
@@ -1342,7 +1390,7 @@ struct FamilyPersonalSetup: View {
                         Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 22))
                     }
                     Text(book.title).font(SproutTheme.bookTitle)
-                    Text(book.preferredMode == .playful ? book.playfulLine(0) : (book.lines.first ?? ""))
+                    Text(book.lines.first ?? "")
                     TextField("宝贝的小名（可选）", text: $name).textFieldStyle(.roundedBorder)
                         .onChange(of: name) { old, new in
                             if !old.isEmpty && old != new { pronunciation = "" }
@@ -1352,9 +1400,6 @@ struct FamilyPersonalSetup: View {
                     HStack {
                         CottagePortrait(portrait: letter.portrait, size: 50, hat: letter.hat)
                         Text(look.storyCastDescription)
-                    }
-                    if book.hasTenMinutes {
-                        Text("新版支持本机朗读和爸妈亲读。选择百炼童声会使用原版故事和插画。").font(.footnote)
                     }
                     narrationOptions
                     Text("全书沿用主角的故事穿搭。修改后可保留原来的版本。")

@@ -75,13 +75,6 @@ struct PreviewStory {
     private static func selectedPlayfulIndices(for count: Int, total: Int) -> [Int] {
         guard total > 0, count > 0 else { return [] }
         if count >= total { return Array(0..<total) }
-        if total == 16 {
-            switch count {
-            case 8: return [0, 1, 2, 5, 8, 11, 13, 15]
-            case 12: return [0, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 15]
-            default: break
-            }
-        }
         if count == 1 { return [0] }
         return (0..<count).map { step in
             step * (total - 1) / (count - 1)
@@ -98,13 +91,64 @@ struct PreviewStory {
             .replacingOccurrences(of: "{friend}", with: friend)
             .replacingOccurrences(of: "{child}", with: hero)
             .replacingOccurrences(of: "小贴纸", with: "小圆钮")
+            .replacingOccurrences(of: "贴纸", with: "圆钮")
+    }
+
+    private static func playfulLines(from rawScript: [String], scenario: FamilyScenario, hero: String, portrait: Int, count: Int) -> [String] {
+        let target = max(1, count)
+        if target <= rawScript.count {
+            return selectedPlayfulIndices(for: target, total: rawScript.count).map { index in
+                renderPlayfulLine(rawScript[index], scenarioID: scenario.id, hero: hero, portrait: portrait)
+            }
+        }
+        var base = rawScript.map { renderPlayfulLine($0, scenarioID: scenario.id, hero: hero, portrait: portrait) }
+        let supplemental = zip(scenario.chinese, scenario.extraChinese).map { first, second in
+            (first + second)
+                .replacingOccurrences(of: "@", with: hero)
+                .replacingOccurrences(of: "小贴纸", with: "小圆钮")
+                .replacingOccurrences(of: "贴纸", with: "圆钮")
+        }
+        let needed = min(target - base.count, supplemental.count)
+        guard needed > 0 else { return base }
+        let extras = selectedPlayfulIndices(for: needed, total: supplemental.count).map { supplemental[$0] }
+        guard base.count >= 3 else {
+            base.append(contentsOf: extras)
+            return base
+        }
+        var body = Array(base.dropFirst(2).dropLast())
+        let bodyCount = body.count
+        for offset in (0..<extras.count).reversed() {
+            let slot = min(body.count, (offset + 1) * bodyCount / (extras.count + 1))
+            body.insert(extras[offset], at: slot)
+        }
+        return Array(base.prefix(2)) + body + [base[base.count - 1]]
     }
 
     private static func outlineSummary(for line: String) -> String {
         let terminators: Set<Character> = ["。", "！", "？"]
+        let quoteTerminators: Set<Character> = ["。", "！", "？", "…"]
         var inQuote = false
         var count = 0
         var previous: Character?
+        for index in line.indices {
+            let ch = line[index]
+            count += 1
+            let hasRemaining = line.index(after: index) < line.endIndex
+            if ch == "“" {
+                inQuote = true
+            } else if ch == "”" {
+                inQuote = false
+                if let previous, quoteTerminators.contains(previous), count >= 6, hasRemaining {
+                    return String(line[...index])
+                }
+            } else if terminators.contains(ch), !inQuote, count >= 6, hasRemaining {
+                return String(line[...index])
+            }
+            previous = ch
+        }
+        let totalCount = line.count
+        inQuote = false
+        count = 0
         for index in line.indices {
             let ch = line[index]
             count += 1
@@ -112,13 +156,9 @@ struct PreviewStory {
                 inQuote = true
             } else if ch == "”" {
                 inQuote = false
-                if let previous, terminators.contains(previous), count >= 6 {
-                    return String(line[...index])
-                }
-            } else if terminators.contains(ch), !inQuote, count >= 6 {
-                return String(line[...index])
+            } else if (ch == "：" || ch == "，"), !inQuote, count >= 6, totalCount - count >= 4 {
+                return String(line[..<index])
             }
-            previous = ch
         }
         return line
     }
@@ -237,7 +277,7 @@ struct PreviewStory {
     var ideaIndex = 0
     var partnerIndex = 0
 
-    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 8, variant: Int = 0,
+    init(scenario: FamilyScenario, english: Bool, portrait: Int, count: Int = 10, variant: Int = 0,
          companionID: String? = nil, interests: [String] = [], series: UUID? = nil, episode: Int? = nil) {
         let setting = ["trip", "sleep"].contains(scenario.id) ? "night" : (scenario.id == "school" ? "forest" : "room")
         let art = "Cottage/" + setting + ".jpg"
@@ -258,10 +298,8 @@ struct PreviewStory {
             reader: nil, storyCode: nil, seriesId: series, episodeNo: episode, voiceId: "preview",
             pages: [], cover: nil, onShelf: false, quickVersionID: nil)
 
-        if !english, !isAlternativeIdea, let rawScript = Self.playfulScripts[scenario.id], rawScript.count >= count {
-            let picked = Self.selectedPlayfulIndices(for: count, total: rawScript.count).map { index in
-                Self.renderPlayfulLine(rawScript[index], scenarioID: scenario.id, hero: hero, portrait: portrait)
-            }
+        if !english, !isAlternativeIdea, let rawScript = Self.playfulScripts[scenario.id], !rawScript.isEmpty {
+            let picked = Self.playfulLines(from: rawScript, scenario: scenario, hero: hero, portrait: portrait, count: count)
             let outlines = picked.map(Self.outlineSummary(for:))
             var texts = picked
             if let motif = interests.first, texts.indices.contains(1) {
@@ -281,38 +319,66 @@ struct PreviewStory {
             return
         }
 
-        let outlines = (english ? scenario.english : scenario.chinese).map {
+        let baseOutlines = (english ? scenario.english : scenario.chinese).map {
             $0.replacingOccurrences(of: "@", with: hero)
         }
-        var lines = outlines
-        let details = (english ? scenario.extraEnglish : scenario.extraChinese).map { $0.replacingOccurrences(of: "@", with: hero) }
-        if isAlternativeIdea {
-            for i in lines.indices where count == 8 || (count == 12 && !i.isMultiple(of: 2)) {
-                lines[i] += (english ? " " : "") + details[i]
+        let details = (english ? scenario.extraEnglish : scenario.extraChinese).map {
+            $0.replacingOccurrences(of: "@", with: hero)
+        }
+        let targetCount = max(1, count)
+        var pairs: [(outline: String, text: String)]
+        if targetCount <= baseOutlines.count {
+            let picked = Self.selectedPlayfulIndices(for: targetCount, total: baseOutlines.count)
+            pairs = picked.map { i in
+                let outline = baseOutlines[i]
+                let text = isAlternativeIdea && details.indices.contains(i)
+                    ? outline + (english ? " " : "") + details[i]
+                    : outline
+                return (outline, text)
+            }
+        } else {
+            let extraBudget = min(details.count, targetCount - baseOutlines.count)
+            let expandIndices: Set<Int>
+            if extraBudget >= baseOutlines.count {
+                expandIndices = Set(baseOutlines.indices)
+            } else if targetCount == 12 && baseOutlines.count == 8 {
+                expandIndices = Set([0, 2, 4, 6])
+            } else if targetCount == 10 && baseOutlines.count == 8 {
+                expandIndices = Set([2, 5])
+            } else {
+                expandIndices = Set(Self.selectedPlayfulIndices(for: extraBudget, total: baseOutlines.count))
+            }
+            pairs = baseOutlines.indices.flatMap { i -> [(String, String)] in
+                let outline = baseOutlines[i]
+                if expandIndices.contains(i), details.indices.contains(i) {
+                    return [(outline, outline), (details[i], details[i])]
+                }
+                let text = isAlternativeIdea && details.indices.contains(i)
+                    ? outline + (english ? " " : "") + details[i]
+                    : outline
+                return [(outline, text)]
             }
         }
-        if let motif = interests.first, lines.indices.contains(1) {
-            lines[1] += Self.interestDetail(for: motif, hero: hero, english: english)
+        if let motif = interests.first, pairs.indices.contains(1) {
+            pairs[1].text += Self.interestDetail(for: motif, hero: hero, english: english)
         }
-        lines[0] = opening + lines[0]
-        lines[4] += middle
-        lines[7] += closing
-        if series != nil {
-            lines[0] = (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") + lines[0]
+        if pairs.indices.contains(0) {
+            let prefix = series != nil ? (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") : ""
+            pairs[0].text = prefix + opening + pairs[0].text
         }
-        let pairs: [(outline: String, text: String)] = lines.indices.flatMap { i -> [(String, String)] in
-            let base = (outlines[i], lines[i])
-            if details.indices.contains(i) && (count == 16 || (count == 12 && i.isMultiple(of: 2))) {
-                return [base, (details[i], details[i])]
-            }
-            return [base]
+        let middleIndex = pairs.count / 2
+        if pairs.indices.contains(middleIndex) {
+            pairs[middleIndex].text += middle
+        }
+        if let lastIndex = pairs.indices.last {
+            pairs[lastIndex].text += closing
         }
         pages = pairs.map { Page(outline: $0.outline, text: $0.text, art: art) }
     }
 
     init?(source: ReadAlongBook, count: Int) {
         let lines = source.pages.flatMap { page in page.sentences.map { ($0, page.art) } }
-        guard [6, 8, 12].contains(count), count <= lines.count else { return nil }
+        guard [6, 8, 10, 12].contains(count), count <= lines.count else { return nil }
         self.source = source
         self.companion = Self.companions[0]
         let highlights = Self.parentHighlights(for: source.storyCode ?? "", english: source.language != "zh-CN")
@@ -497,7 +563,7 @@ struct PreviewStoryStudio: View {
     @ObservedObject private var voices = PreviewVoicesStore.shared
     @State private var language = ReadAlongLanguage.chinese
     @State private var scenario = ""
-    @State private var length = 12
+    @State private var length = FamilyLength.suggested(months: nil)
     @State private var interests = [String]()
     @State private var variant = 0
     @State private var idea = 0

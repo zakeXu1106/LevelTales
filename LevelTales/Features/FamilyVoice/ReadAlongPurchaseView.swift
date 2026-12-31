@@ -54,7 +54,7 @@ struct ReadAlongPurchaseView: View {
     private var serviceView: some View {
         Form {
             Section("家庭额度") {
-                Text("8 页或 12 页用 1 个名额，16 页用 2 个名额。大纲免费。").font(.footnote)
+                Text("6–12 页绘本均使用 1 个名额。大纲免费。").font(.footnote)
                 if let allowance {
                     LabeledContent("可用绘本名额", value: "\(allowance.availableStories) 个")
                     if let n = allowance.monthlyStories {
@@ -72,7 +72,7 @@ struct ReadAlongPurchaseView: View {
                         LabeledContent("《龟兔赛跑》家庭版", value: label)
                     }
                 } else {
-                    Text("免费克隆 1 位家人，同一人可免费重录 2 次。首个免费名额可制作 8 或 12 页绘本，含一次家庭配音，和指定内置书分开计算。")
+                    Text("免费克隆 1 位家人，同一人可免费重录 2 次。首个免费名额可制作 6–12 页绘本，含一次家庭配音，和指定内置书分开计算。")
                 }
                 if !client.isParentSession {
                     NavigationLink("连接家庭账号") { FamilyVoiceView() }
