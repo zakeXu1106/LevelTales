@@ -9,10 +9,10 @@
     {
       "page": 1,
       "file": "01.m4a",
-      "durationSeconds": 14.3,
-      "integratedLufs": -18.34,
-      "truePeakDbfs": -1.46,
-      "text": "月宝打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。月宝眨眨眼说：“妈妈，它也困了。”妈妈笑着问：“那它今晚睡哪儿呀？”"
+      "durationSeconds": 14.38,
+      "integratedLufs": -17.97,
+      "truePeakDbfs": -1.82,
+      "text": "月宝打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。月宝眨眨眼：“妈妈，它也困了。”“那它今晚睡哪儿呀？”妈妈笑着问。"
     },
     {
       "page": 2,
@@ -33,10 +33,10 @@
     {
       "page": 4,
       "file": "04.m4a",
-      "durationSeconds": 16.4,
-      "integratedLufs": -18.18,
-      "truePeakDbfs": -1.46,
-      "text": "月宝在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。旁边的小羊凑过来瞧，月宝赶紧护住盒子说：“不行哦，你太大啦，这是小奶嘴的小床！”"
+      "durationSeconds": 18.7,
+      "integratedLufs": -18.12,
+      "truePeakDbfs": -1.5,
+      "text": "月宝在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。睡醒的小羊刚被抱到桌边，正歪头往盒子里瞧，月宝赶紧护住盒子：“不行哦，你太大啦，这是小奶嘴的小床！”"
     },
     {
       "page": 5,
@@ -76,14 +76,14 @@
       "page": 1,
       "portrait": 0,
       "file": "cast0/01.m4a",
-      "text": "芽芽打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。芽芽眨眨眼说：“妈妈，它也困了。”妈妈笑着问：“那它今晚睡哪儿呀？”",
+      "text": "芽芽打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。芽芽眨眨眼：“妈妈，它也困了。”“那它今晚睡哪儿呀？”妈妈笑着问。",
       "durationSeconds": 14.4,
-      "sizeBytes": 115094,
+      "sizeBytes": 115501,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.33,
-      "truePeakDbfs": -1.47
+      "integratedLufs": -18.1,
+      "truePeakDbfs": -1.48
     },
     {
       "page": 2,
@@ -91,12 +91,12 @@
       "file": "cast0/02.m4a",
       "text": "小羊的小摇篮倒是很暖和。芽芽凑过去瞧了瞧，小羊盖着星星被子睡得香香的，已经把摇篮占得满满当当。芽芽摇摇头说：“算啦，小羊一翻身，会把小奶嘴挤下床的。”",
       "durationSeconds": 17.6,
-      "sizeBytes": 141279,
+      "sizeBytes": 141026,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.21,
-      "truePeakDbfs": -1.4
+      "integratedLufs": -18.23,
+      "truePeakDbfs": -1.37
     },
     {
       "page": 3,
@@ -104,25 +104,25 @@
       "file": "cast0/03.m4a",
       "text": "妈妈捧来一只小黄盒。芽芽用两根手指量了量说：“一个奶嘴这么宽，两个奶嘴这么长。”妈妈好奇地问：“那多出来的地方呢？”芽芽笑着说：“给它翻身呀！”",
       "durationSeconds": 15.8,
-      "sizeBytes": 125921,
+      "sizeBytes": 126113,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.05,
-      "truePeakDbfs": -1.52
+      "truePeakDbfs": -1.5
     },
     {
       "page": 4,
       "portrait": 0,
       "file": "cast0/04.m4a",
-      "text": "芽芽在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。旁边的小羊凑过来瞧，芽芽赶紧护住盒子说：“不行哦，你太大啦，这是小奶嘴的小床！”",
-      "durationSeconds": 16.5,
-      "sizeBytes": 137906,
+      "text": "芽芽在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。睡醒的小羊刚被抱到桌边，正歪头往盒子里瞧，芽芽赶紧护住盒子：“不行哦，你太大啦，这是小奶嘴的小床！”",
+      "durationSeconds": 18.9,
+      "sizeBytes": 160122,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.09,
-      "truePeakDbfs": -1.46
+      "integratedLufs": -18.11,
+      "truePeakDbfs": -1.42
     },
     {
       "page": 5,
@@ -130,12 +130,12 @@
       "file": "cast0/05.m4a",
       "text": "小奶嘴躺进了软软的被窝里，芽芽轻轻拍了三下：一下，两下，三下。“晚安，明早见。”芽芽说完，又把耳朵凑近小黄盒听了听——盒子里好像传来轻轻的“呼噜噜”。哎呀，小奶嘴睡得可真快！",
       "durationSeconds": 20.21,
-      "sizeBytes": 167481,
+      "sizeBytes": 165830,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.04,
-      "truePeakDbfs": -1.83
+      "truePeakDbfs": -1.84
     },
     {
       "page": 6,
@@ -143,12 +143,12 @@
       "file": "cast0/06.m4a",
       "text": "关了灯，芽芽的小嘴巴空空的，小声问：“妈妈，你说……它会不会想我呀？”“有可能哦。”妈妈握住芽芽的手。过了好一会儿，芽芽轻轻说：“妈妈，其实，是我有一点想它。”",
       "durationSeconds": 17.9,
-      "sizeBytes": 141616,
+      "sizeBytes": 141284,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.25,
-      "truePeakDbfs": -1.34
+      "integratedLufs": -18.26,
+      "truePeakDbfs": -1.43
     },
     {
       "page": 7,
@@ -156,12 +156,12 @@
       "file": "cast0/07.m4a",
       "text": "“那我陪你想一会儿。”妈妈轻轻哼起晚安歌，芽芽也跟着小声哼起来。哼着哼着，芽芽闭上了眼睛，梦里的小羊连床带被子，摇摇晃晃飞上了月亮。",
       "durationSeconds": 14.8,
-      "sizeBytes": 122117,
+      "sizeBytes": 121260,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.86,
-      "truePeakDbfs": -1.42
+      "truePeakDbfs": -1.45
     },
     {
       "page": 8,
@@ -169,25 +169,25 @@
       "file": "cast0/08.m4a",
       "text": "早晨，芽芽掀开小黄盒，笑眯眯地说：“早安！你听见我昨晚唱歌了吗？”小奶嘴一声不响。“就知道你没听见。”芽芽把脸凑过去，轻轻说：“那我再唱一遍，今晚再跟你说——晚安，明早见。”",
       "durationSeconds": 20.0,
-      "sizeBytes": 166002,
+      "sizeBytes": 166690,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.19,
-      "truePeakDbfs": -1.42
+      "truePeakDbfs": -1.44
     },
     {
       "page": 1,
       "portrait": 1,
       "file": "cast1/01.m4a",
-      "text": "桃桃打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。桃桃眨眨眼说：“妈妈，它也困了。”妈妈笑着问：“那它今晚睡哪儿呀？”",
-      "durationSeconds": 14.2,
-      "sizeBytes": 116155,
+      "text": "桃桃打了个大哈欠：“哈——欠。”嘴里的小奶嘴跟着晃了三晃。桃桃眨眨眼：“妈妈，它也困了。”“那它今晚睡哪儿呀？”妈妈笑着问。",
+      "durationSeconds": 14.4,
+      "sizeBytes": 117613,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.32,
-      "truePeakDbfs": -1.47
+      "integratedLufs": -18.09,
+      "truePeakDbfs": -1.58
     },
     {
       "page": 2,
@@ -195,12 +195,12 @@
       "file": "cast1/02.m4a",
       "text": "小羊的小摇篮倒是很暖和。桃桃凑过去瞧了瞧，小羊盖着星星被子睡得香香的，已经把摇篮占得满满当当。桃桃摇摇头说：“算啦，小羊一翻身，会把小奶嘴挤下床的。”",
       "durationSeconds": 17.4,
-      "sizeBytes": 142249,
+      "sizeBytes": 142333,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.15,
-      "truePeakDbfs": -1.46
+      "truePeakDbfs": -1.43
     },
     {
       "page": 3,
@@ -208,7 +208,7 @@
       "file": "cast1/03.m4a",
       "text": "妈妈捧来一只小黄盒。桃桃用两根手指量了量说：“一个奶嘴这么宽，两个奶嘴这么长。”妈妈好奇地问：“那多出来的地方呢？”桃桃笑着说：“给它翻身呀！”",
       "durationSeconds": 15.58,
-      "sizeBytes": 122084,
+      "sizeBytes": 121996,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
@@ -219,14 +219,14 @@
       "page": 4,
       "portrait": 1,
       "file": "cast1/04.m4a",
-      "text": "桃桃在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。旁边的小羊凑过来瞧，桃桃赶紧护住盒子说：“不行哦，你太大啦，这是小奶嘴的小床！”",
-      "durationSeconds": 16.4,
-      "sizeBytes": 134285,
+      "text": "桃桃在盒子里铺好粉粉的小被子，拍拍左边软软的，拍拍右边也软软的。睡醒的小羊刚被抱到桌边，正歪头往盒子里瞧，桃桃赶紧护住盒子：“不行哦，你太大啦，这是小奶嘴的小床！”",
+      "durationSeconds": 18.7,
+      "sizeBytes": 156967,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.13,
-      "truePeakDbfs": -1.48
+      "truePeakDbfs": -1.47
     },
     {
       "page": 5,
@@ -234,12 +234,12 @@
       "file": "cast1/05.m4a",
       "text": "小奶嘴躺进了软软的被窝里，桃桃轻轻拍了三下：一下，两下，三下。“晚安，明早见。”桃桃说完，又把耳朵凑近小黄盒听了听——盒子里好像传来轻轻的“呼噜噜”。哎呀，小奶嘴睡得可真快！",
       "durationSeconds": 20.2,
-      "sizeBytes": 167928,
+      "sizeBytes": 168026,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.99,
-      "truePeakDbfs": -1.51
+      "truePeakDbfs": -1.5
     },
     {
       "page": 6,
@@ -247,7 +247,7 @@
       "file": "cast1/06.m4a",
       "text": "关了灯，桃桃的小嘴巴空空的，小声问：“妈妈，你说……它会不会想我呀？”“有可能哦。”妈妈握住桃桃的手。过了好一会儿，桃桃轻轻说：“妈妈，其实，是我有一点想它。”",
       "durationSeconds": 17.7,
-      "sizeBytes": 144128,
+      "sizeBytes": 144718,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
@@ -260,12 +260,12 @@
       "file": "cast1/07.m4a",
       "text": "“那我陪你想一会儿。”妈妈轻轻哼起晚安歌，桃桃也跟着小声哼起来。哼着哼着，桃桃闭上了眼睛，梦里的小羊连床带被子，摇摇晃晃飞上了月亮。",
       "durationSeconds": 14.9,
-      "sizeBytes": 120794,
+      "sizeBytes": 120970,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.82,
-      "truePeakDbfs": -1.31
+      "integratedLufs": -17.81,
+      "truePeakDbfs": -1.36
     },
     {
       "page": 8,
@@ -273,12 +273,12 @@
       "file": "cast1/08.m4a",
       "text": "早晨，桃桃掀开小黄盒，笑眯眯地说：“早安！你听见我昨晚唱歌了吗？”小奶嘴一声不响。“就知道你没听见。”桃桃把脸凑过去，轻轻说：“那我再唱一遍，今晚再跟你说——晚安，明早见。”",
       "durationSeconds": 19.9,
-      "sizeBytes": 164344,
+      "sizeBytes": 165437,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.18,
-      "truePeakDbfs": -1.52
+      "integratedLufs": -18.19,
+      "truePeakDbfs": -1.53
     }
   ]
 }

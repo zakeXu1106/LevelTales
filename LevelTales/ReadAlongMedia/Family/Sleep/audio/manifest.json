@@ -73,10 +73,10 @@
     {
       "page": 9,
       "file": "09.m4a",
-      "durationSeconds": 15.29,
-      "integratedLufs": -18.05,
-      "truePeakDbfs": -1.5,
-      "text": "沙，沙沙，窗帘又去挠那只歪耳朵了。门外的脚步声停了停，妈妈探进头来。月宝竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”"
+      "durationSeconds": 16.8,
+      "integratedLufs": -18.13,
+      "truePeakDbfs": -1.54,
+      "text": "沙，沙沙，窗帘又去挠小凳子上那只歪耳朵兔拖鞋了。门外的脚步声停了停，妈妈探进头来。月宝竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”"
     },
     {
       "page": 10,
@@ -94,12 +94,12 @@
       "file": "cast0/01.m4a",
       "text": "妈妈把被角往里一掖，包好一只熊饺子，再包好一只芽芽饺子。妈妈轻声问：“都包好了吗？”芽芽应了一声：“好——”刚关灯，窗边忽然传来沙，沙沙的声音，有一只小饺子悄悄探出了脑袋。",
       "durationSeconds": 19.6,
-      "sizeBytes": 159284,
+      "sizeBytes": 158971,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.18,
-      "truePeakDbfs": -1.41
+      "truePeakDbfs": -1.46
     },
     {
       "page": 2,
@@ -107,12 +107,12 @@
       "file": "cast0/02.m4a",
       "text": "墙上多了一对长耳朵影子，一只直直的，一只歪歪的。芽芽把头往左歪了歪，那只歪耳朵也跟着晃了晃。芽芽一动不动了——咦，它怎么还在动？",
       "durationSeconds": 15.4,
-      "sizeBytes": 123641,
+      "sizeBytes": 123701,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.16,
-      "truePeakDbfs": -1.5
+      "integratedLufs": -18.15,
+      "truePeakDbfs": -1.44
     },
     {
       "page": 3,
@@ -120,12 +120,12 @@
       "file": "cast0/03.m4a",
       "text": "手电筒的光爬过墙角，爬上小凳子——找到了！原来是芽芽的兔拖鞋。窗帘轻轻飘过来，挠了挠那只歪耳朵，沙，沙沙。",
       "durationSeconds": 13.2,
-      "sizeBytes": 103558,
+      "sizeBytes": 104027,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.02,
-      "truePeakDbfs": -1.46
+      "integratedLufs": -18.0,
+      "truePeakDbfs": -1.47
     },
     {
       "page": 4,
@@ -133,7 +133,7 @@
       "file": "cast0/04.m4a",
       "text": "芽芽把两只兔拖鞋套在手上，学着打招呼：“直耳朵先生，晚上好！”“歪耳朵小姐，晚上好！”两位都很有礼貌，弯腰鞠了一躬——咚，额头撞到了一起！",
       "durationSeconds": 15.6,
-      "sizeBytes": 127702,
+      "sizeBytes": 127544,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
@@ -146,12 +146,12 @@
       "file": "cast0/05.m4a",
       "text": "兔拖鞋排排好，小夜灯亮起来了。芽芽问：“妈妈，今晚能不能请它们留在这儿？”妈妈笑着问：“你想请谁呀？”芽芽说：“墙上那两只长耳朵影子。”",
       "durationSeconds": 15.1,
-      "sizeBytes": 119151,
+      "sizeBytes": 118971,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.27,
-      "truePeakDbfs": -1.37
+      "integratedLufs": -18.28,
+      "truePeakDbfs": -1.36
     },
     {
       "page": 7,
@@ -159,12 +159,12 @@
       "file": "cast0/07.m4a",
       "text": "妈妈对着夜灯举起两根手指，墙上跳出一只大兔影。芽芽也举起两根手指，照出一只小兔影。“还差一点点！”芽芽把一根手指轻轻弯下来，笑着说：“这才像歪耳朵小姐呀！”",
       "durationSeconds": 17.8,
-      "sizeBytes": 146110,
+      "sizeBytes": 147020,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.95,
-      "truePeakDbfs": -1.43
+      "truePeakDbfs": -1.45
     },
     {
       "page": 8,
@@ -172,25 +172,25 @@
       "file": "cast0/08.m4a",
       "text": "妈妈端起杯子，轻轻走到门口，问：“门要关上吗？”芽芽比了一条小小的缝，说：“留这么宽，让你的脚步声也能进来。”",
       "durationSeconds": 12.0,
-      "sizeBytes": 96606,
+      "sizeBytes": 97730,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.26,
-      "truePeakDbfs": -1.48
+      "integratedLufs": -18.27,
+      "truePeakDbfs": -1.47
     },
     {
       "page": 9,
       "portrait": 0,
       "file": "cast0/09.m4a",
-      "text": "沙，沙沙，窗帘又去挠那只歪耳朵了。门外的脚步声停了停，妈妈探进头来。芽芽竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”",
-      "durationSeconds": 15.29,
-      "sizeBytes": 125878,
+      "text": "沙，沙沙，窗帘又去挠小凳子上那只歪耳朵兔拖鞋了。门外的脚步声停了停，妈妈探进头来。芽芽竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”",
+      "durationSeconds": 16.8,
+      "sizeBytes": 139157,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.07,
-      "truePeakDbfs": -1.64
+      "integratedLufs": -18.1,
+      "truePeakDbfs": -1.45
     },
     {
       "page": 1,
@@ -198,12 +198,12 @@
       "file": "cast1/01.m4a",
       "text": "妈妈把被角往里一掖，包好一只熊饺子，再包好一只桃桃饺子。妈妈轻声问：“都包好了吗？”桃桃应了一声：“好——”刚关灯，窗边忽然传来沙，沙沙的声音，有一只小饺子悄悄探出了脑袋。",
       "durationSeconds": 19.5,
-      "sizeBytes": 159866,
+      "sizeBytes": 159733,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.13,
-      "truePeakDbfs": -1.38
+      "truePeakDbfs": -1.37
     },
     {
       "page": 2,
@@ -211,12 +211,12 @@
       "file": "cast1/02.m4a",
       "text": "墙上多了一对长耳朵影子，一只直直的，一只歪歪的。桃桃把头往左歪了歪，那只歪耳朵也跟着晃了晃。桃桃一动不动了——咦，它怎么还在动？",
       "durationSeconds": 15.2,
-      "sizeBytes": 126355,
+      "sizeBytes": 124011,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.12,
-      "truePeakDbfs": -1.59
+      "truePeakDbfs": -1.45
     },
     {
       "page": 3,
@@ -224,12 +224,12 @@
       "file": "cast1/03.m4a",
       "text": "手电筒的光爬过墙角，爬上小凳子——找到了！原来是桃桃的兔拖鞋。窗帘轻轻飘过来，挠了挠那只歪耳朵，沙，沙沙。",
       "durationSeconds": 13.2,
-      "sizeBytes": 106295,
+      "sizeBytes": 107351,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.96,
-      "truePeakDbfs": -1.52
+      "truePeakDbfs": -1.5
     },
     {
       "page": 4,
@@ -237,12 +237,12 @@
       "file": "cast1/04.m4a",
       "text": "桃桃把两只兔拖鞋套在手上，学着打招呼：“直耳朵先生，晚上好！”“歪耳朵小姐，晚上好！”两位都很有礼貌，弯腰鞠了一躬——咚，额头撞到了一起！",
       "durationSeconds": 15.5,
-      "sizeBytes": 125371,
+      "sizeBytes": 126313,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.0,
-      "truePeakDbfs": -1.42
+      "truePeakDbfs": -1.43
     },
     {
       "page": 5,
@@ -250,12 +250,12 @@
       "file": "cast1/05.m4a",
       "text": "兔拖鞋排排好，小夜灯亮起来了。桃桃问：“妈妈，今晚能不能请它们留在这儿？”妈妈笑着问：“你想请谁呀？”桃桃说：“墙上那两只长耳朵影子。”",
       "durationSeconds": 15.0,
-      "sizeBytes": 118634,
+      "sizeBytes": 118750,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.19,
-      "truePeakDbfs": -1.47
+      "truePeakDbfs": -1.36
     },
     {
       "page": 7,
@@ -263,7 +263,7 @@
       "file": "cast1/07.m4a",
       "text": "妈妈对着夜灯举起两根手指，墙上跳出一只大兔影。桃桃也举起两根手指，照出一只小兔影。“还差一点点！”桃桃把一根手指轻轻弯下来，笑着说：“这才像歪耳朵小姐呀！”",
       "durationSeconds": 17.8,
-      "sizeBytes": 145586,
+      "sizeBytes": 146422,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
@@ -276,7 +276,7 @@
       "file": "cast1/08.m4a",
       "text": "妈妈端起杯子，轻轻走到门口，问：“门要关上吗？”桃桃比了一条小小的缝，说：“留这么宽，让你的脚步声也能进来。”",
       "durationSeconds": 12.0,
-      "sizeBytes": 97667,
+      "sizeBytes": 97796,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
@@ -287,14 +287,14 @@
       "page": 9,
       "portrait": 1,
       "file": "cast1/09.m4a",
-      "text": "沙，沙沙，窗帘又去挠那只歪耳朵了。门外的脚步声停了停，妈妈探进头来。桃桃竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”",
-      "durationSeconds": 15.26,
-      "sizeBytes": 125690,
+      "text": "沙，沙沙，窗帘又去挠小凳子上那只歪耳朵兔拖鞋了。门外的脚步声停了停，妈妈探进头来。桃桃竖起手指：“嘘，今天轮到直耳朵和歪耳朵给小熊讲故事！”",
+      "durationSeconds": 16.7,
+      "sizeBytes": 140667,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.06,
-      "truePeakDbfs": -1.8
+      "integratedLufs": -17.95,
+      "truePeakDbfs": -1.54
     }
   ]
 }

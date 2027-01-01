@@ -65,10 +65,10 @@
     {
       "page": 8,
       "file": "08.m4a",
-      "durationSeconds": 17.1,
-      "integratedLufs": -18.12,
-      "truePeakDbfs": -1.48,
-      "text": "好远好远的地方，爸爸坐在窗边，窗外的月牙正亮着。他摸了摸耳朵，把耳朵朝着家的方向仔细一听，忽然笑出声来——好像接到了家里传来的暖暖暗号，就等最后那一声晚安啦！"
+      "durationSeconds": 16.7,
+      "integratedLufs": -18.16,
+      "truePeakDbfs": -1.5,
+      "text": "好远好远的地方，爸爸坐在窗边，窗外的月牙正亮着。他摸了摸耳朵，把耳朵朝着家的方向仔细一听，忽然笑出声来——约好的时间到啦，就等家里传来那一声晚安呢！"
     },
     {
       "page": 9,
@@ -94,12 +94,12 @@
       "file": "cast1/01.m4a",
       "text": "爸爸的行李都收好了，却怎么也找不到一只拖鞋——原来被桃桃悄悄藏在了身后。爸爸笑着逗桃桃：“要不，爸爸单脚跳着出差？”桃桃撇撇嘴，把拖鞋慢慢递过去，问：“你要去两个晚上，那谁跟我说晚安呢？”",
       "durationSeconds": 20.2,
-      "sizeBytes": 166584,
+      "sizeBytes": 167052,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.96,
-      "truePeakDbfs": -1.44
+      "truePeakDbfs": -1.43
     },
     {
       "page": 2,
@@ -107,12 +107,12 @@
       "file": "cast1/02.m4a",
       "text": "窗外的月亮弯弯的，两头翘，中间凹。“像个小口袋！”桃桃指着天上说。爸爸点点头：“正好，咱们一人往里存一句晚安。”桃桃眼睛一亮：“那谁先拿呢？”",
       "durationSeconds": 16.8,
-      "sizeBytes": 138640,
+      "sizeBytes": 138619,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.96,
-      "truePeakDbfs": -2.15
+      "truePeakDbfs": -2.13
     },
     {
       "page": 3,
@@ -120,12 +120,12 @@
       "file": "cast1/03.m4a",
       "text": "爸爸说：“第一晚，你拿我的；第二晚，我拿你的。”说完，爸爸凑到桃桃耳边，轻轻存进一句暖暖的晚安。桃桃也凑到爸爸耳边，只轻轻发出了一个神秘的小声音，痒得爸爸直躲。",
       "durationSeconds": 18.2,
-      "sizeBytes": 154287,
+      "sizeBytes": 153341,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.02,
-      "truePeakDbfs": -1.45
+      "integratedLufs": -18.05,
+      "truePeakDbfs": -1.46
     },
     {
       "page": 4,
@@ -133,12 +133,12 @@
       "file": "cast1/04.m4a",
       "text": "第二天一早，行李箱咕噜噜滚到了院门口。爸爸回头摸了摸耳朵，桃桃也摸了摸耳朵——这是两人约好的，打开月亮口袋的办法。",
       "durationSeconds": 12.5,
-      "sizeBytes": 101887,
+      "sizeBytes": 102219,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.26,
-      "truePeakDbfs": -1.96
+      "truePeakDbfs": -1.84
     },
     {
       "page": 5,
@@ -146,12 +146,12 @@
       "file": "cast1/05.m4a",
       "text": "第一晚，桃桃摸摸耳朵，爸爸的声音就从月牙尖上滑了下来：“晚安，小、桃、花。”每一个字都像一颗暖暖的小豆豆，骨碌碌滚进被窝里。",
       "durationSeconds": 15.0,
-      "sizeBytes": 121793,
+      "sizeBytes": 123951,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.11,
-      "truePeakDbfs": -1.43
+      "truePeakDbfs": -1.46
     },
     {
       "page": 6,
@@ -159,12 +159,12 @@
       "file": "cast1/06.m4a",
       "text": "第二晚，轮到给爸爸送晚安了。窗外亮着一排排小灯，天上却黑漆漆的，怎么也找不到月亮。桃桃贴着玻璃急坏了：“爸爸那边，还等着我那一声晚安呢。”",
       "durationSeconds": 15.3,
-      "sizeBytes": 126953,
+      "sizeBytes": 126318,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.15,
-      "truePeakDbfs": -1.45
+      "integratedLufs": -18.16,
+      "truePeakDbfs": -1.4
     },
     {
       "page": 7,
@@ -172,12 +172,12 @@
       "file": "cast1/07.m4a",
       "text": "桃桃翻出深蓝色的纸，拿起黄蜡笔弯过去，再弯回来，画出两头翘、中间凹的月牙。桃桃笑着说：“好啦，今晚，月亮口袋开在我家桌子上！”",
       "durationSeconds": 14.35,
-      "sizeBytes": 119516,
+      "sizeBytes": 119866,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.04,
-      "truePeakDbfs": -1.53
+      "truePeakDbfs": -1.52
     },
     {
       "page": 9,
@@ -185,12 +185,12 @@
       "file": "cast1/09.m4a",
       "text": "桌上的纸月亮刚刚画好，云缝里就露出了真月牙。桃桃托起手心，对着亮晶晶的月牙轻轻一亲——“啵！”这声音，和那天藏在爸爸耳朵里的，一模一样。",
       "durationSeconds": 15.3,
-      "sizeBytes": 124985,
+      "sizeBytes": 124850,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.07,
-      "truePeakDbfs": -1.56
+      "integratedLufs": -18.05,
+      "truePeakDbfs": -1.55
     },
     {
       "page": 10,
@@ -198,12 +198,12 @@
       "file": "cast1/10.m4a",
       "text": "第二天一早，门口又响起了行李箱咕噜噜的声音。桃桃跑过去问：“爸爸，你昨晚听见了吗？”爸爸蹲下来，把桃桃紧紧搂进怀里贴了贴脸：“听见啦，昨晚就落在我左脸蛋上呢！不过右脸蛋还空着哟！”",
       "durationSeconds": 19.7,
-      "sizeBytes": 165344,
+      "sizeBytes": 166049,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.89,
-      "truePeakDbfs": -1.34
+      "integratedLufs": -17.87,
+      "truePeakDbfs": -1.37
     },
     {
       "page": 1,
@@ -211,12 +211,12 @@
       "file": "cast2/01.m4a",
       "text": "爸爸的行李都收好了，却怎么也找不到一只拖鞋——原来被月宝悄悄藏在了身后。爸爸笑着逗月宝：“要不，爸爸单脚跳着出差？”月宝撇撇嘴，把拖鞋慢慢递过去，问：“你要去两个晚上，那谁跟我说晚安呢？”",
       "durationSeconds": 20.28,
-      "sizeBytes": 168055,
+      "sizeBytes": 168672,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.04,
-      "truePeakDbfs": -1.64
+      "integratedLufs": -18.03,
+      "truePeakDbfs": -1.7
     },
     {
       "page": 2,
@@ -224,12 +224,12 @@
       "file": "cast2/02.m4a",
       "text": "窗外的月亮弯弯的，两头翘，中间凹。“像个小口袋！”月宝指着天上说。爸爸点点头：“正好，咱们一人往里存一句晚安。”月宝眼睛一亮：“那谁先拿呢？”",
       "durationSeconds": 16.8,
-      "sizeBytes": 138176,
+      "sizeBytes": 139143,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.06,
-      "truePeakDbfs": -1.46
+      "truePeakDbfs": -1.48
     },
     {
       "page": 3,
@@ -237,12 +237,12 @@
       "file": "cast2/03.m4a",
       "text": "爸爸说：“第一晚，你拿我的；第二晚，我拿你的。”说完，爸爸凑到月宝耳边，轻轻存进一句暖暖的晚安。月宝也凑到爸爸耳边，只轻轻发出了一个神秘的小声音，痒得爸爸直躲。",
       "durationSeconds": 18.2,
-      "sizeBytes": 155016,
+      "sizeBytes": 155797,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.07,
-      "truePeakDbfs": -1.43
+      "truePeakDbfs": -1.45
     },
     {
       "page": 4,
@@ -250,11 +250,11 @@
       "file": "cast2/04.m4a",
       "text": "第二天一早，行李箱咕噜噜滚到了院门口。爸爸回头摸了摸耳朵，月宝也摸了摸耳朵——这是两人约好的，打开月亮口袋的办法。",
       "durationSeconds": 12.46,
-      "sizeBytes": 103173,
+      "sizeBytes": 102661,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.02,
+      "integratedLufs": -18.03,
       "truePeakDbfs": -1.74
     },
     {
@@ -262,13 +262,13 @@
       "portrait": 2,
       "file": "cast2/05.m4a",
       "text": "第一晚，月宝摸摸耳朵，爸爸的声音就从月牙尖上滑了下来：“晚安，小、月、亮。”每一个字都像一颗暖暖的小豆豆，骨碌碌滚进被窝里。",
-      "durationSeconds": 15.02,
-      "sizeBytes": 122852,
+      "durationSeconds": 15.1,
+      "sizeBytes": 123236,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.94,
-      "truePeakDbfs": -1.53
+      "integratedLufs": -17.92,
+      "truePeakDbfs": -1.44
     },
     {
       "page": 6,
@@ -276,12 +276,12 @@
       "file": "cast2/06.m4a",
       "text": "第二晚，轮到给爸爸送晚安了。窗外亮着一排排小灯，天上却黑漆漆的，怎么也找不到月亮。月宝贴着玻璃急坏了：“爸爸那边，还等着我那一声晚安呢。”",
       "durationSeconds": 15.3,
-      "sizeBytes": 126535,
+      "sizeBytes": 125982,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.16,
-      "truePeakDbfs": -1.46
+      "truePeakDbfs": -1.48
     },
     {
       "page": 7,
@@ -289,12 +289,12 @@
       "file": "cast2/07.m4a",
       "text": "月宝翻出深蓝色的纸，拿起黄蜡笔弯过去，再弯回来，画出两头翘、中间凹的月牙。月宝笑着说：“好啦，今晚，月亮口袋开在我家桌子上！”",
       "durationSeconds": 14.4,
-      "sizeBytes": 119618,
+      "sizeBytes": 119159,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.14,
-      "truePeakDbfs": -1.5
+      "truePeakDbfs": -1.38
     },
     {
       "page": 9,
@@ -302,12 +302,12 @@
       "file": "cast2/09.m4a",
       "text": "桌上的纸月亮刚刚画好，云缝里就露出了真月牙。月宝托起手心，对着亮晶晶的月牙轻轻一亲——“啵！”这声音，和那天藏在爸爸耳朵里的，一模一样。",
       "durationSeconds": 15.3,
-      "sizeBytes": 127303,
+      "sizeBytes": 126947,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.05,
-      "truePeakDbfs": -1.51
+      "integratedLufs": -18.03,
+      "truePeakDbfs": -1.64
     },
     {
       "page": 10,
@@ -315,12 +315,12 @@
       "file": "cast2/10.m4a",
       "text": "第二天一早，门口又响起了行李箱咕噜噜的声音。月宝跑过去问：“爸爸，你昨晚听见了吗？”爸爸蹲下来，把月宝紧紧搂进怀里贴了贴脸：“听见啦，昨晚就落在我左脸蛋上呢！不过右脸蛋还空着哟！”",
       "durationSeconds": 19.7,
-      "sizeBytes": 164637,
+      "sizeBytes": 163405,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.94,
-      "truePeakDbfs": -1.49
+      "truePeakDbfs": -1.52
     }
   ]
 }

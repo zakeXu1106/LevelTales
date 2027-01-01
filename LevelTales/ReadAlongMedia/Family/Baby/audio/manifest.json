@@ -25,10 +25,10 @@
     {
       "page": 3,
       "file": "03.m4a",
-      "durationSeconds": 23.9,
-      "integratedLufs": -18.1,
-      "truePeakDbfs": -1.51,
-      "text": "那么小的声音，妈妈也听见了。妈妈柔声问：“想知道小兔子跳过去没有？”桃桃晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走了宝宝。妈妈牵着桃桃钻进小帐篷，翻过小沙漏说：“好，这十分钟，就咱俩。”"
+      "durationSeconds": 21.9,
+      "integratedLufs": -18.16,
+      "truePeakDbfs": -1.5,
+      "text": "那么小的声音，妈妈也听见了：“想知道小兔子跳过去没有？”桃桃晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走宝宝。妈妈牵着桃桃钻进小帐篷，翻过小沙漏：“好，这十分钟，就咱俩。”"
     },
     {
       "page": 4,
@@ -97,10 +97,10 @@
     {
       "page": 12,
       "file": "12.m4a",
-      "durationSeconds": 28.5,
-      "integratedLufs": -17.84,
-      "truePeakDbfs": -1.37,
-      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳起来，稳稳落在河对岸！“再跳一回！”这回，催着翻书的是妈妈。最后一粒沙子落了下来，桃桃说：“妈妈，十分钟到啦。”妈妈搂紧桃桃说：“等一下。”桃桃笑嘻嘻地问：“等什么呀？”妈妈亲亲桃桃说：“我还没抱够呢。”"
+      "durationSeconds": 26.4,
+      "integratedLufs": -17.81,
+      "truePeakDbfs": -1.45,
+      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳过去，稳稳落在河对岸！“再跳一回！”这回催着翻书的是妈妈。最后一粒沙落定，桃桃提醒：“十分钟到啦。”妈妈却搂紧桃桃：“等一下。”桃桃笑嘻嘻地问：“等什么呀？”妈妈亲亲桃桃：“我还没抱够呢。”"
     }
   ],
   "variants": [
@@ -110,12 +110,12 @@
       "file": "cast0/01.m4a",
       "text": "芽芽指着绘本喊：“妈妈，小兔子的腿要蹲麻啦！”书里这只小兔子，蹲在河边整整两天了，要等妈妈数到三，它才能跳过去。前天，刚数到一，宝宝醒了；昨天，刚数到二，宝宝饿了。",
       "durationSeconds": 19.3,
-      "sizeBytes": 161958,
+      "sizeBytes": 161848,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.72,
-      "truePeakDbfs": -1.41
+      "truePeakDbfs": -1.36
     },
     {
       "page": 2,
@@ -123,25 +123,25 @@
       "file": "cast0/02.m4a",
       "text": "今天，妈妈刚张开嘴，宝宝又“哇——”地哭了起来。妈妈轻轻问：“芽芽，再等一下，好吗？”芽芽嘴上说“好”，却把脸埋进书里，小小声嘟囔：“……不好。”",
       "durationSeconds": 15.8,
-      "sizeBytes": 130419,
+      "sizeBytes": 130962,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.2,
-      "truePeakDbfs": -1.48
+      "integratedLufs": -18.21,
+      "truePeakDbfs": -1.43
     },
     {
       "page": 3,
       "portrait": 0,
       "file": "cast0/03.m4a",
-      "text": "那么小的声音，妈妈也听见了。妈妈柔声问：“想知道小兔子跳过去没有？”芽芽晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走了宝宝。妈妈牵着芽芽钻进小帐篷，翻过小沙漏说：“好，这十分钟，就咱俩。”",
-      "durationSeconds": 23.9,
-      "sizeBytes": 190872,
+      "text": "那么小的声音，妈妈也听见了：“想知道小兔子跳过去没有？”芽芽晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走宝宝。妈妈牵着芽芽钻进小帐篷，翻过小沙漏：“好，这十分钟，就咱俩。”",
+      "durationSeconds": 22.0,
+      "sizeBytes": 179936,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.12,
-      "truePeakDbfs": -1.49
+      "integratedLufs": -18.15,
+      "truePeakDbfs": -1.55
     },
     {
       "page": 4,
@@ -149,12 +149,12 @@
       "file": "cast0/04.m4a",
       "text": "芽芽把妈妈的下巴轻轻安在自己头顶上。“一——”妈妈一开口，芽芽的头顶就嗡嗡响。芽芽咯咯笑：“等一下！”妈妈问：“怎么啦？”芽芽仰起脸：“再嗡一次！”",
       "durationSeconds": 16.9,
-      "sizeBytes": 134062,
+      "sizeBytes": 136056,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.95,
-      "truePeakDbfs": -1.41
+      "truePeakDbfs": -1.34
     },
     {
       "page": 5,
@@ -162,12 +162,12 @@
       "file": "cast0/05.m4a",
       "text": "妈妈数：“一——”书里小兔子的两只长耳朵往后倒。“二——”小屁股往上翘。咦？书里一只，地毯上怎么也多出一只小屁股？原来芽芽也学着小兔子蹲起来啦！",
       "durationSeconds": 16.7,
-      "sizeBytes": 136683,
+      "sizeBytes": 136847,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.06,
-      "truePeakDbfs": -1.47
+      "truePeakDbfs": -1.37
     },
     {
       "page": 6,
@@ -175,12 +175,12 @@
       "file": "cast0/06.m4a",
       "text": "宝宝又“哇——”地哭了起来。扑通，芽芽和小兔子一起坐了回去。爸爸抱着宝宝从帐篷口探进头来，抱歉地说：“小家伙饿啦。”芽芽轻轻摸摸书里小兔子的耳朵，叹了口气：“又是二。”",
       "durationSeconds": 18.6,
-      "sizeBytes": 152883,
+      "sizeBytes": 153332,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.08,
-      "truePeakDbfs": -1.45
+      "truePeakDbfs": -1.46
     },
     {
       "page": 7,
@@ -188,12 +188,12 @@
       "file": "cast0/07.m4a",
       "text": "妈妈轻声说：“我去喂宝宝，喂好了就回来。”芽芽伸出一根小手指，按住沙漏细细的腰，着急地说：“妈妈，我能等你，可是……沙漏它不等！”金黄的沙子一粒，一粒，又一粒往下漏。",
       "durationSeconds": 18.7,
-      "sizeBytes": 154702,
+      "sizeBytes": 154821,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.12,
-      "truePeakDbfs": -1.38
+      "integratedLufs": -18.13,
+      "truePeakDbfs": -1.44
     },
     {
       "page": 8,
@@ -201,12 +201,12 @@
       "file": "cast0/08.m4a",
       "text": "芽芽把小沙漏轻轻放倒。咦，沙子真的停住不流了！芽芽把它扶起来一点点——沙沙沙，又流了；再轻轻放躺下——嘘，又停住了。这下，十分钟也肯等一等啦！",
       "durationSeconds": 17.7,
-      "sizeBytes": 146334,
+      "sizeBytes": 143155,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.14,
-      "truePeakDbfs": -1.41
+      "integratedLufs": -18.13,
+      "truePeakDbfs": -1.37
     },
     {
       "page": 9,
@@ -214,12 +214,12 @@
       "file": "cast0/09.m4a",
       "text": "芽芽抽出红叶书签，小心插进妈妈胸前的小口袋。妈妈笑着问：“咦，不夹在书里吗？”芽芽摇摇头，认真地说：“书又不会走。”",
       "durationSeconds": 13.6,
-      "sizeBytes": 110437,
+      "sizeBytes": 111211,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.96,
-      "truePeakDbfs": -1.48
+      "truePeakDbfs": -1.54
     },
     {
       "page": 10,
@@ -227,12 +227,12 @@
       "file": "cast0/10.m4a",
       "text": "爸爸走过来，把手伸到小灯前，帐篷上立刻竖起了一对长耳朵影子。爸爸学着小兔子说：“我也会跳！一，二……”芽芽赶紧竖起手指：“嘘！”说着一把捏住爸爸的“兔耳朵”：“三，要留给妈妈！”",
       "durationSeconds": 19.7,
-      "sizeBytes": 163163,
+      "sizeBytes": 163918,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.03,
-      "truePeakDbfs": -1.42
+      "truePeakDbfs": -1.25
     },
     {
       "page": 11,
@@ -240,25 +240,25 @@
       "file": "cast0/11.m4a",
       "text": "沙沙，沙沙，谁把小沙漏扶起来了？芽芽一回头，先看见妈妈口袋里的红叶子。“妈妈，你还记得咱们数到……”话没问完，妈妈已经把下巴轻轻搁在芽芽头顶上，头顶又嗡嗡地响起来：“二——”",
       "durationSeconds": 19.1,
-      "sizeBytes": 153978,
+      "sizeBytes": 153863,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.84,
-      "truePeakDbfs": -1.34
+      "truePeakDbfs": -1.22
     },
     {
       "page": 12,
       "portrait": 0,
       "file": "cast0/12.m4a",
-      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳起来，稳稳落在河对岸！“再跳一回！”这回，催着翻书的是妈妈。最后一粒沙子落了下来，芽芽说：“妈妈，十分钟到啦。”妈妈搂紧芽芽说：“等一下。”芽芽笑嘻嘻地问：“等什么呀？”妈妈亲亲芽芽说：“我还没抱够呢。”",
-      "durationSeconds": 28.5,
-      "sizeBytes": 227829,
+      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳过去，稳稳落在河对岸！“再跳一回！”这回催着翻书的是妈妈。最后一粒沙落定，芽芽提醒：“十分钟到啦。”妈妈却搂紧芽芽：“等一下。”芽芽笑嘻嘻地问：“等什么呀？”妈妈亲亲芽芽：“我还没抱够呢。”",
+      "durationSeconds": 26.5,
+      "sizeBytes": 212604,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.84,
-      "truePeakDbfs": -1.19
+      "integratedLufs": -17.81,
+      "truePeakDbfs": -1.42
     },
     {
       "page": 1,
@@ -266,12 +266,12 @@
       "file": "cast2/01.m4a",
       "text": "月宝指着绘本喊：“妈妈，小兔子的腿要蹲麻啦！”书里这只小兔子，蹲在河边整整两天了，要等妈妈数到三，它才能跳过去。前天，刚数到一，宝宝醒了；昨天，刚数到二，宝宝饿了。",
       "durationSeconds": 19.3,
-      "sizeBytes": 159682,
+      "sizeBytes": 160014,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.74,
-      "truePeakDbfs": -1.36
+      "integratedLufs": -17.73,
+      "truePeakDbfs": -1.26
     },
     {
       "page": 2,
@@ -279,25 +279,25 @@
       "file": "cast2/02.m4a",
       "text": "今天，妈妈刚张开嘴，宝宝又“哇——”地哭了起来。妈妈轻轻问：“月宝，再等一下，好吗？”月宝嘴上说“好”，却把脸埋进书里，小小声嘟囔：“……不好。”",
       "durationSeconds": 15.8,
-      "sizeBytes": 129399,
+      "sizeBytes": 127980,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.2,
-      "truePeakDbfs": -1.42
+      "integratedLufs": -18.19,
+      "truePeakDbfs": -1.43
     },
     {
       "page": 3,
       "portrait": 2,
       "file": "cast2/03.m4a",
-      "text": "那么小的声音，妈妈也听见了。妈妈柔声问：“想知道小兔子跳过去没有？”月宝晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走了宝宝。妈妈牵着月宝钻进小帐篷，翻过小沙漏说：“好，这十分钟，就咱俩。”",
-      "durationSeconds": 23.8,
-      "sizeBytes": 191631,
+      "text": "那么小的声音，妈妈也听见了：“想知道小兔子跳过去没有？”月宝晃晃脑袋：“我偷看过啦！我只想坐在你腿上，听你数。”爸爸笑着抱走宝宝。妈妈牵着月宝钻进小帐篷，翻过小沙漏：“好，这十分钟，就咱俩。”",
+      "durationSeconds": 21.9,
+      "sizeBytes": 177860,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.11,
-      "truePeakDbfs": -1.62
+      "integratedLufs": -18.15,
+      "truePeakDbfs": -1.58
     },
     {
       "page": 4,
@@ -305,12 +305,12 @@
       "file": "cast2/04.m4a",
       "text": "月宝把妈妈的下巴轻轻安在自己头顶上。“一——”妈妈一开口，月宝的头顶就嗡嗡响。月宝咯咯笑：“等一下！”妈妈问：“怎么啦？”月宝仰起脸：“再嗡一次！”",
       "durationSeconds": 16.7,
-      "sizeBytes": 134222,
+      "sizeBytes": 134779,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.89,
-      "truePeakDbfs": -1.49
+      "integratedLufs": -17.88,
+      "truePeakDbfs": -1.38
     },
     {
       "page": 5,
@@ -318,12 +318,12 @@
       "file": "cast2/05.m4a",
       "text": "妈妈数：“一——”书里小兔子的两只长耳朵往后倒。“二——”小屁股往上翘。咦？书里一只，地毯上怎么也多出一只小屁股？原来月宝也学着小兔子蹲起来啦！",
       "durationSeconds": 16.4,
-      "sizeBytes": 134907,
+      "sizeBytes": 134636,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.0,
-      "truePeakDbfs": -1.44
+      "truePeakDbfs": -1.41
     },
     {
       "page": 6,
@@ -331,12 +331,12 @@
       "file": "cast2/06.m4a",
       "text": "宝宝又“哇——”地哭了起来。扑通，月宝和小兔子一起坐了回去。爸爸抱着宝宝从帐篷口探进头来，抱歉地说：“小家伙饿啦。”月宝轻轻摸摸书里小兔子的耳朵，叹了口气：“又是二。”",
       "durationSeconds": 18.5,
-      "sizeBytes": 150886,
+      "sizeBytes": 150635,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -18.04,
-      "truePeakDbfs": -1.44
+      "integratedLufs": -18.03,
+      "truePeakDbfs": -1.48
     },
     {
       "page": 7,
@@ -344,12 +344,12 @@
       "file": "cast2/07.m4a",
       "text": "妈妈轻声说：“我去喂宝宝，喂好了就回来。”月宝伸出一根小手指，按住沙漏细细的腰，着急地说：“妈妈，我能等你，可是……沙漏它不等！”金黄的沙子一粒，一粒，又一粒往下漏。",
       "durationSeconds": 18.7,
-      "sizeBytes": 153610,
+      "sizeBytes": 153047,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.14,
-      "truePeakDbfs": -1.43
+      "truePeakDbfs": -1.46
     },
     {
       "page": 8,
@@ -357,12 +357,12 @@
       "file": "cast2/08.m4a",
       "text": "月宝把小沙漏轻轻放倒。咦，沙子真的停住不流了！月宝把它扶起来一点点——沙沙沙，又流了；再轻轻放躺下——嘘，又停住了。这下，十分钟也肯等一等啦！",
       "durationSeconds": 17.7,
-      "sizeBytes": 146115,
+      "sizeBytes": 149183,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.11,
-      "truePeakDbfs": -1.41
+      "truePeakDbfs": -1.45
     },
     {
       "page": 9,
@@ -370,12 +370,12 @@
       "file": "cast2/09.m4a",
       "text": "月宝抽出红叶书签，小心插进妈妈胸前的小口袋。妈妈笑着问：“咦，不夹在书里吗？”月宝摇摇头，认真地说：“书又不会走。”",
       "durationSeconds": 13.5,
-      "sizeBytes": 110730,
+      "sizeBytes": 110840,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -17.96,
-      "truePeakDbfs": -1.49
+      "truePeakDbfs": -1.44
     },
     {
       "page": 10,
@@ -383,12 +383,12 @@
       "file": "cast2/10.m4a",
       "text": "爸爸走过来，把手伸到小灯前，帐篷上立刻竖起了一对长耳朵影子。爸爸学着小兔子说：“我也会跳！一，二……”月宝赶紧竖起手指：“嘘！”说着一把捏住爸爸的“兔耳朵”：“三，要留给妈妈！”",
       "durationSeconds": 19.7,
-      "sizeBytes": 164153,
+      "sizeBytes": 163461,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
       "integratedLufs": -18.04,
-      "truePeakDbfs": -1.48
+      "truePeakDbfs": -1.5
     },
     {
       "page": 11,
@@ -396,25 +396,25 @@
       "file": "cast2/11.m4a",
       "text": "沙沙，沙沙，谁把小沙漏扶起来了？月宝一回头，先看见妈妈口袋里的红叶子。“妈妈，你还记得咱们数到……”话没问完，妈妈已经把下巴轻轻搁在月宝头顶上，头顶又嗡嗡地响起来：“二——”",
       "durationSeconds": 19.1,
-      "sizeBytes": 154049,
+      "sizeBytes": 154493,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.78,
-      "truePeakDbfs": -1.29
+      "integratedLufs": -17.79,
+      "truePeakDbfs": -1.19
     },
     {
       "page": 12,
       "portrait": 2,
       "file": "cast2/12.m4a",
-      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳起来，稳稳落在河对岸！“再跳一回！”这回，催着翻书的是妈妈。最后一粒沙子落了下来，月宝说：“妈妈，十分钟到啦。”妈妈搂紧月宝说：“等一下。”月宝笑嘻嘻地问：“等什么呀？”妈妈亲亲月宝说：“我还没抱够呢。”",
-      "durationSeconds": 28.4,
-      "sizeBytes": 230363,
+      "text": "“三！”两个声音一起喊出来。书里的小兔子嗖地跳过去，稳稳落在河对岸！“再跳一回！”这回催着翻书的是妈妈。最后一粒沙落定，月宝提醒：“十分钟到啦。”妈妈却搂紧月宝：“等一下。”月宝笑嘻嘻地问：“等什么呀？”妈妈亲亲月宝：“我还没抱够呢。”",
+      "durationSeconds": 26.3,
+      "sizeBytes": 211301,
       "codec": "aac",
       "sampleRate": 24000,
       "channels": 1,
-      "integratedLufs": -17.86,
-      "truePeakDbfs": -1.42
+      "integratedLufs": -17.94,
+      "truePeakDbfs": -1.45
     }
   ]
 }
