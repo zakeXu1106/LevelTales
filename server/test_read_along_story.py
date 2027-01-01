@@ -213,11 +213,11 @@ class StoryTests(TestCase):
             pages = self.call(self.parent, "GET", route)["pages"]
             self.assertEqual(len(pages), 10)
             self.assertIn("小桃", pages[0])
-            self.assertIn("她摸摸耳朵", pages[4])
-            self.assertIn("快帮她按发送键", pages[6])
-            self.assertIn("收到加急晚安", pages[7])
+            self.assertIn("小桃摸摸耳朵", pages[4])
+            self.assertIn("小桃翻出深蓝色的纸", pages[6])
+            self.assertIn("耳朵朝着家的方向", pages[7])
             self.assertNotIn("她", pages[7])
-            self.assertIn("她送去一个大飞吻", pages[8])
+            self.assertIn("小桃托起手心", pages[8])
             self.assertIn("小桃", pages[9])
             started = self.call(self.parent, "POST", route + "/confirm", {"pages": pages})
             self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
@@ -594,10 +594,10 @@ class StoryTests(TestCase):
         self.assertTrue(read_along_story.plan_worker(self.db))
         draft = call("GET", "/" + queued["id"])
         self.assertEqual(draft["state"], "draft")
-        self.assertEqual(draft["title"], "小嘴巴，今日关门！")
-        self.assertEqual(draft["brief"]["title"], "小嘴巴，今日关门！")
-        self.assertIn("小嘴巴今日关门", draft["parentHook"])
-        self.assertIn("红灯停", draft["refrain"])
+        self.assertEqual(draft["title"], "谁把火车停住了？")
+        self.assertEqual(draft["brief"]["title"], "谁把火车停住了？")
+        self.assertIn("最里面那颗牙", draft["parentHook"])
+        self.assertIn("嘟嘟嘟", draft["refrain"])
         self.assertEqual(draft["brief"]["parentHook"], draft["parentHook"])
         self.assertEqual(draft["brief"]["refrain"], draft["refrain"])
         listed = call("GET")["items"]
@@ -826,7 +826,7 @@ class StoryTests(TestCase):
         class InteractiveProvider(MockStoryProvider):
             def write(self, brief):
                 return {
-                    "title": "纸箱飞船熄火啦！",
+                    "title": "船长，往哪儿开？",
                     "anchor": "小芽与小乌龟",
                     "refrain": refrain,
                     "pages": [

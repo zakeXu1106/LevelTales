@@ -558,7 +558,7 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(Set(book.lines).count, expected)
             XCTAssertEqual(book.paceLabel, expected <= 9 ? "轻快短篇" : "温情中篇")
             let han = book.lines.joined().unicodeScalars.filter { (0x4e00...0x9fff).contains($0.value) }.count
-            XCTAssertTrue((150...460).contains(han), "\(book.title): \(han)")
+            XCTAssertTrue((150...(book.id == "baby" ? 540 : 460)).contains(han), "\(book.title): \(han)")
             XCTAssertEqual(book.questions.count, 2)
             XCTAssertEqual(book.lines.indices.dropLast().filter { book.question($0) != nil }.count, 2)
             XCTAssertEqual(book.partnerPages.count, 3)
@@ -860,20 +860,20 @@ extension ReadAlongDiscoveryTests {
                 XCTAssertEqual(Set(variants).count, 3, "\(source.id) page \(page + 1)")
             }
             if source.id == "trip" {
-                // Pages 5, 7, and 9 refer to the child (他->她 for girl); Page 8 refers to Dad alone (no 她).
-                XCTAssertTrue(books[1].lines[4].contains("她摸摸耳朵"))
-                XCTAssertTrue(books[1].lines[6].contains("快帮她按发送键"))
-                XCTAssertTrue(books[1].lines[7].contains("爸爸忽然摸摸发烫的耳朵笑出声"))
+                // The child sends a kiss. Page 8 stays with Dad.
+                XCTAssertTrue(books[1].lines[4].contains("桃桃摸摸耳朵"))
+                XCTAssertTrue(books[1].lines[6].contains("桃桃翻出深蓝色的纸"))
+                XCTAssertTrue(books[1].lines[7].contains("他摸了摸左耳朵"))
                 XCTAssertFalse(books[1].lines[7].contains("她"))
-                XCTAssertTrue(books[1].lines[8].contains("她送去一个大飞吻"))
+                XCTAssertTrue(books[1].lines[8].contains("桃桃托起手心"))
                 var child = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "乐乐", interests: [])
                 XCTAssertEqual(child.readingChoices, ["乐乐", "月月"])
                 child.pronunciation = "月月"
                 XCTAssertTrue(source.personalized(child).lines[0].contains("乐乐"))
             }
             if source.id == "share" {
-                XCTAssertTrue(books[1].lines[0].contains("桃桃和芽芽"))
-                XCTAssertTrue(books[1].lines[2].hasPrefix("芽芽举起颗粉星球"))
+                XCTAssertTrue(books[1].lines[1].contains("芽芽松了手。桃桃终于"))
+                XCTAssertTrue(books[1].lines[2].contains("冒出一个芽芽"))
             }
         }
     }
@@ -1122,7 +1122,7 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(source.lines, old)
             XCTAssertEqual(copy.playfulLine(source.lines.count), "")
             if source.id == "share" {
-                XCTAssertTrue(pages[0].contains("芽芽"))
+                XCTAssertTrue(pages[1].contains("芽芽"))
                 XCTAssertTrue(pages[2].contains("芽芽"))
             }
         }
@@ -1150,13 +1150,13 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(source.narrationLabel, "AI 朗读")
         XCTAssertEqual(SampleReadingMode.selectableModes, [.listen, .parentRead])
         XCTAssertEqual(SampleReadingMode.playful.effective, .listen)
-        XCTAssertTrue(source.lines[0].contains("腿都要蹲麻啦"))
-        XCTAssertTrue(source.lines[8].contains("书又不会走呀"))
-        XCTAssertTrue(source.lines[10].hasSuffix("“一——二——”"))
-        XCTAssertTrue(source.lines[11].hasSuffix("“等一下，我还没抱够呢！”"))
+        XCTAssertTrue(source.lines[0].contains("腿要蹲麻啦"))
+        XCTAssertTrue(source.lines[8].contains("书又不会走"))
+        XCTAssertTrue(source.lines[10].hasSuffix("“二——”"))
+        XCTAssertTrue(source.lines[11].hasSuffix("“我还没抱够呢。”"))
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .listen) != nil }, [4, 6])
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .parentRead) != nil }, [4, 6])
-        XCTAssertEqual(source.partnerPages, [2, 8, 11])
+        XCTAssertEqual(source.partnerPages, [2, 5, 8])
         var art = Set<Data>()
         for cast in 0...2 {
             let castCover = cast == 1 ? "Family/Baby/cover.jpg" : "Family/Baby/cast\(cast)/cover.jpg"
@@ -1167,8 +1167,8 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(copy.lines.count, 12)
             XCTAssertEqual(copy.cover, castCover)
             XCTAssertFalse(copy.cover.contains("TenMinutes"))
-            XCTAssertTrue(copy.lines[6].contains(cast == 1 ? "快帮她出主意" : "快帮他出主意"))
-            XCTAssertTrue(copy.lines[10].contains(cast == 1 ? "妈妈紧紧抱住她" : "妈妈紧紧抱住他"))
+            XCTAssertTrue(copy.lines[6].contains("乐乐伸出一根手指"))
+            XCTAssertTrue(copy.lines[10].contains("乐乐一回头"))
             XCTAssertTrue(copy.playfulLine(1).contains("乐乐"))
             XCTAssertTrue(copy.playfulLine(1, spoken: true).contains("月月"))
             let expectedPrefix = cast == 1 ? "Family/Baby/" : "Family/Baby/cast\(cast)/"
@@ -1210,6 +1210,20 @@ extension ReadAlongDiscoveryTests {
 }
 
 extension ReadAlongDiscoveryTests {
+    func testPreviewRepaginatesWithoutDroppingOrAddingPlot() {
+        #if DEBUG
+        for book in CottageSample.collection {
+            for count in [6, 8, 10, 12, 16] {
+                let pages = PreviewStory.playfulLines(from: book.lines, hero: book.featuredHeroName,
+                                                      portrait: book.activePortrait, count: count)
+                XCTAssertEqual(pages.count, count, book.id)
+                XCTAssertEqual(pages.joined(), book.lines.joined(), book.id)
+                XCTAssertFalse(pages.contains { $0.isEmpty })
+            }
+        }
+        #endif
+    }
+
     func testPreviewStoryPlayfulScriptsAndCompanionQuirks() throws {
         #if DEBUG
         for scenario in FamilyScenario.all {
@@ -1397,7 +1411,7 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(nullFields.displayTitle, "自己睡觉")
     }
 
-    func testCottageSampleFeaturingSwitchesArtworkAndPreservesAudioPaths() throws {
+    func testCottageSampleFeaturingMatchesNarrationForEveryIllustratedPage() throws {
         let expectedDefaults: [String: Int] = [
             "school": 0, "trip": 0, "share": 0,
             "brush": 1, "shot": 1, "baby": 1,
@@ -1426,11 +1440,30 @@ extension ReadAlongDiscoveryTests {
                 XCTAssertEqual(featured.activePortrait, portrait, "\(book.id)-\(portrait)")
                 XCTAssertEqual(featured.featuredHeroName, heroNames[portrait], "\(book.id)-\(portrait)")
 
-                // Audio always stays pinned to the base recorded directory (no /castN/).
                 XCTAssertTrue(featured.hasRecordedAudio, "\(book.id)-\(portrait)")
-                XCTAssertEqual(featured.audioPath(for: 0), book.audioPath(for: 0), "\(book.id)-\(portrait)")
-                XCTAssertFalse(featured.audioPath(for: 0).contains("/cast"), "\(book.id)-\(portrait)")
-                XCTAssertNotNil(featured.audioURL(for: 0), "\(book.id)-\(portrait)")
+                XCTAssertTrue(featured.lines.joined().contains(heroNames[portrait]))
+                XCTAssertEqual(featured.featuring(defaultCast).lines, book.lines)
+                let plan = StoryVoicePlan(featured, profile: UUID())
+                XCTAssertTrue(plan.missing.isEmpty)
+                for i in featured.lines.indices {
+                    XCTAssertEqual(featured.playfulLine(i), featured.lines[i])
+                    let path = featured.audioPath(for: i)
+                    XCTAssertEqual(path == book.audioPath(for: i), featured.lines[i] == book.lines[i])
+                    if featured.lines[i] != book.lines[i] {
+                        XCTAssertTrue(path.contains("/cast\(portrait)/"))
+                    }
+                    let recorded = try XCTUnwrap(featured.audioURL(for: i))
+                    XCTAssertEqual(plan.audio(i), recorded)
+                    XCTAssertEqual(plan.lines[i], featured.lines[i])
+                }
+                if book.id == "share" {
+                    XCTAssertTrue(featured.lines[1].contains(heroNames[portrait] + "终于"))
+                    XCTAssertTrue(featured.lines[2].contains(portrait == 1 ? "芽芽" : "桃桃"))
+                }
+                let customized = featured.personalized(MoonLetter(look: CottageWardrobe(portrait: defaultCast),
+                    nickname: "安安", interests: []))
+                XCTAssertTrue(customized.lines.joined().contains("安安"))
+                XCTAssertEqual(customized.image(0), book.image(0))
 
                 // Cover resolves to cast cover.jpg when present (default casts & Baby), else representative page.
                 XCTAssertNotNil(ReadAlongBook.media(featured.cover), featured.cover)
@@ -1464,24 +1497,24 @@ extension ReadAlongDiscoveryTests {
 
     func testCottageSampleRefrainsTitlesAndPlayfulPageAlignment() throws {
         let expectedTitles: [String: String] = [
-            "brush": "小嘴巴，今日关门！",
+            "brush": "谁把火车停住了？",
             "school": "口袋里的三个抱抱",
-            "sleep": "墙上长出歪耳朵！",
-            "shot": "十斤重的小熊去打针",
+            "sleep": "歪耳朵，今晚留下来好吗？",
+            "shot": "小熊怎么变重了？",
             "trip": "爸爸把晚安藏在月亮里",
-            "share": "纸箱飞船熄火啦！",
-            "pacifier": "嘘！小黄盒里谁在打呼噜？",
-            "baby": "不许跑，小沙漏！"
+            "share": "船长，往哪儿开？",
+            "pacifier": "奶嘴今晚睡哪儿？",
+            "baby": "妈妈，数到三再走"
         ]
         let expectedRefrains: [String: String] = [
-            "brush": "嘟嘟嘟，刷刷刷！",
-            "school": "一按口袋，噗——",
-            "sleep": "小夜灯，站好岗！",
-            "shot": "呼——飞走吧，胖云朵！",
-            "trip": "摸摸耳朵，收晚安",
+            "brush": "嘟嘟嘟，刷刷刷",
+            "school": "你好呀",
+            "sleep": "沙，沙沙",
+            "shot": "咚咚咚咚咚",
+            "trip": "啵！",
             "share": "三、二、一，发射！",
-            "pacifier": "乖乖睡，明早见！",
-            "baby": "一、二、三！跳！"
+            "pacifier": "晚安，明早见。",
+            "baby": "三！"
         ]
 
         XCTAssertEqual(CottageSample.collection.count, 8)
@@ -1499,12 +1532,12 @@ extension ReadAlongDiscoveryTests {
         let trip = try XCTUnwrap(CottageSample.collection.first { $0.id == "trip" })
         let girl = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "小糖", interests: [])
         let personal = trip.personalized(girl)
-        XCTAssertTrue(personal.lines[4].contains("她摸摸耳朵"))
-        XCTAssertTrue(personal.lines[6].contains("快帮她按发送键"))
+        XCTAssertTrue(personal.lines[4].contains("小糖摸摸耳朵"))
+        XCTAssertTrue(personal.lines[6].contains("小糖翻出深蓝色的纸"))
         XCTAssertFalse(personal.lines[7].contains("她"))
-        XCTAssertTrue(personal.lines[7].contains("爸爸忽然摸摸发烫的耳朵笑出声"))
-        XCTAssertTrue(personal.lines[8].contains("她送去一个大飞吻"))
-        XCTAssertTrue(personal.question(6)?.contains("小糖") == true)
+        XCTAssertTrue(personal.lines[7].contains("他摸了摸左耳朵"))
+        XCTAssertTrue(personal.lines[8].contains("小糖托起手心"))
+        XCTAssertTrue(personal.question(6)?.contains("月亮") == true)
     }
 
     func testCompanionPersonalizationLinesAreDistinctAndAvoidPreachyCopy() {

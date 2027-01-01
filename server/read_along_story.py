@@ -6,7 +6,7 @@ import os
 import re
 from collections import Counter
 
-from . import family_story, core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
+from . import family_story, story_editor, core, read_along_entitlements, read_along_system_story, voice, voice_store, voice_roles
 from .provider import ProviderError, quality_check
 from .story_provider import MAX_IMAGE, configured_provider, normalize_written_story
 
@@ -139,7 +139,7 @@ def _validate_text(rows, brief, title):
     return checked["title"], texts
 
 
-_GENERATED_META_KEYS = ("title", "visualActions", "interactionCues", "refrain", "parentHook")
+_GENERATED_META_KEYS = ("editorReview", "title", "visualActions", "interactionCues", "refrain", "parentHook")
 
 
 def _strip_generated_meta(brief_json):
@@ -159,8 +159,7 @@ def _extract_story_meta(raw, page_count):
                 text = item.strip()[:limit] if isinstance(item, str) else ""
                 if text:
                     core._safety(text)
-                    if field == "interactionCues":
-                        _check_family_language([text])
+                    _check_family_language([text])
                 cleaned.append(text)
             if any(cleaned):
                 meta[field] = cleaned
@@ -802,6 +801,10 @@ def handle(db, actor, method, path, body):
         original = json.loads(row["pages"])
         brief_data = json.loads(row["brief"])
         title, pages = _validate_text(body.get("pages"), brief_data, body.get("title", row["title"]))
+        if pages != original or title != row["title"]:
+            brief_data.pop("editorReview", None)
+            brief_data.pop("refrain", None)
+            brief_data.pop("interactionCues", None)
         template = "template" in brief_data
         keep_art = state == "review_art" and body.get("keepArt") is True and not template
         visual_actions = brief_data.get("visualActions") if isinstance(brief_data.get("visualActions"), list) else None
@@ -831,8 +834,11 @@ def handle(db, actor, method, path, body):
                 brief_data["visualActions"] = visual_actions
             else:
                 brief_data.pop("visualActions", None)
+        next_state = state if keep_art else "review_text"
+        if keep_art and row["provider"] != "fixture" and "editorReview" not in brief_data:
+            next_state = "queued_art"  # Recheck locked text even when no new image is needed.
         db.execute("UPDATE read_along_story SET state=?,title=?,pages=?,brief=? WHERE id=?",
-                   (state if keep_art else "review_text", title, json.dumps(pages, ensure_ascii=False),
+                   (next_state, title, json.dumps(pages, ensure_ascii=False),
                     json.dumps(brief_data, ensure_ascii=False), identifier))
     elif action == "illustrate" and state == "review_text":
         db.execute("UPDATE read_along_story SET state='queued_art' WHERE id=?", (identifier,))
@@ -1179,6 +1185,30 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
     raise core.APIError(422, "art_check")
 
 
+def _editorial_pass(db, row, lease, engine, brief, title, texts, meta, *, locked=False):
+    if row["provider"] == "fixture":
+        return {"mode": "local", "revisedPages": []}
+
+    def review(read_only):
+        # Reserve before dispatch, outside the model call. A lost worker cannot spend again.
+        with voice.write_transaction(db):
+            if not db.execute("SELECT 1 FROM read_along_story WHERE id=? AND lease=?",
+                              (row["id"], lease)).fetchone():
+                raise core.APIError(409, "story_state_conflict")
+            family_story.reserve_estimate(db, row, "editing", 0)
+        return story_editor.assess(engine, brief, title, texts, meta, read_only)
+
+    changed = review(locked)
+    if changed:
+        _, validated = _validate_text(texts, brief, title)
+        texts[:] = validated
+        clean = _extract_story_meta(meta, len(texts))
+        meta.clear()
+        meta.update(clean)
+        review(True)
+    return {"mode": "ai", "revisedPages": changed}
+
+
 def worker(db, provider=None):
     with voice.write_transaction(db):
         now = core.now()
@@ -1230,9 +1260,21 @@ def worker(db, provider=None):
                     core._safety(clean_refrain)
                     _check_family_language([clean_refrain])
                     story_meta["refrain"] = clean_refrain
+            story_meta["editorReview"] = _editorial_pass(
+                db, row, lease, engine, brief, title, texts, story_meta, locked=bool(brief.get("moonEdition")))
             updated_brief = _strip_generated_meta(brief)
             updated_brief.update(story_meta)
-        elif index is not None:
+        else:
+            if "editorReview" not in brief:
+                # Edited pages and pre-upgrade jobs are checked verbatim, never silently rewritten.
+                brief["editorReview"] = _editorial_pass(
+                    db, row, lease, engine, brief, row["title"], pages,
+                    _extract_story_meta(brief, len(pages)), locked=True)
+                with voice.write_transaction(db):
+                    if not db.execute("UPDATE read_along_story SET brief=? WHERE id=? AND lease=?",
+                                      (json.dumps(brief, ensure_ascii=False), identifier, lease)).rowcount:
+                        return True
+        if not writing and index is not None:
             repaired_pages, sheet_notes = {}, {}
             if "template" in brief:
                 image, note, repaired_pages, sheet_notes = _illustrate(db, row, engine, brief, pages, index, redraw, lease)

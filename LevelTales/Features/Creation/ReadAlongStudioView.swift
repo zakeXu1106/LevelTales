@@ -16,7 +16,13 @@ private struct ReadAlongArchiveEntry: Decodable, Identifiable {
 }
 
 struct ReadAlongStoryJob: Decodable, Identifiable {
+    struct EditorialReview: Decodable, Sendable {
+        let mode: String
+        let revisedPages: [Int]
+    }
+
     struct Brief: Decodable, Sendable {
+        let editorReview: EditorialReview?
         let portrait: Int?
         let portraitID: String?
         let layers: [String]?
@@ -831,6 +837,16 @@ struct ReadAlongStudioView: View {
     private func workflow(_ story: ReadAlongStoryJob) -> some View {
         Group {
             storyProgress(story)
+            if let review = story.brief.editorReview, ["sample", "review_text", "review_art"].contains(story.state) {
+                if review.mode == "ai" {
+                    let pages = review.revisedPages.map { String($0) }.joined(separator: "、")
+                    Label(pages.isEmpty ? "AI 编辑已审读全书" : "AI 编辑已修订第 \(pages) 页并复审通过",
+                          systemImage: "text.book.closed")
+                        .font(.subheadline)
+                } else {
+                    Text("体验稿已做基础检查，未调用 AI 编辑。").font(.footnote)
+                }
+            }
             if let look = story.brief.snapshot {
                 HStack(spacing: 12) {
                     CottagePortrait(portrait: look.portrait, size: 52, hat: look.chosen("帽子"))
@@ -1492,7 +1508,7 @@ struct ReadAlongStudioView: View {
     private func status(_ state: String) -> String {
         switch state {
         case "discarded": "已放弃"
-        case "queued_text", "writing": "正在写故事"
+        case "queued_text", "writing": "正在写故事并检查文稿"
         case "review_text": "等待审核文字"
         case "queued_art", "drawing": "正在画插图"
         case "sample": "确认首张插画"
@@ -1509,7 +1525,9 @@ struct ReadAlongStudioView: View {
         case "content_safety_rejected", "content_exceeds_age_band":
             "故事未通过内容或适龄检查，无法进入儿童书架。"
         case "outline_duplicate": "新创意与之前太像，请重试或找回上一版。"
-        case "art_budget": "本书已达到插画制作上限，请放弃本次制作或联系家长支持。"
+        case "art_budget": "本书已达到制作预算上限，请放弃本次制作或联系家长支持。"
+        case "editor_review_failed": "这版故事未通过编辑审稿，已暂停绘制。请调整故事设定或重新创作。"
+        case "editor_review_invalid": "编辑审稿结果不完整，已暂停绘制，请重试。"
         case "art_check": "画面和故事不一致，请重试这一页。"
         case "story_review_required": "请刷新稿件并查看最新提示后再确认整本。"
         case "art_unsafe": "画面未通过安全检查，已拦截。"
@@ -2670,7 +2688,7 @@ struct SampleReader: View {
 
     private var showsStarLine: Bool {
         guard readingMode == .parentRead, !book.refrain.isEmpty else { return false }
-        if book.hasTenMinutes && page == inviteCountPage { return true }
+        if book.hasTenMinutes { return page == inviteCountPage }
         if pageText.contains(book.refrain) { return true }
         let core = book.refrain.trimmingCharacters(in: CharacterSet(charactersIn: "！!。，,？?—"))
         return !core.isEmpty && pageText.contains(core)

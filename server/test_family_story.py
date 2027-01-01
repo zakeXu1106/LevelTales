@@ -339,19 +339,19 @@ class FamilyTests(TestCase):
         self.assertEqual(len(family_story.MOON_BOARD), 10)
         self.assertEqual(len(pages), 10)
         for page in (5, 7, 9):
-            self.assertIn("她", pages[page - 1])
+            self.assertIn("安安", pages[page - 1])
             self.assertNotIn("他", pages[page - 1])
-        self.assertIn("金月亮", pages[6])
-        self.assertIn("收到加急晚安", pages[7])
+        self.assertIn("黄蜡笔", pages[6])
+        self.assertIn("耳朵朝着家的方向", pages[7])
         self.assertNotIn("她", pages[7])
-        self.assertIn("早安，我的大树爸爸", pages[9])
+        self.assertIn("这边还空着呢", pages[9])
         self.assertNotIn("芽芽", "".join(pages))
         self.assertNotIn("小嫩芽", "".join(pages))
         self.assertIn("Exact reference", family_story.appearance(brief)["attire"])
         boy_pages = family_story.moon_pages(dict(brief, portrait=2))
-        self.assertIn("他摸摸耳朵", boy_pages[4])
-        self.assertIn("快帮他按发送键", boy_pages[6])
-        self.assertIn("他送去一个大飞吻", boy_pages[8])
+        self.assertIn("小、月、亮", boy_pages[4])
+        self.assertIn("安安翻出深蓝色的纸", boy_pages[6])
+        self.assertIn("安安托起手心", boy_pages[8])
         for page in range(1, 11):
             scene = json.loads(family_story.scene(brief, page, pages))
             expected_plush = "required" if page in (1, 3, 5, 7, 10) else "none"
@@ -799,9 +799,9 @@ class StoryEngineUpgradeTests(TestCase):
                     self.assertEqual(body["presence_penalty"], 0.3)
                     sys_prompt = body["messages"][0]["content"]
                     self.assertIn(marker, sys_prompt)
-                    self.assertIn("刷呀刷，转个圈", sys_prompt)
-                    self.assertIn("左脚要进幼儿园", sys_prompt)
-                    self.assertIn("cardboard rocket", sys_prompt)
+                    self.assertIn("它还没准备好", sys_prompt)
+                    self.assertIn("一只小蜗牛", sys_prompt)
+                    self.assertIn("One small finger", sys_prompt)
                     self.assertIn("visualAction", sys_prompt)
                     self.assertIn("interactionCue", sys_prompt)
                     self.assertIn("10-20", sys_prompt)
@@ -1146,13 +1146,13 @@ class StoryEngineUpgradeTests(TestCase):
     def test_v2_stories_and_ideas_non_preachy_titles_and_full_page_counts(self):
         expected_pairs = {
             "school": ("入园舍不得分", "口袋里的三个抱抱"),
-            "brush": ("闭嘴不肯刷牙", "小嘴巴，今日关门！"),
-            "sleep": ("关灯怕黑找妈", "墙上长出歪耳朵！"),
-            "shot": ("打针紧张发抖", "十斤重的小熊去打针"),
+            "brush": ("闭嘴不肯刷牙", "谁把火车停住了？"),
+            "sleep": ("关灯怕黑找妈", "歪耳朵，今晚留下来好吗？"),
+            "shot": ("打针紧张发抖", "小熊怎么变重了？"),
             "trip": ("爸爸出差想家", "爸爸把晚安藏在月亮里"),
-            "share": ("抢玩具闹脾气", "纸箱飞船熄火啦！"),
-            "pacifier": ("睡前想念奶嘴", "嘘！小黄盒里谁在打呼噜？"),
-            "baby": ("有了二宝争宠", "不许跑，小沙漏！"),
+            "share": ("抢玩具闹脾气", "船长，往哪儿开？"),
+            "pacifier": ("睡前想念奶嘴", "奶嘴今晚睡哪儿？"),
+            "baby": ("有了二宝争宠", "妈妈，数到三再走"),
         }
         banned_preachy = (
             "第一次上幼儿园", "爱上刷牙", "自己睡觉", "勇敢打针",
@@ -1206,13 +1206,13 @@ class StoryEngineUpgradeTests(TestCase):
         self.assertIn("Chinese Excerpt A", few_shot)
         self.assertIn("Chinese Excerpt B", few_shot)
         self.assertIn("English Excerpt C", few_shot)
-        self.assertIn("屏幕外的小朋友", few_shot)
-        self.assertIn("Psst—hey you!", few_shot)
-        self.assertIn("Page-Turn Magic", few_shot)
+        self.assertNotIn("屏幕外的小朋友", few_shot)
+        self.assertNotIn("Psst—hey you!", few_shot)
+        self.assertIn("timing and warmth", few_shot)
 
         age_24 = story_provider.AGE_STYLE_MATRIX["24-47"]
-        self.assertIn("fourth wall", age_24.lower())
-        self.assertIn("faux pas", age_24.lower())
+        self.assertNotIn("fourth wall", age_24.lower())
+        self.assertIn("leave time", age_24.lower())
         self.assertIn("Action -> Page-Turn Payoff", age_24)
         for band in ("48-71", "72+"):
             self.assertIn("Rule of 3", story_provider.AGE_STYLE_MATRIX[band])
@@ -1231,7 +1231,7 @@ class StoryEngineUpgradeTests(TestCase):
                 if twist:
                     brief["twistStyle"] = twist
                 fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
-                    "title": "纸箱飞船熄火啦！", "pages": ["第一页。"] * 8,
+                    "title": "船长，往哪儿开？", "pages": ["第一页。"] * 8,
                 }, ensure_ascii=False)}}]})
                 with patch.object(engine, "_request", return_value=fake_outline) as req:
                     engine.outline(brief)
@@ -1245,16 +1245,16 @@ class StoryEngineUpgradeTests(TestCase):
                         self.assertNotIn("Twist Style (", sys_prompt)
 
                 fake_book = json.dumps({"choices": [{"message": {"content": json.dumps({
-                    "title": "纸箱飞船熄火啦！", "anchor": "小芽", "pages": ["第一页。"] * 8,
+                    "title": "船长，往哪儿开？", "anchor": "小芽", "pages": ["第一页。"] * 8,
                 }, ensure_ascii=False)}}]})
                 with patch.object(engine, "_request", return_value=fake_book) as req:
-                    engine.write(dict(brief, title="纸箱飞船熄火啦！"))
+                    engine.write(dict(brief, title="船长，往哪儿开？"))
                     body = req.call_args.kwargs["body"]
                     sys_prompt = body["messages"][0]["content"]
                     user_data = json.loads(body["messages"][1]["content"])
                     self.assertIn("Action -> Page-Turn Payoff", sys_prompt)
                     self.assertIn("禁止一劝就秒乖", sys_prompt)
-                    self.assertEqual(user_data.get("title"), "纸箱飞船熄火啦！")
+                    self.assertEqual(user_data.get("title"), "船长，往哪儿开？")
                     if marker:
                         self.assertIn(marker, sys_prompt)
                         self.assertEqual(user_data.get("twistStyle"), twist)

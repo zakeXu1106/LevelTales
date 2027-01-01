@@ -81,47 +81,38 @@ struct PreviewStory {
         }
     }
 
-    private static func renderPlayfulLine(_ raw: String, scenarioID: String, hero: String, portrait: Int) -> String {
-        let other = portrait == 1 ? "芽芽" : "桃桃"
-        let friend = hero == other ? "小伙伴" : other
-        let gendered = scenarioID == "baby" && portrait != 1
-            ? raw.replacingOccurrences(of: "她", with: "他")
-            : raw
-        return gendered
-            .replacingOccurrences(of: "{friend}", with: friend)
-            .replacingOccurrences(of: "{child}", with: hero)
-            .replacingOccurrences(of: "小贴纸", with: "小圆钮")
-            .replacingOccurrences(of: "贴纸", with: "圆钮")
-    }
-
-    private static func playfulLines(from rawScript: [String], scenario: FamilyScenario, hero: String, portrait: Int, count: Int) -> [String] {
+    // Repaginate the approved script, preserving every beat and dialogue turn.
+    static func playfulLines(from script: [String], hero: String, portrait: Int, count: Int) -> [String] {
         let target = max(1, count)
-        if target <= rawScript.count {
-            return selectedPlayfulIndices(for: target, total: rawScript.count).map { index in
-                renderPlayfulLine(rawScript[index], scenarioID: scenario.id, hero: hero, portrait: portrait)
+        var pages = script.map { CottageSample.render($0, portrait: portrait, name: hero) }
+        while pages.count > target {
+            let pairs = pages.indices.dropLast()
+            let sizes = pages.map(\.count)
+            guard let first = pairs.min(by: { sizes[$0] + sizes[$0 + 1] < sizes[$1] + sizes[$1 + 1] }) else { break }
+            let next = pages.remove(at: first + 1)
+            pages[first] += next
+        }
+        while pages.count < target {
+            var split: (page: Int, cut: String.Index, score: Int)?
+            for (page, text) in pages.enumerated() {
+                var quoted = false
+                for (offset, index) in text.indices.enumerated() {
+                    let c = text[index]
+                    if c == "“" { quoted = true }
+                    if c == "”" { quoted = false }
+                    guard !quoted, "。！？”".contains(c) else { continue }
+                    let score = min(offset + 1, text.count - offset - 1)
+                    guard score > (split?.score ?? 0) else { continue }
+                    split = (page, text.index(after: index), score)
+                }
             }
+            guard let split else { break }
+            let text = pages[split.page]
+            pages.replaceSubrange(split.page...split.page, with: [
+                String(text[..<split.cut]), String(text[split.cut...])
+            ])
         }
-        var base = rawScript.map { renderPlayfulLine($0, scenarioID: scenario.id, hero: hero, portrait: portrait) }
-        let supplemental = zip(scenario.chinese, scenario.extraChinese).map { first, second in
-            (first + second)
-                .replacingOccurrences(of: "@", with: hero)
-                .replacingOccurrences(of: "小贴纸", with: "小圆钮")
-                .replacingOccurrences(of: "贴纸", with: "圆钮")
-        }
-        let needed = min(target - base.count, supplemental.count)
-        guard needed > 0 else { return base }
-        let extras = selectedPlayfulIndices(for: needed, total: supplemental.count).map { supplemental[$0] }
-        guard base.count >= 3 else {
-            base.append(contentsOf: extras)
-            return base
-        }
-        var body = Array(base.dropFirst(2).dropLast())
-        let bodyCount = body.count
-        for offset in (0..<extras.count).reversed() {
-            let slot = min(body.count, (offset + 1) * bodyCount / (extras.count + 1))
-            body.insert(extras[offset], at: slot)
-        }
-        return Array(base.prefix(2)) + body + [base[base.count - 1]]
+        return pages
     }
 
     private static func outlineSummary(for line: String) -> String {
@@ -160,7 +151,7 @@ struct PreviewStory {
                 return String(line[..<index])
             }
         }
-        return line
+        return String(line.prefix(max(1, line.count / 2))) + "…"
     }
 
     static func companion(for id: String?, variant: Int = 0) -> Companion {
@@ -284,7 +275,9 @@ struct PreviewStory {
         let hero = CottageWardrobe(portrait: portrait).heroName(english: english)
         let selectedCompanion = Self.companion(for: companionID, variant: variant)
         self.companion = selectedCompanion
-        let highlights = Self.parentHighlights(for: scenario.id, english: english)
+        let approved = english ? nil : CottageSample.collection.first { $0.title == scenario.zh }
+        let highlights = approved.map { (hook: $0.hook, refrain: $0.refrain) }
+            ?? Self.parentHighlights(for: scenario.id, english: english)
         self.parentHook = highlights.hook
         self.refrain = highlights.refrain
 
@@ -299,7 +292,7 @@ struct PreviewStory {
             pages: [], cover: nil, onShelf: false, quickVersionID: nil)
 
         if !english, !isAlternativeIdea, let rawScript = Self.playfulScripts[scenario.id], !rawScript.isEmpty {
-            let picked = Self.playfulLines(from: rawScript, scenario: scenario, hero: hero, portrait: portrait, count: count)
+            let picked = Self.playfulLines(from: rawScript, hero: hero, portrait: portrait, count: count)
             let outlines = picked.map(Self.outlineSummary(for:))
             var texts = picked
             if let motif = interests.first, texts.indices.contains(1) {

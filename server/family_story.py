@@ -208,51 +208,51 @@ INTEREST_CALLBACKS = {
 
 SCENE_HOOKS = {
     "school": {
-        "parentHookZh": "从左右脚吵架接住入园舍不得，用“往口袋吹三个抱抱”变出小秘密，孩子最爱按口袋噗一声。",
+        "parentHookZh": "两只脚在幼儿园门口吵了起来。三个抱抱，够用一整天吗？",
         "parentHookEn": "Meets drop-off jitters with arguing feet and three secret pocket hugs; kids love patting their pocket with a loud poof.",
-        "refrainZh": "按按口袋——噗！抱抱变大啦！",
+        "refrainZh": "噗。",
         "refrainEn": "Pat the pocket—poof! A big hug pops out!",
     },
     "brush": {
-        "parentHookZh": "用“小嘴巴今日关门”接住不肯刷牙，让孩子当红绿灯指挥爸爸开泡泡车，轻松刷净最里面大牙。",
+        "parentHookZh": "最里面那颗牙好痒。张着嘴巴，怎么告诉爸爸停一停？",
         "parentHookEn": "Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the back teeth.",
-        "refrainZh": "嘟嘟嘟，刷刷刷！红灯停，绿灯冲！",
+        "refrainZh": "嘟嘟嘟，刷刷刷。",
         "refrainEn": "Toot-toot, swish-swish! Red light stop, green light go!",
     },
     "sleep": {
-        "parentHookZh": "把关灯怕黑的歪耳朵影子变成手电筒抓兔拖鞋游戏，再请小夜灯站好岗，笑完就能安心自己睡。",
+        "parentHookZh": "怕得探出被窝的孩子，怎么想把那对歪耳朵留下来？",
         "parentHookEn": "Turns spooky crooked wall ears into a flashlight hunt for bunny slippers, then sets the night light on guard for calm sleep.",
-        "refrainZh": "小夜灯，站好岗！歪耳朵躲哪儿啦？",
+        "refrainZh": "沙，沙沙。",
         "refrainEn": "Night light on guard—where did those crooked ears hide?",
     },
     "shot": {
-        "parentHookZh": "不催孩子别哭，先让十斤重的小熊开诊所，再用慢呼气吹飞窗外胖云朵，笑着陪孩子扛过那一秒。",
+        "parentHookZh": "爸爸没有许诺打针不疼，小熊和他却一起得了奖。",
         "parentHookEn": "Skips 'don't cry' talks with a ten-pound plush bear clinic, then blows the plump window cloud away with slow breaths.",
-        "refrainZh": "害怕也能得星星，呼——飞走吧，胖云朵！",
+        "refrainZh": "咚咚咚咚咚！",
         "refrainEn": "Scared bears win stars—whoosh, fly away, plump cloud!",
     },
     "trip": {
-        "parentHookZh": "从藏起爸爸一只鞋的真实小抗拒开场，把想念藏进月亮口袋和摸耳朵暗号，睡前最有安全感。",
+        "parentHookZh": "往月亮里存一句晚安。轮到爸爸来取时，月亮却不见了。",
         "parentHookEn": "Opens with hiding Dad's slipper so he can't leave, then turns longing into a moon-pocket ear-touch code kids love.",
-        "refrainZh": "摸摸小耳朵——月亮把晚安传过来啦！",
+        "refrainZh": "啵！",
         "refrainEn": "Touch a little ear—the moon sends good night!",
     },
     "share": {
-        "parentHookZh": "不硬劝快分享，让抢坏的纸箱飞船原地熄火，用“飞过三颗星换船长”让孩子主动邀请伙伴领航。",
+        "parentHookZh": "纸箱飞船有两位船长，一个方向盘。谁来找星星的尾巴？",
         "parentHookEn": "Skips forced sharing by stalling the tugged cardboard rocket until both kids trade captain and co-pilot turns every three stars.",
-        "refrainZh": "三、二、一，发射！飞过三颗星就换船长！",
+        "refrainZh": "三、二、一，发射！",
         "refrainEn": "Three, two, one, blast off—swap captains after three stars!",
     },
     "pacifier": {
-        "parentHookZh": "不硬抢安抚奶嘴，请孩子凑近听小黄盒里谁在打呼噜，用温暖抱抱和歌声温柔接住空落落的小手。",
+        "parentHookZh": "给奶嘴找张小床，也给想念留一会儿时间。",
         "parentHookEn": "Avoids grabbing Binky away by listening for tiny snores inside the little yellow box, soothing empty hands with a cozy cuddle.",
-        "refrainZh": "嘘——小黄盒里呼噜噜，今晚换我抱抱你。",
+        "refrainZh": "晚安，明早见。",
         "refrainEn": "Shh—tiny snores in the yellow box, cuddle time for us.",
     },
     "baby": {
-        "parentHookZh": "直面二宝哭闹打断的委屈，让孩子放倒十分钟小沙漏按住时间，赢回只属于妈妈和老大的专属时光。",
+        "parentHookZh": "小兔子等了两天，妈妈总数不到三。沙漏能不能也等一等？",
         "parentHookEn": "Honors an older sibling's frustration when Baby cries, letting your child lay the ten-minute hourglass flat to protect Mom time.",
-        "refrainZh": "沙漏躺平不许跑——这十分钟，只属于我们俩！",
+        "refrainZh": "三！",
         "refrainEn": "Freeze, little hourglass—these ten minutes are just for us!",
     },
 }
@@ -506,12 +506,8 @@ MOON_TITLE = "爸爸把晚安藏在月亮里"
 def moon_pages(brief):
     name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
     pages = json.loads((ROOT / "Trip/pages.json").read_text())
-    # Only these pronouns refer to the child. Page 8 refers to Dad alone.
-    for page in (5, 7, 9):
-        if brief["portrait"] == 1:
-            pages[page - 1] = pages[page - 1].replace("他", "她")
-    if name != "芽芽":
-        pages = [text.replace("小嫩芽", "小宝贝").replace("芽芽", name) for text in pages]
+    pet_name = ("小、嫩、芽", "小、桃、花", "小、月、亮")[brief["portrait"]]
+    pages = [text.replace("小、嫩、芽", pet_name).replace("芽芽", name) for text in pages]
     return pages
 
 
@@ -715,7 +711,8 @@ def reserve_estimate(db, row, stage, page):
     """Conservative per-deployment cost estimates, independent of customer credits."""
     try:
         ceiling = int(os.getenv("LEVELTALES_BOOK_BUDGET_MICROS", "0"))
-        amount = int(os.getenv("LEVELTALES_" + stage.upper() + "_MICROS", "0"))
+        default = os.getenv("LEVELTALES_WRITING_MICROS", "0") if stage == "editing" else "0"
+        amount = int(os.getenv("LEVELTALES_" + stage.upper() + "_MICROS", default))
     except ValueError:
         raise core.APIError(503, "budget_configuration_invalid") from None
     if min(amount, ceiling) < 0 or (ceiling and not amount) or max(amount, ceiling) > 10**12:
