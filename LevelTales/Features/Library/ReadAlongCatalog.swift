@@ -367,19 +367,19 @@ struct CottageSample: Identifiable {
     // Question keys and partnerPages use the reader's zero-based page index.
     static let collection = [
         Self("brush", "Train", "谁把火车停住了？", "最里面那颗牙好痒。张着嘴巴，怎么喊停呢？", [
-            3: "听到几声叮了？", 5: "试试举起手，看我能不能马上停住。"], [2, 4, 7]),
+            3: "猜猜看，还有哪一站没叮呀？", 5: "试试举起手，看我能不能马上停住。"], [2, 4, 7]),
         Self("school", "School", "口袋里的三个抱抱", "两只脚在门口吵起了架。小口袋里装得下妈妈吗？", [
             1: "你想把抱抱装在哪儿？", 6: "用两根手指走过桥，来碰一碰我的手指吧。"], [2, 5, 8]),
-        Self("sleep", "Sleep", "歪耳朵，今晚留下来好吗？", "小脑袋不动了，墙上的耳朵怎么还在动？", [
+        Self("sleep", "Sleep", "歪耳朵，今晚留下来好吗？", "小脑袋不动了，墙上的长耳朵影子怎么还在动？", [
             1: "哪一只耳朵歪了？", 7: "你想给脚步声留多宽的门缝？用手比一比。"], [1, 5, 8]),
         Self("shot", "Shot", "小熊怎么变重了？", "刚听到要打针，小熊就重了十斤。谁能抱动它？", [
             1: "你找到蓝围巾了吗？", 5: "要不要和我慢慢吹口气？"], [2, 5, 7]),
-        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "第一晚，你拿我的。第二晚，我拿你的。可月亮不见了……", [
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差两晚，一人往月亮口袋里存了一句晚安。可第二晚，月亮不见了……", [
             2: "只用一个声音，你会怎么说晚安？", 6: "你想把月亮画在哪里？"], [2, 6, 8]),
         Self("share", "Share", "船长，往哪儿开？", "飞船有两位船长，却只有一个方向盘。", [
-            3: "我们也来拍三下吧。", 5: "看看两位船长的手，谁还没松开？"], [1, 4, 6]),
-        Self("pacifier", "Rest", "奶嘴今晚睡哪儿？", "小羊的床很暖和，可小羊的腿实在太多了。", [
-            1: "小羊还有几条腿没伸出来？", 4: "一起轻轻拍三下，听听谁打起了呼噜。"], [1, 4, 6]),
+            3: "我们也来拍三下吧。", 5: "两位船长正在交换什么宝贝呀？"], [1, 4, 6]),
+        Self("pacifier", "Rest", "奶嘴今晚睡哪儿？", "小羊的床很暖和，可摇篮已经被占得满满当当，小奶嘴今晚睡哪儿呢？", [
+            1: "你看看小摇篮，还能挤下小奶嘴吗？", 4: "一起轻轻拍三下，听听盒子里谁打起了呼噜。"], [1, 4, 6]),
         Self("baby", "Baby", "妈妈，数到三再走", "小兔子在河边蹲了两天。妈妈怎么还没数到三？", [
             4: "找找看，谁也学着小兔子蹲起来了？", 6: "怎么让沙子也等一等呢？"], [2, 5, 8])
     ]
@@ -625,7 +625,7 @@ extension CottageSample {
         let lines: [String]
         switch (bookID, friendID) {
         case ("brush", "bird"):
-            lines = ["小黄鸟跟着叮了一声。", "小黄鸟张着嘴试了试。咦，真喊不出来。", "小黄鸟赶忙收住翅膀。“一、二、四——咦，三也停了？”"]
+            lines = ["小黄鸟跟着叮了一声。", "小黄鸟凑近地图数小牙站：“一、二、四——咦，最里面那站藏哪儿啦！”", "小黄鸟急忙收住翅膀，也跟着当起了小木头人。"]
         case ("brush", "bear"):
             lines = ["勇气小熊拿红领结当车票。", "勇气小熊咬着票，含含糊糊地说：“停！”", "勇气小熊的两只脚还停在半空呢。"]
         case ("brush", "bunnyPal"):
@@ -637,11 +637,11 @@ extension CottageSample {
         case ("school", "bear"):
             lines = ["勇气小熊把红领结系成一朵小花。", "勇气小熊蹲下来，扶住了桥脚。", "勇气小熊跑得红领结都飘起来了。"]
         case ("school", "bunnyPal"):
-            lines = ["月光兔踮起脚，长耳朵刚好够到花瓣。", "月光兔把一只耳朵搭到了桥那头。", "月光兔也张开了两只耳朵。"]
+            lines = ["月光兔踮起脚，长耳朵刚好够到花瓣。", "月光兔把一只耳朵搭到了桥那头。", "月光兔的两只长耳朵也跟着一甩一甩往前跑。"]
         case ("school", "turtle"):
             lines = ["小乌龟背上的花朵壳，也有一张小黄脸。", "小乌龟钻到桥底下，试了试高矮。", "小乌龟还在门口，四只脚已经跑得飞快。"]
         case ("sleep", "bird"):
-            lines = ["小黄鸟歪着头数：“一、二、四……咦，哪来四只？”", "小黄鸟把自己的影子往墙上挪了挪。", "小黄鸟把小嘴藏进翅膀里。"]
+            lines = ["小黄鸟歪着头瞧：“咦，墙上那只歪耳朵怎么还在点头？”", "小黄鸟仰头数屋顶的星星：“一、二、四——咦，怎么少了一颗呀？”", "小黄鸟把小嘴藏进翅膀里。"]
         case ("sleep", "bear"):
             lines = ["勇气小熊悄悄攥住红领结。", "勇气小熊翻了翻枕头。耳朵也没躲在下面。", "勇气小熊往被窝里缩了缩，只露出两只耳朵。"]
         case ("sleep", "bunnyPal"):
@@ -651,17 +651,17 @@ extension CottageSample {
         case ("shot", "bird"):
             lines = ["小黄鸟跟着打拍子。“一、二、四……哎呀，太快啦。”", "小黄鸟也鼓起了腮帮子。", "小黄鸟用翅膀轻轻碰了碰那颗星星。"]
         case ("shot", "bear"):
-            lines = ["勇气小熊的红领结也跟着一跳一跳。", "勇气小熊悄悄吸了一大口气。", "勇气小熊把星星往爸爸手心里挪了挪。"]
+            lines = ["勇气小熊的红领结也跟着一跳一跳。", "勇气小熊悄悄吸了一大口气。", "勇气小熊整了整红领结，骄傲地凑近那颗黄星星。"]
         case ("shot", "bunnyPal"):
-            lines = ["月光兔把长耳朵贴过来听。", "月光兔吹了一口气，吹动了自己的胡须。", "月光兔把耳朵搭在那两只手上。"]
+            lines = ["月光兔把长耳朵贴过来听。", "月光兔吹了一口气，吹动了自己的胡须。", "月光兔轻轻弯下长耳朵，挨着小花贴布点点头。"]
         case ("shot", "turtle"):
-            lines = ["小乌龟把听诊器贴在花朵壳上。咚，咚。", "小乌龟伸长脖子，朝窗外吹气。", "小乌龟也把小爪子搭了上去。"]
+            lines = ["小乌龟把听诊器贴在花朵壳上。咚，咚。", "小乌龟伸长脖子，朝窗外吹气。", "小乌龟亮了亮背上的花朵壳，替这颗星星奖轻轻鼓掌。"]
         case ("trip", "bird"):
-            lines = ["小黄鸟差点唱出声，赶快合上嘴。", "小黄鸟数着蜡笔。“一、二、四……黄的在这儿！”", "小黄鸟扇了扇翅膀，送那一个字一程。"]
+            lines = ["小黄鸟差点唱出声，赶快合上嘴。", "小黄鸟数着蜡笔。“一、二、四……黄的在这儿！”", "小黄鸟扇了扇翅膀，送那一声晚安一程。"]
         case ("trip", "bear"):
             lines = ["勇气小熊把秘密藏进了红领结。", "勇气小熊用爪子压住纸角。", "勇气小熊双手一松，秘密也飞走了。"]
         case ("trip", "bunnyPal"):
-            lines = ["月光兔把长耳朵合得严严实实。", "月光兔弯起耳朵，比了比月牙的弧度。", "月光兔把耳朵打开，让那个字飞过去。"]
+            lines = ["月光兔把长耳朵合得严严实实。", "月光兔弯起耳朵，比了比月牙的弧度。", "月光兔把耳朵打开，让那一声晚安飞过去。"]
         case ("trip", "turtle"):
             lines = ["小乌龟把秘密藏进花朵壳。", "小乌龟趴在纸角，帮忙压一压。", "小乌龟伸出头，也朝月牙亲了一下。"]
         case ("share", "bird"):
@@ -673,7 +673,7 @@ extension CottageSample {
         case ("share", "turtle"):
             lines = ["小乌龟从花朵壳里探头看了看。", "小乌龟在壳上敲了第三下。", "小乌龟的壳上开出了一朵金花。"]
         case ("pacifier", "bird"):
-            lines = ["小黄鸟数着羊蹄子：“一、二、四……哎呀，数乱啦。”", "小黄鸟把歌声也放轻了。", "小黄鸟轻轻跟着哼。"]
+            lines = ["小黄鸟歪头数了数：“一、二、四——摇篮满满当当，连根羽毛都挤不进去啦！”", "小黄鸟也踮着脚尖，把翅膀收得静悄悄的。", "小黄鸟轻轻跟着哼。"]
         case ("pacifier", "bear"):
             lines = ["勇气小熊赶紧把红领结挪开。", "勇气小熊替小奶嘴掖好被角。", "勇气小熊也在歌声里打了个哈欠。"]
         case ("pacifier", "bunnyPal"):
@@ -731,10 +731,11 @@ extension CottageSample {
         storyFriend = beats.isEmpty ? nil : letter.companion
         lines = original.lines.indices.map { index in
             var text = original.scriptLine(index, portrait: letter.portrait, name: narratorName)
+            text += beats[index] ?? ""
             if index == 6, let interest = letter.interest {
-                text += "明天，还要在月亮旁边画上最喜欢的" + interest + "。"
+                text += "画完月亮，" + narratorName + "又悄悄想：明天还要在月亮旁边画上最喜欢的" + interest + "。"
             }
-            return text + (beats[index] ?? "")
+            return text
         }
     }
 }
@@ -985,7 +986,13 @@ extension CottageSample {
     static func render(_ line: String, portrait: Int, name: String, aliases: [String] = []) -> String {
         let other = portrait == 1 ? "芽芽" : "桃桃"
         let friend = name == other || aliases.contains(other) ? "小伙伴" : other
-        let endearment = portrait == 1 ? "小、桃、花" : portrait == 2 ? "小、月、亮" : "小、嫩、芽"
+        let endearment: String
+        switch name {
+        case "芽芽": endearment = "小、嫩、芽"
+        case "桃桃": endearment = "小、桃、花"
+        case "月宝": endearment = "小、月、亮"
+        default: endearment = "小、宝、贝"
+        }
         return line.replacingOccurrences(of: "小、嫩、芽", with: endearment)
             .replacingOccurrences(of: "{friend}", with: friend)
             .replacingOccurrences(of: "{child}", with: name)

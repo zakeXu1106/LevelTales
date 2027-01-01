@@ -84,55 +84,55 @@ COMPANIONS = {
         "id": "turtle",
         "zh": "小乌龟",
         "en": "Little Turtle",
-        "traitZh": "沉稳耐心、爱当节奏小队长，出发前总要扶正花朵壳数三下",
+        "traitZh": "沉稳耐心、爱当节奏小队长，出发前总要扶好花朵壳数三下",
         "traitEn": "calm and patient, always straightening its flower shell and counting to three before moving",
-        "quirkZh": "每次出发前都要认真扶正花朵壳，笃定地数“一、二、三，稳稳走”",
+        "quirkZh": "每次出发前都要认真扶好花朵壳，笃定地数“一、二、三，稳稳走”",
         "quirkEn": "straightens its flower shell and counts one-two-three before every big step",
-        "catchphraseZh": "扶正壳，一、二、三，稳稳走！",
+        "catchphraseZh": "扶好花朵壳，一、二、三，稳稳走！",
         "catchphraseEn": "Shell straight—one, two, three, steady!",
         "appearance": "green plush turtle with flower shell",
         "keywords": ("小乌龟", "乌龟", "little turtle", "turtle"),
-        "openZh": "小乌龟扶正花朵壳，认真数：“一、二、三，稳稳走！”",
+        "openZh": "小乌龟扶好花朵壳，认真数：“一、二、三，稳稳走！”",
         "openEn": "Little Turtle fixed its shell. One, two, go!",
         "midZh": "小乌龟拍拍花朵壳，一二三稳稳带路。",
-        "midEn": "Little Turtle counted to three, steady.",
-        "endZh": "小乌龟得意地扶正壳：“一二三，我们做到啦！”",
+        "midEn": "Little Turtle counted steadily to three.",
+        "endZh": "小乌龟得意地扶好花朵壳：“一二三，我们做到啦！”",
         "endEn": "Little Turtle tapped its shell with pride.",
     },
     "bear": {
         "id": "bear",
         "zh": "勇气小熊",
         "en": "Brave Bear",
-        "traitZh": "爱当大英雄、其实最怕挠痒痒，一紧张就忍不住扶红领结",
-        "traitEn": "acts like a big hero yet is super ticklish and straightens its red bow whenever nervous",
-        "quirkZh": "嘴上说着我最勇敢，其实最怕挠痒痒，一紧张就会偷偷扶正胸口的红领结",
-        "quirkEn": "claims to be fearless yet is super ticklish and fiddles with its red bow when nervous",
+        "traitZh": "爱当大英雄、其实有点小紧张，一鼓劲就忍不住扶正红领结",
+        "traitEn": "acts like a big hero yet gets shyly nervous and straightens its red bow to cheer up",
+        "quirkZh": "嘴上说着我最勇敢，其实也会悄悄紧张，每次都会扶正胸口的红领结深呼吸打气",
+        "quirkEn": "claims to be fearless yet gets shyly nervous, straightening its red bow and taking a deep breath",
         "catchphraseZh": "扶好红领结，呼——勇敢开工！",
         "catchphraseEn": "Red bow straight—brave mode on!",
         "appearance": "tan plush teddy bear with red bow",
         "keywords": ("勇气小熊", "小熊", "brave bear", "bear", "teddy"),
-        "openZh": "勇气小熊扶了扶红领结：“别挠痒痒，我最勇敢！”",
-        "openEn": "Brave Bear fixed its red bow. No tickles!",
-        "midZh": "勇气小熊捂着怕痒的肚子，扶正领结打气。",
-        "midEn": "Brave Bear held its bow and cheered loudly.",
-        "endZh": "勇气小熊挺起红领结：“呼——今天也超勇敢！”",
+        "openZh": "勇气小熊扶正红领结，深吸一口气：“呼——我们一起试试！”",
+        "openEn": "Brave Bear fixed its red bow. Deep breath!",
+        "midZh": "勇气小熊扶正红领结，挺起小胸膛轻轻打气。",
+        "midEn": "Brave Bear fixed its bow and cheered softly.",
+        "endZh": "勇气小熊扶正红领结，挺起小胸膛：“呼——今天也超勇敢！”",
         "endEn": "Brave Bear beamed and gave a brave hug.",
     },
     "bird": {
         "id": "bird",
         "zh": "小黄鸟",
         "en": "Little Yellow Bird",
-        "traitZh": "活泼好奇、爱抢拍报数，偏偏每次数数都老跳过“3”",
-        "traitEn": "bouncy and curious, loves jumping the beat and always skips the number three when counting",
-        "quirkZh": "一兴奋就抢拍啾啾报数，每次数“一、二、四！”老把“三”漏掉，还要孩子帮忙补上",
-        "quirkEn": "gets excited and counts one-two-four, always skipping three for the child to fix",
+        "traitZh": "活泼好奇、爱抢着报数，偏偏每次数数都老跳过“3”",
+        "traitEn": "bouncy and curious, loves jumping ahead and always skips the number three when counting",
+        "quirkZh": "一兴奋就抢着啾啾报数，每次数“一、二、四！”老把“三”漏掉，还要大家帮忙补上",
+        "quirkEn": "gets excited and counts one-two-four, always skipping three for everyone to fix",
         "catchphraseZh": "一、二、四！哎呀，三去哪儿啦？",
         "catchphraseEn": "One, two, four! Oops, where is three?",
         "appearance": "yellow plush chick with flower and bow",
         "keywords": ("小黄鸟", "小鸟", "小黄鸡", "little yellow bird", "yellow bird", "bird", "chick"),
-        "openZh": "小黄鸟抢拍喊：“一、二、四！哎呀，漏了三！”",
+        "openZh": "小黄鸟抢着数：“一、二、四！哎呀，漏了三！”",
         "openEn": "Little Yellow Bird sang: one, two, four!",
-        "midZh": "小黄鸟歪头数一二四，等你帮忙补上三。",
+        "midZh": "小黄鸟歪头数着“一、二、四”，急得直眨眼。",
         "midEn": "Little Yellow Bird skipped three again!",
         "endZh": "小黄鸟扑棱翅膀：“一、二、三！这次数对啦！”",
         "endEn": "Little Yellow Bird chirped: one, two, three!",
@@ -141,11 +141,11 @@ COMPANIONS = {
 
 COMPANION_MOTIFS = (
     ("", ""),
-    ("偷笑接茬：“{catch}”", "giggled: “{catch}”"),
-    ("差点踩空喊：“{catch}”", "gasped: “{catch}”"),
-    ("凑近小声念：“{catch}”", "said softly: “{catch}”"),
-    ("叉腰抢答：“{catch}”", "yelled: “{catch}”"),
-    ("蹦起来喊：“{catch}”", "cheered: “{catch}”"),
+    ("凑过来轻声说：“{catch}”", "leaned close. “{catch}”"),
+    ("眨眨眼小声提醒：“{catch}”", "blinked softly. “{catch}”"),
+    ("歪着脑袋轻轻念：“{catch}”", "tilted its head. “{catch}”"),
+    ("轻轻点点头说：“{catch}”", "nodded gently. “{catch}”"),
+    ("晃晃脑袋笑着说：“{catch}”", "smiled warmly. “{catch}”"),
 )
 
 SCENE_ATTIRE = {
@@ -162,12 +162,12 @@ DEFAULT_ATTIRE = "comfortable, scene-appropriate everyday children's clothes"
 
 INTEREST_PROPS = {
     "恐龙": ("小恐龙举起小红旗喊：“出发当小队长！”", "A tiny dinosaur waved a flag: lead the way!"),
-    "太空": ("太空小飞船滴滴响，邀你一起去探险。", "A little space rocket beeped: ready to zoom?"),
+    "太空": ("太空小飞船滴滴响，闪着灯准备一起去探险。", "A little space rocket beeped, ready to zoom."),
     "火车": ("彩色小火车鸣笛呜呜：“请小司机上车！”", "A colorful train tooted: all aboard, driver!"),
     "动物": ("木头小动物排成一队，探头想跟着凑热闹。", "Wooden animals lined up to join the fun."),
     "海洋": ("海洋贝壳瓶里咕噜响，像在悄悄传暗号。", "An ocean shell jar hummed a secret signal."),
-    "魔法": ("发光魔法棒咻地闪一下，等你说出咒语。", "A glowing magic wand zapped: say the spell!"),
-    "森林": ("森林树叶沙沙挥手，邀你去找小秘密。", "Forest leaves rustled for a tiny quest."),
+    "魔法": ("发光魔法棒咻地闪一下，亮起星星小魔法。", "A glowing magic wand sparked tiny stars."),
+    "森林": ("森林树叶沙沙挥手，悄悄藏起一个小秘密。", "Forest leaves rustled around a tiny secret."),
     "彩虹": ("彩虹光斑跳到墙上，眨着眼带头往前跑。", "A rainbow beam hopped across the wall ahead."),
 }
 
@@ -181,7 +181,7 @@ INTEREST_CALLBACKS = {
         ("太空小飞船闪起星星灯，宣布任务成功。", "The space rocket lit up tiny stars of joy."),
     ),
     "火车": (
-        ("小火车咔嚓咔嚓转个弯，稳稳拉着往前。", "The toy train chugged round the bend."),
+        ("小火车咔嚓咔嚓转个弯，稳稳往前开。", "The toy train chugged round the bend."),
         ("小火车叮的一声进站，车厢装满开心。", "The toy train dinged into the happy station."),
     ),
     "动物": (
@@ -189,7 +189,7 @@ INTEREST_CALLBACKS = {
         ("小动物们排排坐好，一起鼓起小掌声。", "The wooden animals clapped in a cozy row."),
     ),
     "海洋": (
-        ("海浪贝壳闪了闪微光，提醒大家深呼吸。", "The ocean shell glowed to say breathe slow."),
+        ("海浪贝壳闪了闪微光，提醒大家深呼吸。", "The ocean shell glowed softly—reminding everyone to breathe slow."),
         ("海洋贝壳哼起轻快浪花歌，庆祝过关啦。", "The ocean shell hummed a cheerful wave song."),
     ),
     "魔法": (
@@ -201,7 +201,7 @@ INTEREST_CALLBACKS = {
         ("森林树叶哗啦啦鼓掌，风里满是清香。", "Forest leaves clapped in the gentle breeze."),
     ),
     "彩虹": (
-        ("彩虹光斑晃出七种颜色，照亮了新办法。", "The rainbow glow lit up a brand-new idea."),
+        ("彩虹光斑晃出七种颜色，帮大家想出了新办法。", "The rainbow glow lit up a brand-new idea."),
         ("彩虹光斑搭起一座小桥，暖暖落在手心里。", "The rainbow beam arched softly into a smile."),
     ),
 }
@@ -209,51 +209,51 @@ INTEREST_CALLBACKS = {
 SCENE_HOOKS = {
     "school": {
         "parentHookZh": "两只脚在幼儿园门口吵了起来。三个抱抱，够用一整天吗？",
-        "parentHookEn": "Meets drop-off jitters with arguing feet and three secret pocket hugs; kids love patting their pocket with a loud poof.",
-        "refrainZh": "噗。",
-        "refrainEn": "Pat the pocket—poof! A big hug pops out!",
+        "parentHookEn": "Two feet argue at the preschool gate—are three secret pocket hugs enough to carry a child through the whole day?",
+        "refrainZh": "指尖碰指尖，你好呀！",
+        "refrainEn": "Fingertips meet—hello there!",
     },
     "brush": {
         "parentHookZh": "最里面那颗牙好痒。张着嘴巴，怎么告诉爸爸停一停？",
-        "parentHookEn": "Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the back teeth.",
+        "parentHookEn": "The back tooth is ticklish! With a mouth wide open, how can a child tell Dad when to pause the bubble train?",
         "refrainZh": "嘟嘟嘟，刷刷刷。",
-        "refrainEn": "Toot-toot, swish-swish! Red light stop, green light go!",
+        "refrainEn": "Toot-toot, swish-swish!",
     },
     "sleep": {
-        "parentHookZh": "怕得探出被窝的孩子，怎么想把那对歪耳朵留下来？",
-        "parentHookEn": "Turns spooky crooked wall ears into a flashlight hunt for bunny slippers, then sets the night light on guard for calm sleep.",
-        "refrainZh": "沙，沙沙。",
-        "refrainEn": "Night light on guard—where did those crooked ears hide?",
+        "parentHookZh": "缩在被窝里怕黑的孩子，后来怎么想把墙上的歪耳朵留下来？",
+        "parentHookEn": "A child hiding under the quilt from shadows finds bunny slippers—and asks those crooked wall ears to stay all night.",
+        "refrainZh": "沙，沙沙——歪耳朵留下来啦。",
+        "refrainEn": "Rustle, rustle—crooked ears stay tonight.",
     },
     "shot": {
-        "parentHookZh": "爸爸没有许诺打针不疼，小熊和他却一起得了奖。",
-        "parentHookEn": "Skips 'don't cry' talks with a ten-pound plush bear clinic, then blows the plump window cloud away with slow breaths.",
-        "refrainZh": "咚咚咚咚咚！",
-        "refrainEn": "Scared bears win stars—whoosh, fly away, plump cloud!",
+        "parentHookZh": "爸爸没有骗说打针不疼，为什么孩子和小熊一起得了星星奖？",
+        "parentHookEn": "Dad stays honest that a shot can sting—so how do both the child and ten-pound Bear win stars together?",
+        "refrainZh": "咚咚咚咚咚，小心脏在打小鼓！",
+        "refrainEn": "Thump, thump—my tiny heart plays a drum!",
     },
     "trip": {
         "parentHookZh": "往月亮里存一句晚安。轮到爸爸来取时，月亮却不见了。",
-        "parentHookEn": "Opens with hiding Dad's slipper so he can't leave, then turns longing into a moon-pocket ear-touch code kids love.",
-        "refrainZh": "啵！",
-        "refrainEn": "Touch a little ear—the moon sends good night!",
+        "parentHookEn": "Dad and child stash goodnights in the crescent moon—until night two arrives and the moon disappears behind dark clouds.",
+        "refrainZh": "摸摸小耳朵，送出晚安啵！",
+        "refrainEn": "Touch your ear—good night, mwah!",
     },
     "share": {
         "parentHookZh": "纸箱飞船有两位船长，一个方向盘。谁来找星星的尾巴？",
-        "parentHookEn": "Skips forced sharing by stalling the tugged cardboard rocket until both kids trade captain and co-pilot turns every three stars.",
+        "parentHookEn": "A cardboard rocket has two captains and only one wheel—how do they share turns to chase a star's golden tail?",
         "refrainZh": "三、二、一，发射！",
-        "refrainEn": "Three, two, one, blast off—swap captains after three stars!",
+        "refrainEn": "Three, two, one—blast off!",
     },
     "pacifier": {
-        "parentHookZh": "给奶嘴找张小床，也给想念留一会儿时间。",
-        "parentHookEn": "Avoids grabbing Binky away by listening for tiny snores inside the little yellow box, soothing empty hands with a cozy cuddle.",
+        "parentHookZh": "给小奶嘴找张暖暖的小床，也给睡前的想念留一会儿时间。",
+        "parentHookEn": "Tucking Binky into a cozy yellow box leaves gentle room for missing it, until quiet lullabies carry sleepy thoughts away.",
         "refrainZh": "晚安，明早见。",
-        "refrainEn": "Shh—tiny snores in the yellow box, cuddle time for us.",
+        "refrainEn": "Good night, see you in the morning.",
     },
     "baby": {
-        "parentHookZh": "小兔子等了两天，妈妈总数不到三。沙漏能不能也等一等？",
-        "parentHookEn": "Honors an older sibling's frustration when Baby cries, letting your child lay the ten-minute hourglass flat to protect Mom time.",
-        "refrainZh": "三！",
-        "refrainEn": "Freeze, little hourglass—these ten minutes are just for us!",
+        "parentHookZh": "宝宝总在数数时哭闹，小兔子等了两天。沙漏能不能也等一等？",
+        "parentHookEn": "Baby keeps interrupting Mom's story before three—can laying the ten-minute hourglass flat help wait for just-us time?",
+        "refrainZh": "一、二、三！小兔子跳过河啦！",
+        "refrainEn": "One, two, three—hop across the river!",
     },
 }
 
@@ -442,16 +442,16 @@ def outline(brief):
                 text += (" " + beat) if english else beat
         else:
             if motif and i == 0:
-                text = (pal + " popped from a book: “Wait for me!” " if english
-                        else pal + "从绘本里蹦出来喊：“带我一起！”") + text
+                text = (pal + " peeked from a book: “Wait for me!” " if english
+                        else pal + "从绘本里探出头：“带我一起！”") + text
             if motif and i == 4:
-                text += (" " + pal + " tried a goofy plan and tumbled." if english
-                         else pal + "抢着出主意，噗通摔进软枕头。")
+                text += (" " + pal + " tilted its head with a gentle idea." if english
+                         else pal + "歪歪脑袋，轻声出了个暖暖的小主意。")
             if motif and i == 7:
                 text += (" " + pal + " winked: “Same game tomorrow!”" if english
                          else pal + "眨眨眼钻回书里：“明天再玩！”")
         if i == 0 and brief.get("previousStory"):
-            text = ("The next morning, a new adventure knocked. " if english else "第二天，新故事又敲门啦！") + text
+            text = ("A brand-new adventure began. " if english else "新的故事悄悄开场啦！") + text
         return text
 
     pages = []
@@ -504,9 +504,13 @@ MOON_TITLE = "爸爸把晚安藏在月亮里"
 
 
 def moon_pages(brief):
-    name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
+    defaults = ("芽芽", "桃桃", "月宝")
+    name = brief.get("character") or defaults[brief["portrait"]]
     pages = json.loads((ROOT / "Trip/pages.json").read_text())
-    pet_name = ("小、嫩、芽", "小、桃、花", "小、月、亮")[brief["portrait"]]
+    if name in defaults:
+        pet_name = ("小、嫩、芽", "小、桃、花", "小、月、亮")[defaults.index(name)]
+    else:
+        pet_name = "小、宝、贝"
     pages = [text.replace("小、嫩、芽", pet_name).replace("芽芽", name) for text in pages]
     return pages
 

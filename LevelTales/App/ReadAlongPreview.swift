@@ -23,6 +23,78 @@ struct PreviewStory {
         let enClosing: String
 
         func name(english: Bool) -> String { english ? enName : zhName }
+
+        func opening(english: Bool, bedtime: Bool) -> String {
+            guard bedtime else { return english ? enOpening : zhOpening }
+            switch id {
+            case "bunnyPal":
+                return english
+                    ? "Moon Bunny's long ears nearly tied themselves in a shy knot as it hugged a little moon and tiptoed beside @. "
+                    : "月光兔一紧张两只长耳朵差点打成蝴蝶结，它抱紧小月亮轻手轻脚凑到@身边，小声说：“嘘，今晚我安静陪着你。”"
+            case "turtle":
+                return english
+                    ? "Little Turtle straightened its flower shell, counted 'one, two, three,' and settled quietly beside @. "
+                    : "小乌龟先轻轻扶正背上的花朵壳，慢悠悠数完“一、二、三”，小声说：“别着急，今晚我静静陪着@。”"
+            case "bear":
+                return english
+                    ? "Brave Bear straightened its red bow and snuggled quietly beside @ with a soft fuzzy hug. "
+                    : "勇气小熊先偷偷扶正胸前的红领结，轻轻靠到@身边，给@一个暖暖的小拥抱。"
+            case "bird":
+                return english
+                    ? "Little Chick tucked its wings beside @ and whispered the beat: 'One, two, four—oops, skipped three again! Shh, nice and quiet.' "
+                    : "小黄鸟收起翅膀轻轻落在@枕边，压低声音数拍子：“一、二、四——哎呀又跳过三啦，今晚轻轻的。”"
+            default:
+                return english ? enOpening : zhOpening
+            }
+        }
+
+        func middle(english: Bool, bedtime: Bool) -> String {
+            guard bedtime else { return english ? enMiddle : zhMiddle }
+            switch id {
+            case "bunnyPal":
+                return english
+                    ? " Moon Bunny softly looped its long ears into a tiny bow and held its warm moon glow close beside @."
+                    : "月光兔轻轻把长耳朵绕了个结，把小月亮的暖光照在@身旁，陪着静静听。"
+            case "turtle":
+                return english
+                    ? " Little Turtle settled its flower shell, counted gently to three, and stayed cozy right beside @."
+                    : "小乌龟安安静静扶好花朵壳，心里慢悠悠数了三下，稳稳陪在@身边。"
+            case "bear":
+                return english
+                    ? " Brave Bear smoothed its red bow and patted the quilt softly beside @: 'No rush, I am right here.'"
+                    : "勇气小熊悄悄扶正红领结，轻轻拍拍@身旁的被角：“慢慢来，我就在这儿陪着你。”"
+            case "bird":
+                return english
+                    ? " Little Chick perched quietly and whispered, 'One, two, four—oops, skipped three again, right here with you, @.'"
+                    : "小黄鸟收拢翅膀蹲在床边，轻轻数着：“一、二、四——又跳过三啦，今晚静静陪着@。”"
+            default:
+                return english ? enMiddle : zhMiddle
+            }
+        }
+
+        func closing(english: Bool, bedtime: Bool) -> String {
+            guard bedtime else { return english ? enClosing : zhClosing }
+            switch id {
+            case "bunnyPal":
+                return english
+                    ? " Moon Bunny untied its floppy ears, brushed @'s hand, and tucked tonight's gentle glow into its moon pocket."
+                    : "月光兔解开打结的长耳朵蹭了蹭@的手背，笑眯眯地把今晚的暖意收进月光口袋。"
+            case "turtle":
+                return english
+                    ? " Little Turtle straightened its flower shell, counted softly to three, and wished @ a cozy good night."
+                    : "小乌龟扶正花朵壳又轻轻数了三下，守在被角边朝@笑眯眯地说晚安。"
+            case "bear":
+                return english
+                    ? " Brave Bear folded its red bow beside the pillow and whispered a warm good night to @."
+                    : "勇气小熊把红领结轻轻折好放在枕边，朝@小声说：“今晚真安心，晚安。”"
+            case "bird":
+                return english
+                    ? " Little Chick hummed a tiny lullaby—'One, two, four...'—then brushed @'s cheek and whispered, 'Three, good night.'"
+                    : "小黄鸟收拢翅膀轻轻哼完摇篮曲：“一、二、四……”它蹭蹭@的脸颊，小声补了一句：“三，晚安。”"
+            default:
+                return english ? enClosing : zhClosing
+            }
+        }
     }
 
     static let companions: [Companion] = [
@@ -160,7 +232,51 @@ struct PreviewStory {
         return companions[(start + offset) % companions.count]
     }
 
-    static func interestDetail(for interest: String, hero: String, english: Bool) -> String {
+    static func isBedtimeScenario(_ scenarioID: String) -> Bool {
+        ["sleep", "pacifier", "trip", "baby"].contains(scenarioID)
+    }
+
+    static func interestDetail(for interest: String, hero: String, english: Bool, bedtime: Bool = false) -> String {
+        if bedtime {
+            switch interest {
+            case "恐龙":
+                return english
+                    ? " \(hero) tucked a favorite dinosaur toy beside the pillow so it could keep quiet company."
+                    : "\(hero)轻轻抱住最喜欢的恐龙小玩具，把它安顿在枕头边，让小恐龙安静陪在身旁。"
+            case "太空":
+                return english
+                    ? " \(hero) rested a tiny space rocket toy on the blanket, gathering soft starlight for the night."
+                    : "\(hero)轻轻摸了摸枕边的小火箭玩具，像把满天星光悄悄收进了温暖的被窝里。"
+            case "火车":
+                return english
+                    ? " \(hero) parked a favorite toy train at its bedside station so it could rest quietly too."
+                    : "\(hero)把心爱的小火车玩具停在床头小站里，轻轻说声晚安，让小火车也歇一歇。"
+            case "动物":
+                return english
+                    ? " \(hero) cuddled a soft hedgehog plush as if all the woodland friends were getting cozy for sleep."
+                    : "\(hero)抱了抱床边的小刺猬玩偶，好像小动物们也正乖乖盖好被子准备睡觉。"
+            case "海洋":
+                return english
+                    ? " \(hero) held a smooth ocean seashell to one ear, listening to a soft hush of waves in the dark."
+                    : "\(hero)把圆溜溜的小海螺轻轻贴在耳边，听着像温柔海浪一样的沙沙声，心里慢慢静了下来。"
+            case "魔法":
+                return english
+                    ? " \(hero) set a little magic wand beside the pillow and whispered a gentle bedtime wish."
+                    : "\(hero)把小魔法棒轻轻放在枕头边，小声念了一句温柔的晚安小咒语。"
+            case "森林":
+                return english
+                    ? " \(hero) traced the tiny lines on a forest leaf bookmark, imagining a soft evening breeze through the trees."
+                    : "\(hero)轻轻摸了摸画满小细纹的小树叶书签，好像听见森林里的晚风在温柔吹过。"
+            case "彩虹":
+                return english
+                    ? " \(hero) leaned a rainbow pinwheel by the bed and softly counted its seven quiet colors."
+                    : "\(hero)把小彩虹风车轻轻靠在床头，数着七种柔和的颜色，慢慢放松了下来。"
+            default:
+                return english
+                    ? " \(hero) patted a favorite little treasure beside the pillow, inviting it to rest close by tonight."
+                    : "\(hero)轻轻拍了拍床边的\(interest)小宝贝，请它今晚一起乖乖陪在被窝旁。"
+            }
+        }
         switch interest {
         case "恐龙":
             return english
@@ -189,7 +305,7 @@ struct PreviewStory {
         case "森林":
             return english
                 ? " \(hero) held up a crisp forest leaf like a tiny woodland compass, pointing bravely toward the path ahead."
-                : "\(hero)捏着一片脉络清晰的小树叶当指南针，迎着微风指了指前方，像正走进秘密森林。"
+                : "\(hero)捏着一片画满小细纹的小树叶当指南针，迎着微风指了指前方，像正走进秘密森林。"
         case "彩虹":
             return english
                 ? " \(hero) blew a gentle breath on a bright rainbow pinwheel, spinning seven colorful sparks along the path."
@@ -205,52 +321,52 @@ struct PreviewStory {
         switch scenarioID {
         case "brush":
             return english
-                ? ("Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the back teeth.",
-                   "Toot-toot, swish-swish! Red light stop, green light go!")
-                : ("用“小嘴巴今日关门”接住不肯刷牙，让孩子当红绿灯总指挥开泡泡火车，轻松刷净最里面大牙。",
-                   "嘟嘟嘟，刷刷刷！红灯停，绿灯冲！")
+                ? ("Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the ticklish back tooth.",
+                   "Toot-toot, swish-swish!")
+                : ("用“小嘴巴今日关门”接住刷牙怕痒，让孩子当红绿灯小指挥开泡泡火车，轻松刷亮最里面那颗大牙。",
+                   "嘟嘟嘟，刷刷刷")
         case "school":
             return english
-                ? ("Meets drop-off jitters with arguing feet and three secret pocket hugs; kids love patting their pocket with a loud poof.",
-                   "Pat the pocket—poof! A big hug pops out!")
-                : ("从左右脚吵架接住入园舍不得，往橡果口袋吹进三个暖抱抱，按一下噗一声把安全感带进教室。",
-                   "一按口袋，噗——抱抱变大啦！")
+                ? ("Meets drop-off jitters with arguing feet and three secret pocket hugs, until a red block bridge brings a new friend.",
+                   "Hello there!")
+                : ("从两只脚在门口吵架接住入园舍不得，往胸前小口袋吹进三个暖抱抱，靠红积木搭桥交到新朋友。",
+                   "你好呀")
         case "sleep":
             return english
-                ? ("Turns spooky crooked wall ears into a flashlight hunt for bunny slippers, then sets the night light on guard for calm sleep.",
-                   "Night light on guard—where did those crooked ears hide?")
-                : ("把关灯后墙上的歪耳朵怪影变成手电筒抓兔拖鞋破案游戏，再请小夜灯站好岗，笑完就能安心自己睡。",
-                   "小夜灯，站好岗！歪耳朵躲哪儿啦？")
+                ? ("Turns spooky crooked wall shadows into friendly bunny slippers, leaving a cozy door crack for Mom's footsteps at bedtime.",
+                   "Rustle, rustle")
+                : ("把手电筒找出的兔拖鞋长耳朵影子变成睡前朋友，留一道听得见妈妈脚步声的小门缝，听着沙沙声安心睡着。",
+                   "沙，沙沙")
         case "shot":
             return english
-                ? ("Skips 'don't cry' talks with a ten-pound plush bear clinic, then blows the plump window cloud away with slow breaths.",
-                   "Scared bears win stars—whoosh, fly away, plump cloud!")
-                : ("不催孩子别哭，先让十斤重的小熊开诊所，再深吸气吹飞窗外胖云朵，笑着陪孩子扛过那一秒。",
-                   "害怕也能得星星，呼——飞走吧，胖云朵！")
+                ? ("Skips 'don't cry' talks with a ten-pound bear checkup and honest comfort, blowing at a plump cloud until Bear and Dad share a star.",
+                   "Thump, thump, thump!")
+                : ("不催孩子别哭，先让突然重了十斤的小熊看诊听心跳，坦诚打针会有点疼，陪孩子吹胖云、一起捧回星星奖。",
+                   "咚咚咚咚咚")
         case "trip":
             return english
-                ? ("Opens with hiding Dad's slipper so he can't leave, then turns longing into a moon-pocket ear-touch code kids love.",
-                   "Touch a little ear—the moon sends good night!")
-                : ("从扣下一只拖鞋的真实小抗拒开场，把晚安藏进月亮口袋和摸耳朵暗号，乌云挡住也能发信号。",
-                   "摸摸耳朵，收晚安！")
+                ? ("Opens with a hidden slipper and turns two nights apart into a crescent-moon pocket, an ear-touch code, and a paper moon on the desk.",
+                   "Mwah!")
+                : ("从藏起一只拖鞋的真实小舍不得开场，把晚安存进月亮口袋和摸耳朵暗号，乌云挡住就在桌上画出自己的纸月亮。",
+                   "啵！")
         case "share":
             return english
-                ? ("Skips forced sharing by stalling the tugged cardboard rocket until both kids trade captain and co-pilot turns every three stars.",
-                   "Three, two, one, blast off—swap captains after three stars!")
-                : ("不硬劝快分享，让抢坏的纸箱飞船原地熄火，用“闯过三颗星换船长”让孩子主动邀伙伴领航。",
-                   "三、二、一，发射！满三颗，换船长啦！")
+                ? ("Skips forced sharing by letting two rocket captains trade steering after three star taps and chase a golden meteor shower together.",
+                   "Three, two, one, blast off!")
+                : ("不硬劝快分享，让两位船长用“飞过三颗星拍三下就换人”达成约定，一人掌舵一人举望远镜追上流星雨。",
+                   "三、二、一，发射！")
         case "pacifier":
             return english
-                ? ("Avoids grabbing Binky away by listening for tiny snores inside the little yellow box, soothing empty hands with a cozy cuddle.",
-                   "Shh—tiny snores in the yellow box, cuddle time for us.")
-                : ("不硬抢安抚奶嘴，请孩子凑近听小黄盒里谁在打呼噜，用温暖抱抱和歌声温柔接住空落落的小手。",
-                   "嘘——乖乖睡，明早见！")
+                ? ("Skips taking Binky away by tucking it into a cozy yellow box and humming gently through bedtime's little wave of missing it.",
+                   "Good night, see you in the morning.")
+                : ("不硬抢安抚奶嘴，和小羊的满摇篮说算啦，把奶嘴轻轻哄进小黄盒里睡下，用歌声温柔接住睡前的一点点想念。",
+                   "晚安，明早见。")
         case "baby":
             return english
-                ? ("Honors an older sibling's frustration when Baby cries, letting your child lay the ten-minute hourglass flat to protect Mom time.",
-                   "One, two, three—jump! Freeze, little hourglass!")
-                : ("直面二宝哭闹打断的委屈，让孩子把十分钟小沙漏横着放倒按住时间，赢回只属于妈妈和老大的专属时光。",
-                   "一、二、三！跳！沙漏不许跑！")
+                ? ("Honors an older sibling's frustration when Baby cries, laying the ten-minute hourglass flat and saving 'Three!' for Mom.",
+                   "Three!")
+                : ("直面二宝哭闹打断数数的委屈，把小沙漏轻轻放倒让十分钟肯等一等，把那声最重要的“三”留给妈妈。",
+                   "三！")
         default:
             return english
                 ? ("Turns tonight's big feelings into a gentle adventure your child can navigate with you.",
@@ -282,9 +398,10 @@ struct PreviewStory {
         self.refrain = highlights.refrain
 
         let isAlternativeIdea = FamilyScenario.alternativeIdeas.contains(where: { $0.zh == scenario.zh })
-        let opening = (english ? selectedCompanion.enOpening : selectedCompanion.zhOpening).replacingOccurrences(of: "@", with: hero)
-        let middle = (english ? selectedCompanion.enMiddle : selectedCompanion.zhMiddle).replacingOccurrences(of: "@", with: hero)
-        let closing = (english ? selectedCompanion.enClosing : selectedCompanion.zhClosing).replacingOccurrences(of: "@", with: hero)
+        let bedtime = Self.isBedtimeScenario(scenario.id)
+        let opening = selectedCompanion.opening(english: english, bedtime: bedtime).replacingOccurrences(of: "@", with: hero)
+        let middle = selectedCompanion.middle(english: english, bedtime: bedtime).replacingOccurrences(of: "@", with: hero)
+        let closing = selectedCompanion.closing(english: english, bedtime: bedtime).replacingOccurrences(of: "@", with: hero)
 
         source = ReadAlongBook(id: UUID(), versionID: UUID(), title: english ? scenario.en : scenario.zh,
             language: english ? "en-US" : "zh-CN", ageBand: "3–6", category: scenario.title, source: "preview",
@@ -296,10 +413,11 @@ struct PreviewStory {
             let outlines = picked.map(Self.outlineSummary(for:))
             var texts = picked
             if let motif = interests.first, texts.indices.contains(1) {
-                texts[1] += Self.interestDetail(for: motif, hero: hero, english: false)
+                texts[1] += Self.interestDetail(for: motif, hero: hero, english: false, bedtime: bedtime)
             }
             if texts.indices.contains(0) {
-                texts[0] = (series != nil ? "第二天，又有了新故事。" : "") + opening + texts[0]
+                let seriesPrefix = series != nil ? (bedtime ? "今晚，又有了新故事。" : "第二天，又有了新故事。") : ""
+                texts[0] = seriesPrefix + opening + texts[0]
             }
             let middleIndex = texts.count / 2
             if texts.indices.contains(middleIndex) {
@@ -353,10 +471,14 @@ struct PreviewStory {
             }
         }
         if let motif = interests.first, pairs.indices.contains(1) {
-            pairs[1].text += Self.interestDetail(for: motif, hero: hero, english: english)
+            pairs[1].text += Self.interestDetail(for: motif, hero: hero, english: english, bedtime: bedtime)
         }
         if pairs.indices.contains(0) {
-            let prefix = series != nil ? (english ? "The next morning, a new adventure began. " : "第二天，又有了新故事。") : ""
+            let prefix = series != nil
+                ? (english
+                    ? (bedtime ? "The next night, a new cozy story began. " : "The next morning, a new adventure began. ")
+                    : (bedtime ? "今晚，又有了新故事。" : "第二天，又有了新故事。"))
+                : ""
             pairs[0].text = prefix + opening + pairs[0].text
         }
         let middleIndex = pairs.count / 2

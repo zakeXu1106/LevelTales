@@ -157,3 +157,41 @@ class EditorTests(TestCase):
             self.assertEqual(status["pages"][0], "桃桃紧紧抿着嘴巴。")
             self.assertIn("紧抿嘴唇", draw.call_args.args[1])
             self.assertEqual(editor.call_count, 2)
+
+    def test_editor_instruction_enforces_grounded_metaphors_and_suspense_punctuation(self):
+        prompt = story_editor.INSTRUCTION
+        self.assertIn("Every metaphor", prompt)
+        self.assertIn("cryptic riddles", prompt)
+        self.assertIn("打鼓的在我这儿", prompt)
+        self.assertIn("single-read clarity", prompt)
+        self.assertIn("……", prompt)
+        self.assertIn("...", prompt)
+
+    def test_editor_hard_rejects_english_and_chinese_pain_promises_and_screen_directions(self):
+        engine = story_provider.MockStoryProvider()
+        bad_pages = (
+            "打针保证不疼哦。",
+            "屏幕前的小朋友快拍手！",
+            "The nurse smiled and said it won't hurt at all.",
+            "Dad said, \"I promise it won't hurt.\"",
+            "This shot doesn't hurt at all.",
+            "Hey kids watching, wave your hands!",
+            "Little viewer, can you find Bear?",
+        )
+        for bad in bad_pages:
+            with self.subTest(bad=bad):
+                with patch.object(engine, "editor_review", create=True, return_value=report()):
+                    with self.assertRaisesRegex(core.APIError, "editor_review_failed"):
+                        story_editor.assess(engine, {"language": "en"}, "Test", [bad], {}, False)
+
+        safe_pages = (
+            "Dad said the shot might sting a little, and crying is okay.",
+            "爸爸没有骗说打针不疼，轻轻握着桃桃的手。",
+        )
+        for safe in safe_pages:
+            with self.subTest(safe=safe):
+                with patch.object(engine, "editor_review", create=True, return_value=report()):
+                    self.assertEqual(
+                        story_editor.assess(engine, {"language": "en"}, "Test", [safe], {}, False),
+                        [],
+                    )

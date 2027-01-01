@@ -342,16 +342,29 @@ class FamilyTests(TestCase):
             self.assertIn("安安", pages[page - 1])
             self.assertNotIn("他", pages[page - 1])
         self.assertIn("黄蜡笔", pages[6])
+        self.assertIn("他摸了摸耳朵", pages[7])
         self.assertIn("耳朵朝着家的方向", pages[7])
         self.assertNotIn("她", pages[7])
-        self.assertIn("这边还空着呢", pages[9])
+        self.assertIn("右脸蛋还空着哟", pages[9])
         self.assertNotIn("芽芽", "".join(pages))
         self.assertNotIn("小嫩芽", "".join(pages))
+        self.assertIn("小、宝、贝", pages[4])
+        for leaked in ("小、嫩、芽", "小、桃、花", "小、月、亮"):
+            self.assertNotIn(leaked, "".join(pages))
         self.assertIn("Exact reference", family_story.appearance(brief)["attire"])
+        for portrait_idx, expected_pet in enumerate(("小、嫩、芽", "小、桃、花", "小、月、亮")):
+            default_pages = family_story.moon_pages(dict(portrait=portrait_idx, moonEdition=True, template="trip"))
+            self.assertIn(expected_pet, default_pages[4])
+            custom_pages = family_story.moon_pages(dict(portrait=portrait_idx, character="豆豆", moonEdition=True, template="trip"))
+            self.assertIn("豆豆", custom_pages[0])
+            self.assertIn("小、宝、贝", custom_pages[4])
+            for leaked in ("小、嫩、芽", "小、桃、花", "小、月、亮"):
+                self.assertNotIn(leaked, "".join(custom_pages))
         boy_pages = family_story.moon_pages(dict(brief, portrait=2))
-        self.assertIn("小、月、亮", boy_pages[4])
+        self.assertIn("小、宝、贝", boy_pages[4])
         self.assertIn("安安翻出深蓝色的纸", boy_pages[6])
-        self.assertIn("安安托起手心", boy_pages[8])
+        self.assertIn("安安", boy_pages[8])
+        self.assertIn("托起手心", boy_pages[8])
         for page in range(1, 11):
             scene = json.loads(family_story.scene(brief, page, pages))
             expected_plush = "required" if page in (1, 3, 5, 7, 10) else "none"
@@ -469,7 +482,9 @@ class FamilyTests(TestCase):
         self.assertEqual(plan["brief"]["seriesId"], book["bookId"])
         self.assertEqual(plan["brief"]["episodeNo"], 2)
         stories.plan_worker(self.db)
-        self.assertIn("第二天", self.call("GET", "/read-along/plans/" + plan["id"])["pages"][0])
+        first_page = self.call("GET", "/read-along/plans/" + plan["id"])["pages"][0]
+        self.assertIn("新的故事悄悄开场啦", first_page)
+        self.assertNotIn("第二天", first_page)
 
     def test_long_story_cannot_bypass_plan_or_safety(self):
         with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
@@ -801,7 +816,9 @@ class StoryEngineUpgradeTests(TestCase):
                     self.assertIn(marker, sys_prompt)
                     self.assertIn("它还没准备好", sys_prompt)
                     self.assertIn("一只小蜗牛", sys_prompt)
-                    self.assertIn("One small finger", sys_prompt)
+                    self.assertIn("One tiny finger", sys_prompt)
+                    self.assertIn("Just two fingers for now", sys_prompt)
+                    self.assertNotIn("spare", sys_prompt)
                     self.assertIn("visualAction", sys_prompt)
                     self.assertIn("interactionCue", sys_prompt)
                     self.assertIn("10-20", sys_prompt)
@@ -981,7 +998,8 @@ class StoryEngineUpgradeTests(TestCase):
                 body = req.call_args.kwargs["body"]
                 sys_prompt = body["messages"][0]["content"]
                 self.assertIn("Golden Opening Hook", sys_prompt)
-                self.assertIn("今日休业", sys_prompt)
+                self.assertIn("大门关啦", sys_prompt)
+                self.assertNotIn("今日休业", sys_prompt)
                 self.assertIn("爱上刷牙", sys_prompt)
                 self.assertIn("parentHook", sys_prompt)
                 user_data = json.loads(body["messages"][1]["content"])
@@ -994,7 +1012,8 @@ class StoryEngineUpgradeTests(TestCase):
                 engine.write(brief)
                 sys_prompt = req.call_args.kwargs["body"]["messages"][0]["content"]
                 self.assertIn("Golden Opening Hook", sys_prompt)
-                self.assertIn("今日休业", sys_prompt)
+                self.assertIn("大门关啦", sys_prompt)
+                self.assertNotIn("今日休业", sys_prompt)
                 self.assertIn("学会分享", sys_prompt)
 
     def test_all_family_scene_hooks_and_fixture_outline_bundle(self):
@@ -1175,7 +1194,8 @@ class StoryEngineUpgradeTests(TestCase):
         for old_title in banned_preachy:
             self.assertNotIn(old_title, combined_titles)
         # Share idea #1 aligns with cardboard rocket suspense rather than old train sharing.
-        self.assertIn("飞船", family_story.IDEAS["share"][0]["zh"])
+        self.assertIn("船长", family_story.IDEAS["share"][0]["zh"])
+        self.assertIn("飞船", family_story.IDEAS["share"][0]["chinese"][0])
         self.assertIn("飞船", family_story.IDEAS["share"][1]["zh"])
         self.assertIn("纸箱飞船", family_story.SCENE_HOOKS["share"]["parentHookZh"])
         self.assertIn("沙漏", family_story.SCENE_HOOKS["baby"]["parentHookZh"])
@@ -1261,3 +1281,80 @@ class StoryEngineUpgradeTests(TestCase):
                     else:
                         self.assertNotIn("Twist Style (", sys_prompt)
                         self.assertNotIn("twistStyle", user_data)
+
+    def test_polished_templates_ideas_companions_and_prompt_alignment(self):
+        stories_text = (family_story.ROOT / "stories.json").read_text(encoding="utf-8")
+        ideas_text = (family_story.ROOT / "ideas.json").read_text(encoding="utf-8")
+        combined = stories_text + "\n" + ideas_text
+        for forbidden in (
+            "父子俩", "笨蛋", "打鼓的在我这儿", "Bear's heart drummed",
+            "唱男低音", "豌豆冷笑话", "一肚子奇闻", "突然袭击",
+            "声波飞机", "声波纸飞机", "不会写拼音",
+        ):
+            self.assertNotIn(forbidden, combined)
+
+        shot = family_story.SCENES["shot"]
+        self.assertIn("自己的小心脏在咚咚打小鼓", shot["chinese"][2])
+        self.assertIn("stethoscope", shot["english"][2])
+        self.assertIn("own chest", shot["english"][2])
+        self.assertIn("tiny drum", shot["english"][2])
+        self.assertNotIn("Bear's heart", shot["english"][2])
+        self.assertIn("被子裹好@和小熊两只小饺子", family_story.SCENES["sleep"]["chinese"][0])
+
+        motifs_blob = " ".join(zh + " " + en for zh, en in family_story.COMPANION_MOTIFS)
+        for bad_motif in ("偷笑接茬", "差点踩空", "叉腰抢答", "yelled"):
+            self.assertNotIn(bad_motif, motifs_blob)
+        for tag, (zh_prop, _) in family_story.INTEREST_PROPS.items():
+            self.assertNotIn("你", zh_prop, tag)
+        companions_blob = json.dumps(family_story.COMPANIONS, ensure_ascii=False)
+        for bad_comp in ("别挠痒痒", "怕痒的肚子", "挺起红领结", "抢拍", "等你帮忙", "扶正壳"):
+            self.assertNotIn(bad_comp, companions_blob)
+        self.assertEqual(family_story.COMPANIONS["turtle"]["midEn"], "Little Turtle counted steadily to three.")
+        self.assertIn("稳稳往前开", family_story.INTEREST_CALLBACKS["火车"][0][0])
+        self.assertIn("reminding everyone to breathe slow.", family_story.INTEREST_CALLBACKS["海洋"][0][1])
+        self.assertIn("帮大家想出了新办法", family_story.INTEREST_CALLBACKS["彩虹"][0][0])
+
+        self.assertIn("缩在被窝里怕黑的孩子", family_story.SCENE_HOOKS["sleep"]["parentHookZh"])
+        self.assertIn("爸爸没有骗说打针不疼", family_story.SCENE_HOOKS["shot"]["parentHookZh"])
+        self.assertIn("星星奖", family_story.SCENE_HOOKS["shot"]["parentHookZh"])
+        self.assertIn("你好呀", family_story.SCENE_HOOKS["school"]["refrainZh"])
+        self.assertNotEqual(family_story.SCENE_HOOKS["school"]["refrainZh"], "噗。")
+
+        no_comp_zh = family_story.outline(dict(
+            language="zh-Hans", template="sleep", pageCount=8, portrait=0, motif=2, previousStory="prev",
+        ))
+        self.assertIn("新的故事悄悄开场啦！", no_comp_zh[0])
+        self.assertNotIn("第二天", no_comp_zh[0])
+        self.assertNotIn("摔进软枕头", "\n".join(no_comp_zh))
+        no_comp_en = family_story.outline(dict(
+            language="en", template="sleep", pageCount=8, portrait=0, motif=2, previousStory="prev",
+        ))
+        self.assertIn("A brand-new adventure began.", no_comp_en[0])
+        self.assertNotIn("morning", no_comp_en[0].lower())
+
+        age_0_23 = story_provider.AGE_STYLE_MATRIX["0-23"]
+        self.assertIn("demonstrated by the storybook characters", age_0_23)
+        self.assertIn("interactionCue", age_0_23)
+        self.assertIn("never put narrator commands in story text", age_0_23)
+        self.assertNotIn("physical callouts", age_0_23)
+        few_shot = story_provider.PLAYFUL_FEW_SHOT
+        self.assertIn("穿袜子的小脚丫", few_shot)
+        self.assertIn("小芽把伞往旁边挪了挪", few_shot)
+        self.assertIn("Just two fingers for now", few_shot)
+        self.assertNotIn("spare", few_shot)
+
+        engine = story_provider.DashScopeStoryProvider("unused")
+        brief = family_story.configure(
+            dict(pageCount=8, language="zh-Hans", ageBand="0-23"),
+            dict(template="brush", portrait=0, companion="bear"),
+        )
+        fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
+            "title": "泡泡火车", "pages": ["第一页。"] * 8,
+        }, ensure_ascii=False)}}]})
+        with patch.object(engine, "_request", return_value=fake_outline) as req:
+            engine.outline(brief)
+            outline_prompt = req.call_args.kwargs["body"]["messages"][0]["content"]
+            self.assertIn("optional short recurring refrain if helpful", outline_prompt)
+            self.assertNotIn("first catchy rhythmic refrain", outline_prompt)
+            self.assertNotIn("今日休业", outline_prompt)
+            self.assertIn("大门关啦", outline_prompt)

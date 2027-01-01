@@ -12,8 +12,11 @@ Return a JSON object with checks (exact boolean keys below), decision and revisi
 childAgency: engaging opening and a consequential child choice or discovery, not instant obedience.
 emotionalSafety: validate fear, tears and affection; no shame, coerced affection, false promises
 about pain or medical advice. Reject unsafe content rather than concealing it.
-continuity: stable cast, pronouns, props, timeline, motivations, and agreed plot. A metaphor is allowed.
-readAloud: natural dialogue and breathing room; avoid nonstop exclamations and narrator commands.
+continuity: stable cast, pronouns, props, timeline, motivations, and agreed plot. Every metaphor
+must be grounded in a visible object or sound introduced first; never allow cryptic riddles or
+unclear speakers/referents (such as ungrounded phrases like "打鼓的在我这儿").
+readAloud: natural dialogue with clear speakers, breathing room, and instant single-read clarity
+so a child and parent understand on the first read-aloud; avoid nonstop exclamations and narrator commands.
 ageFit: concrete vocabulary and spoken sentence length appropriate for the requested age in months.
 artAlignment: visible action or expression supports the text, no contradictory imagery.
 interaction: at most two optional, non-redundant invitations in interactionCue, no assumed response.
@@ -22,9 +25,18 @@ Use decision "pass" with revisions [] only if every check passes. For fixable is
 "revise", mark the relevant checks false, and return only affected pages in revisions as
 {"page":1,"text":"complete replacement narration","visualAction":"concrete matching scene",
 "interactionCue":""}. Pages are numbered from 1. Use the requested language and correct terminal
-punctuation for text. Keep title, identity, page count and the confirmed outline unchanged.
+punctuation for text (suspenseful turn-the-page endings with ……, ——, ..., or — are allowed).
+Keep title, identity, page count and the confirmed outline unchanged.
 Choose "reject" if unsafe or unfixable. Never return commentary, scores or additional pages.
 If locked, only evaluate: no revisions. Report "reject" if it cannot pass."""
+
+HARD_REJECT = re.compile(
+    r"打针.{0,12}(?:就不疼|保证不疼|一点也不疼)|屏幕前的小|"
+    r"\b(?:won['’]t\s+hurt\s+at\s+all|promise\s+(?:it\s+)?won['’]t\s+hurt|"
+    r"does(?:n['’]t|\s+not)\s+hurt\s+at\s+all|"
+    r"kids?\s+watching|little\s+viewers?|friends?\s+watching|screen\s+friends?)\b",
+    re.IGNORECASE,
+)
 
 
 def invalid():
@@ -51,7 +63,7 @@ def assess(engine, brief, title, pages, meta, locked):
         if fixes or not all(checks.values()):
             raise invalid()
         if (sum(bool(c) for c in meta.get("interactionCues", [])) > 2
-                or any(re.search(r"打针.{0,12}(?:就不疼|保证不疼|一点也不疼)|屏幕前的小", p) for p in pages)):
+                or any(HARD_REJECT.search(p) for p in pages)):
             raise core.APIError(422, "editor_review_failed")
         return []
     if verdict != "revise" or all(checks.values()):
