@@ -295,7 +295,7 @@ struct ReadAlongLocalPreferences {
         preferences.removeObject(forKey: activityKey + ".breeze")
         preferences.removeObject(forKey: activityKey + ".ending")
         preferences.removeObject(forKey: activityKey + ".closingScope")
-        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".look5", activityKey + ".books.v3", activityKey + ".confirmed.v3", coReadingKey] { preferences.removeObject(forKey: key) }
+        for key in [playlistKey, narrationKey, activityKey, activityKey + ".look", activityKey + ".look5", activityKey + ".books.v3", activityKey + ".confirmed.v3", activityKey + ".storyGuides.v1", coReadingKey] { preferences.removeObject(forKey: key) }
     }
 }
 

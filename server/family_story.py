@@ -141,11 +141,11 @@ COMPANIONS = {
 
 COMPANION_MOTIFS = (
     ("", ""),
-    ("轻轻挥了挥手。", "waved a tiny hello."),
-    ("眨了眨亮晶晶的眼睛。", "blinked bright eyes."),
-    ("探出小脑袋看了看。", "peeked ahead curiously."),
-    ("轻轻靠在肩头。", "leaned in gently."),
-    ("开心地转了个小圈。", "did a happy little spin."),
+    ("偷笑接茬：“{catch}”", "giggled: “{catch}”"),
+    ("差点踩空喊：“{catch}”", "gasped: “{catch}”"),
+    ("凑近小声念：“{catch}”", "said softly: “{catch}”"),
+    ("叉腰抢答：“{catch}”", "yelled: “{catch}”"),
+    ("蹦起来喊：“{catch}”", "cheered: “{catch}”"),
 )
 
 SCENE_ATTIRE = {
@@ -208,52 +208,52 @@ INTEREST_CALLBACKS = {
 
 SCENE_HOOKS = {
     "school": {
-        "parentHookZh": "用“往口袋吹抱抱”把分离焦虑变成小秘密游戏，最甜的互动是和孩子一起往兜里吹一口气。",
-        "parentHookEn": "Turns preschool drop-off jitters into a secret pocket-hug game; kids love blowing an invisible hug into their pocket with you.",
-        "refrainZh": "按按口袋——噗！抱抱还在里面呢！",
-        "refrainEn": "Pat the pocket—poof! A hug is still inside!",
+        "parentHookZh": "从左右脚吵架接住入园舍不得，用“往口袋吹三个抱抱”变出小秘密，孩子最爱按口袋噗一声。",
+        "parentHookEn": "Meets drop-off jitters with arguing feet and three secret pocket hugs; kids love patting their pocket with a loud poof.",
+        "refrainZh": "按按口袋——噗！抱抱变大啦！",
+        "refrainEn": "Pat the pocket—poof! A big hug pops out!",
     },
     "brush": {
-        "parentHookZh": "把不肯张嘴变成“泡泡小火车开隧道”，让孩子自己点名从哪边出发，轻松化解刷牙拉锯。",
-        "parentHookEn": "Turns tight-lipped brushing battles into a playful bubble-train ride; kids love picking which side the train visits first.",
-        "refrainZh": "呜呜刷呀刷，白山转个圈——下一站！",
-        "refrainEn": "Choo-choo, brush and spin—next tooth station!",
+        "parentHookZh": "用“小嘴巴今日关门”接住不肯刷牙，让孩子当红绿灯指挥爸爸开泡泡车，轻松刷净最里面大牙。",
+        "parentHookEn": "Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the back teeth.",
+        "refrainZh": "嘟嘟嘟，刷刷刷！红灯停，绿灯冲！",
+        "refrainEn": "Toot-toot, swish-swish! Red light stop, green light go!",
     },
     "sleep": {
-        "parentHookZh": "把怕黑听响声变成“给墙上小星星打招呼”，陪孩子挥手找星星，安心迎接独自入睡。",
-        "parentHookEn": "Turns bedtime curtain-rustle fears into waving at a bedside star; kids love listening for the cozy cup clink.",
-        "refrainZh": "小星星眨眨眼，叮——我在这里守着你。",
-        "refrainEn": "Twinkle, little star, ding—I'm glowing right here.",
+        "parentHookZh": "把关灯怕黑的歪耳朵影子变成手电筒抓兔拖鞋游戏，再请小夜灯站好岗，笑完就能安心自己睡。",
+        "parentHookEn": "Turns spooky crooked wall ears into a flashlight hunt for bunny slippers, then sets the night light on guard for calm sleep.",
+        "refrainZh": "小夜灯，站好岗！歪耳朵躲哪儿啦？",
+        "refrainEn": "Night light on guard—where did those crooked ears hide?",
     },
     "shot": {
-        "parentHookZh": "不催孩子“别哭”，改让小熊先说害怕，一起吹走墙上胖云朵，用慢呼气陪孩子撑过那一秒。",
-        "parentHookEn": "Skips 'don't cry' lectures by letting Bear feel scared first; kids love blowing away the wall cloud with slow breaths.",
-        "refrainZh": "害怕也没关系，呼——一起把云吹远吧！",
-        "refrainEn": "Scared is okay—whoosh, blow the cloud away!",
+        "parentHookZh": "不催孩子别哭，先让十斤重的小熊开诊所，再用慢呼气吹飞窗外胖云朵，笑着陪孩子扛过那一秒。",
+        "parentHookEn": "Skips 'don't cry' talks with a ten-pound plush bear clinic, then blows the plump window cloud away with slow breaths.",
+        "refrainZh": "害怕也能得星星，呼——飞走吧，胖云朵！",
+        "refrainEn": "Scared bears win stars—whoosh, fly away, plump cloud!",
     },
     "trip": {
-        "parentHookZh": "从“藏拖鞋留爸爸”的真实小反抗开场，用月亮悄悄话接住想念，孩子最爱捂耳朵听暗号。",
-        "parentHookEn": "Opens with hiding Dad's slipper to stop him leaving, then turns longing into a moon-whisper game kids love cupping ears for.",
-        "refrainZh": "捂住小耳朵——月亮把晚安传过来啦！",
-        "refrainEn": "Cup a little ear—the moon whispers good night!",
+        "parentHookZh": "从藏起爸爸一只鞋的真实小抗拒开场，把想念藏进月亮口袋和摸耳朵暗号，睡前最有安全感。",
+        "parentHookEn": "Opens with hiding Dad's slipper so he can't leave, then turns longing into a moon-pocket ear-touch code kids love.",
+        "refrainZh": "摸摸小耳朵——月亮把晚安传过来啦！",
+        "refrainEn": "Touch a little ear—the moon sends good night!",
     },
     "share": {
-        "parentHookZh": "不硬劝“快分享”，改用画小车票定规则，孩子既能开完这一站，又最爱喊“叮——换司机”。",
-        "parentHookEn": "Replaces forced sharing with a handmade train-ticket rule; kids feel respected and love calling 'Ding, next driver!' at the station.",
-        "refrainZh": "小火车进站，叮——轮到拿票的小司机！",
-        "refrainEn": "Into the station, ding—ticket holder drives next!",
+        "parentHookZh": "不硬劝快分享，让抢坏的纸箱飞船原地熄火，用“飞过三颗星换船长”让孩子主动邀请伙伴领航。",
+        "parentHookEn": "Skips forced sharing by stalling the tugged cardboard rocket until both kids trade captain and co-pilot turns every three stars.",
+        "refrainZh": "三、二、一，发射！飞过三颗星就换船长！",
+        "refrainEn": "Three, two, one, blast off—swap captains after three stars!",
     },
     "pacifier": {
-        "parentHookZh": "给奶嘴搭一张有星星的迷你小床，用抱抱和短歌接住空落落的小手，温柔告别不硬抢。",
-        "parentHookEn": "Tucks the pacifier into a starry mini-bed instead of taking it away; kids love tapping along to one cozy cuddle song.",
-        "refrainZh": "嘘——奶嘴盖好被，今晚换我抱抱你。",
-        "refrainEn": "Shh—Binky's tucked in bed, tonight it's cuddle time.",
+        "parentHookZh": "不硬抢安抚奶嘴，请孩子凑近听小黄盒里谁在打呼噜，用温暖抱抱和歌声温柔接住空落落的小手。",
+        "parentHookEn": "Avoids grabbing Binky away by listening for tiny snores inside the little yellow box, soothing empty hands with a cozy cuddle.",
+        "refrainZh": "嘘——小黄盒里呼噜噜，今晚换我抱抱你。",
+        "refrainEn": "Shh—tiny snores in the yellow box, cuddle time for us.",
     },
     "baby": {
-        "parentHookZh": "直面二胎家庭老大被冷落的委屈，约定“只属于我们的十分钟”，孩子最爱抢着当小鲸鱼讲师。",
-        "parentHookEn": "Honors an older sibling's wish for Mom's attention with ten protected minutes; kids love leading the blue-whale dive together.",
-        "refrainZh": "噗！十分钟潜进大海，只听你讲故事！",
-        "refrainEn": "Splash! Ten minutes under the sea—just you and me!",
+        "parentHookZh": "直面二宝哭闹打断的委屈，让孩子放倒十分钟小沙漏按住时间，赢回只属于妈妈和老大的专属时光。",
+        "parentHookEn": "Honors an older sibling's frustration when Baby cries, letting your child lay the ten-minute hourglass flat to protect Mom time.",
+        "refrainZh": "沙漏躺平不许跑——这十分钟，只属于我们俩！",
+        "refrainEn": "Freeze, little hourglass—these ten minutes are just for us!",
     },
 }
 
@@ -429,7 +429,8 @@ def outline(brief):
             if i == 0:
                 if motif % 6:
                     m_zh, m_en = COMPANION_MOTIFS[motif % 6]
-                    beat = f"{comp['en']} {m_en}" if english else f"{comp['zh']}{m_zh}"
+                    beat = (f"{comp['en']} {m_en.format(catch=comp['catchphraseEn'])}" if english
+                            else f"{comp['zh']}{m_zh.format(catch=comp['catchphraseZh'])}")
                 else:
                     beat = comp["openEn"] if english else comp["openZh"]
                 text += (" " + beat) if english else beat
@@ -441,36 +442,38 @@ def outline(brief):
                 text += (" " + beat) if english else beat
         else:
             if motif and i == 0:
-                text = (pal + " peeked from a picture book. " if english else pal + "从故事书里探出头。") + text
+                text = (pal + " popped from a book: “Wait for me!” " if english
+                        else pal + "从绘本里蹦出来喊：“带我一起！”") + text
             if motif and i == 4:
-                text += " " + pal + " was listening." if english else pal + "也竖起耳朵听。"
+                text += (" " + pal + " tried a goofy plan and tumbled." if english
+                         else pal + "抢着出主意，噗通摔进软枕头。")
             if motif and i == 7:
-                text += " " + pal + " slipped back into the book." if english else pal + "轻轻合上了书。"
+                text += (" " + pal + " winked: “Same game tomorrow!”" if english
+                         else pal + "眨眨眼钻回书里：“明天再玩！”")
         if i == 0 and brief.get("previousStory"):
-            text = ("The next morning, a new adventure began. " if english else "第二天，又有了新故事。") + text
+            text = ("The next morning, a new adventure knocked. " if english else "第二天，新故事又敲门啦！") + text
         return text
 
     pages = []
     if n == 6:
         for group in ((0,), (1, 2), (3,), (4,), (5, 6), (7,)):
-            parts = []
-            for idx in group:
-                part = lines[idx].replace("@", name)
-                if brief.get("idea") and len(group) == 1:
-                    part += sep + bridges[idx].replace("@", name)
-                parts.append(part)
+            parts = [lines[idx].replace("@", name) for idx in group]
             text = sep.join(parts)
             for idx in group:
                 text = decorate(text, idx)
+            if brief.get("idea") and len(group) == 1:
+                detail = bridges[group[0]].replace("@", name)
+                if len(text) + len(sep) + len(detail) <= 160:
+                    text += sep + detail
             pages.append(text)
     else:
         for i, line in enumerate(lines):
             text = line.replace("@", name)
             separate = n == 16 or (n == 12 and i % 2 == 0) or (n == 10 and i in (0, 6))
             detail = bridges[i].replace("@", name)
-            if brief.get("idea") and not separate:
-                text += sep + detail
             text = decorate(text, i)
+            if brief.get("idea") and not separate and len(text) + len(sep) + len(detail) <= 160:
+                text += sep + detail
             pages.append(text)
             if separate:
                 pages.append(detail)
@@ -504,7 +507,7 @@ def moon_pages(brief):
     name = brief.get("character") or ("芽芽", "桃桃", "月宝")[brief["portrait"]]
     pages = json.loads((ROOT / "Trip/pages.json").read_text())
     # Only these pronouns refer to the child. Page 8 refers to Dad alone.
-    for page in (5, 9):
+    for page in (5, 7, 9):
         if brief["portrait"] == 1:
             pages[page - 1] = pages[page - 1].replace("他", "她")
     if name != "芽芽":

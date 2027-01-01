@@ -202,6 +202,7 @@ struct CottageSample: Identifiable {
     let partnerPages: [Int]
     private let directory: String
     private(set) var storyFriend: String? = nil
+    private(set) var featuredPortrait: Int? = nil
 
     private init(_ id: String, _ folder: String, _ title: String, _ hook: String, _ questions: [Int: String], _ partnerPages: [Int]) {
         self.id = id
@@ -218,8 +219,41 @@ struct CottageSample: Identifiable {
     var isShortStory: Bool { lines.count <= 9 }
     var paceLabel: String { isShortStory ? "轻快短篇" : "温情中篇" }
 
+    var defaultPortrait: Int {
+        switch originalID {
+        case "brush", "shot", "baby": return 1
+        case "sleep", "pacifier": return 2
+        default: return 0
+        }
+    }
+
+    var activePortrait: Int { personalHero?.portrait ?? featuredPortrait ?? defaultPortrait }
+
+    var featuredHeroName: String {
+        if let hero = personalHero { return hero.name }
+        switch activePortrait {
+        case 1: return "桃桃"
+        case 2: return "月宝"
+        default: return "芽芽"
+        }
+    }
+
+    var refrain: String {
+        switch originalID {
+        case "brush": return "嘟嘟嘟，刷刷刷！"
+        case "school": return "一按口袋，噗——"
+        case "sleep": return "小夜灯，站好岗！"
+        case "shot": return "呼——飞走吧，胖云朵！"
+        case "trip": return "摸摸耳朵，收晚安"
+        case "share": return "三、二、一，发射！"
+        case "pacifier": return "乖乖睡，明早见！"
+        case "baby": return "一、二、三！跳！"
+        default: return ""
+        }
+    }
+
     var tenMinuteCast: Int {
-        let cast = personalHero?.portrait ?? 1
+        let cast = personalHero?.portrait ?? featuredPortrait ?? 1
         return CottageWardrobe.names.indices.contains(cast) ? cast : 1
     }
     var hasTenMinutes: Bool { originalID == "baby" && !lines.isEmpty }
@@ -227,7 +261,12 @@ struct CottageSample: Identifiable {
     var featuredVoice: String { narrationLabel }
     var featuredTime: String { listeningTime }
 
-    func featuring(_ portrait: Int) -> Self { self }
+    func featuring(_ portrait: Int) -> Self {
+        guard personalHero == nil, (0...2).contains(portrait) else { return self }
+        var copy = self
+        copy.featuredPortrait = portrait
+        return copy
+    }
 
     func image(_ page: Int, mode: SampleReadingMode) -> String { image(page) }
 
@@ -239,6 +278,14 @@ struct CottageSample: Identifiable {
         return base == "moon-letter" ? "trip" : String(base.dropFirst(base.hasPrefix("personal-") ? 9 : 0))
     }
 
+    private var imageDirectory: String {
+        if personalHero != nil { return directory }
+        if let portrait = featuredPortrait, portrait != defaultPortrait {
+            return "\(directory)/cast\(portrait)"
+        }
+        return directory
+    }
+
     fileprivate func archived(_ key: UUID, number: Int) -> Self {
         var copy = self
         copy.id += "~" + key.uuidString
@@ -247,33 +294,39 @@ struct CottageSample: Identifiable {
     }
     var goodnightPrompt: String {
         switch originalID {
-        case "brush": return "小司机，今天辛苦啦。明晚我还陪你开泡泡火车。"
-        case "school": return "明天出门前，我再给你三个大大的抱抱。"
-        case "sleep": return "小夜灯休息啦，我就在隔壁。需要我的时候，喊一声就好。"
-        case "shot": return "害怕也没关系。谢谢你今天告诉我，你想要一个抱抱。"
-        case "share": return "谢谢你给我留了一个座位。明天我们还一起开飞船吧。"
-        case "pacifier": return "小奶嘴睡了，想它的时候，可以来抱抱我。"
+        case "brush": return "红绿灯总指挥，今天辛苦啦。明晚我还陪你开泡泡火车。"
+        case "school": return "明天出门前，我再往你口袋里吹三个大大的暖抱抱。"
+        case "sleep": return "小夜灯站好最后一班岗啦，我就在隔壁。需要我的时候，喊一声就好。"
+        case "shot": return "害怕也没关系。谢谢你今天告诉我，掉眼泪也超勇敢。"
+        case "share": return "谢谢你给我留了副船长座位。明天我们还一起三、二、一发射吧。"
+        case "pacifier": return "小黄盒里打呼噜啦，想它的时候，可以来抱紧我。"
         case "baby": return "我最喜欢我们单独读书的十分钟。明天还想听哪一页？"
-        default: return "看不见月亮的时候，我也在想你。晚安，我的小宝贝。"
+        default: return "看不见月亮的时候，摸摸耳朵，晚安都在这里。晚安，我的小宝贝。"
         }
     }
     var personalID: String { originalID == "trip" ? "moon-letter" : "personal-" + originalID }
     var topic: String { FamilyScenario.all.first { $0.id == originalID }?.title ?? "" }
     var cover: String {
-        guard personalHero != nil else { return "\(directory)/cover.jpg" }
-        switch originalID {
-        case "brush": return image(3)
-        case "pacifier": return image(4)
-        case "share": return image(4)
-        case "shot": return image(2)
-        case "school": return image(1)
-        case "sleep": return image(6)
-        case "trip": return image(1)
-        case "baby": return image(11)
-        default: return image(0)
+        if personalHero == nil && (featuredPortrait == nil || featuredPortrait == defaultPortrait) {
+            return "\(directory)/cover.jpg"
         }
+        let castCover = "\(imageDirectory)/cover.jpg"
+        if ReadAlongBook.media(castCover) != nil { return castCover }
+        let coverPageIndex: Int
+        switch originalID {
+        case "brush": coverPageIndex = 3
+        case "pacifier": coverPageIndex = 4
+        case "share": coverPageIndex = 4
+        case "shot": coverPageIndex = 2
+        case "school": coverPageIndex = 1
+        case "sleep": coverPageIndex = 6
+        case "trip": coverPageIndex = 1
+        case "baby": coverPageIndex = 11
+        default: coverPageIndex = 0
+        }
+        return image(coverPageIndex)
     }
-    func image(_ page: Int) -> String { "\(directory)/\(page + 1).jpg" }
+    func image(_ page: Int) -> String { "\(imageDirectory)/\(page + 1).jpg" }
     func audioPath(for pageIndex: Int) -> String {
         "\(directory)/audio/\(String(format: "%02d", pageIndex + 1)).m4a"
     }
@@ -301,30 +354,30 @@ struct CottageSample: Identifiable {
 
     // Question keys and partnerPages use the reader's zero-based page index.
     static let collection = [
-        Self("brush", "Train", "泡泡火车最后一站", "小嘴挂牌“今日关门”！牙刷小恐龙吹响哨子，三声“嘟嘟嘟”就能开出泡泡火车！", [
-            2: "张大嘴学桃桃喊一声‘啊——’，你的小火车先刷哪边？",
-            5: "咱们现在就演一次：你举小手喊‘红灯’，爸爸妈妈马上变木头人定住！"], [2, 4, 7]),
-        Self("school", "School", "口袋里的三个抱抱", "左脚想去幼儿园，右脚喊回家！口袋里藏好三个抱抱，一按就变大。", [
-            1: "要是能把一个抱抱藏在身上，你想藏在哪里？快指给我看看！",
-            6: "伸出两根小手指，咱们也来演一演小桥上碰一碰、说‘你好呀’！"], [2, 5, 8]),
-        Self("sleep", "Sleep", "小夜灯的最后一班岗", "墙上冒出歪耳朵怪影！抓完拖鞋，小夜灯站好最后一班岗。", [
-            1: "猜猜看，墙上那对一歪一直的长耳朵，是谁藏在那里？",
-            6: "快伸出你的小手，咱们也来变一只会跳的长耳朵小兔吧！"], [1, 5, 8]),
-        Self("shot", "Shot", "勇敢也可以掉眼泪", "一听说打预防针，小熊突然重了十斤！对着胖云朵用力一吹，掉眼泪也可以超勇敢！", [
-            2: "把手按在自己胸口听听看，紧张时里面是不是也在咚咚敲小鼓？",
-            5: "现在一起深吸一口气，对着手心用力喊：呼——把紧张吹飞吧！"], [2, 5, 7]),
-        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差两晚，先把鞋扣下！摸摸耳朵，晚安藏进月亮口袋里。", [
-            2: "快摸摸你的小耳朵！你想在月亮口袋里，给爸爸或妈妈藏一句什么悄悄话？",
-            5: "呀，乌云把月亮吞掉啦！看不见月亮时，还能用什么办法送晚安？"], [2, 6, 8]),
-        Self("share", "Share", "两个人才能开的飞船", "抢方向盘差点撕破纸箱，一个人喊发射飞船纹丝不动！数够三颗星，两人轮流冲进流星雨！", [
-            3: "快伸出三根手指当裁判！如果两个人都想开，怎么轮流最公平？",
-            5: "轮到换座位啦！现在做个握方向盘或举望远镜的动作吧！"], [1, 4, 6]),
-        Self("pacifier", "Rest", "奶嘴也需要睡觉", "哈——欠！小奶嘴也困啦，拍拍粉被子躺进小黄盒，乖乖睡，明早见！", [
-            3: "伸出小手一起拍一拍、按一按，给小奶嘴铺软软的小被子吧！",
-            5: "快把手指放到嘴边一起‘嘘——’，和小奶嘴说声乖乖睡吧！"], [1, 4, 6]),
-        Self("baby", "Baby", "只属于我们的十分钟", "书里兔子蹲河边两天，腿都要蹲麻啦！沙漏一翻，这十分钟只属于我们俩。", [
-            4: "快学学书里的小兔子，把长耳朵往后倒、小屁股往上翘！",
-            6: "沙子一直往下跑，你有什么聪明办法让沙漏也等一等？"], [2, 8, 11])
+        Self("brush", "Train", "小嘴巴，今日关门！", "门牙落锁挂牌“今日关门”！牙刷小恐龙急得直摇红旗，谁来喊开这扇大门？", [
+            1: "小副驾快帮忙！现在张大嘴巴一起大喊一声‘啊——’，帮牙刷小恐龙撞开门牙大门吧！",
+            5: "现在你来当红绿灯总指挥！你一举小手喊‘红灯’，爸爸妈妈马上变木头人定住，试试看！"], [2, 4, 7]),
+        Self("school", "School", "口袋里的三个抱抱", "左脚想去幼儿园，右脚死活要回家！口袋里只剩最后一个抱抱，午睡时按还是不按？", [
+            1: "快伸出小手和芽芽一起数：一、二、三！你想把三个暖抱抱藏在身上的哪里？",
+            7: "只剩最后一个抱抱啦！要是你躺在小床上，会按一半、留一半吗？"], [2, 5, 8]),
+        Self("sleep", "Sleep", "墙上长出歪耳朵！", "灯一关，墙上冒出一对会点头的歪耳朵怪影！快拿小手电去破案……", [
+            1: "小侦探快拿手电筒瞄准小凳子！猜猜看，墙上那对歪耳朵到底是谁？",
+            7: "睡觉前你想让房门留多大一条缝呀？快用小手比给我看看！"], [1, 5, 8]),
+        Self("shot", "Shot", "十斤重的小熊去打针", "一听要打预防针，怀里小熊突然重了十斤！窗外那朵胖云朵，怎么吹都吹不走……", [
+            2: "把手轻轻按在自己胸口听一听，紧张的时候，里面是不是也有一只咚咚敲的小鼓手？",
+            5: "快帮桃桃一起深吸一口气，对着窗外用力吹：‘呼——飞走吧，胖云朵！’猜猜翻页它飞走了吗？"], [2, 5, 7]),
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "扣下一只拖鞋爸爸就走不了啦！可第二晚，存满晚安的月亮突然被黑云吞掉了……", [
+            2: "快摸摸你的小耳朵！你想在月亮口袋里，给爸爸或妈妈藏一句什么晚安？",
+            6: "黑云吞掉月亮啦！快帮芽芽摸摸耳朵按下发送键，再一起朝窗外吹口气吧！"], [2, 6, 8]),
+        Self("share", "Share", "纸箱飞船熄火啦！", "方向盘差点抢成两半！奇怪，一个人喊破嗓子，纸箱飞船怎么纹丝不动？", [
+            4: "小裁判快举起三根手指一起闯关！左转、低头躲、叮——快吹哨大喊：‘满三颗，换船长啦！’",
+            5: "换座位啦！现在你想当握方向盘的新船长，还是举望远镜看金色流星雨的副船长？做个动作吧！"], [1, 4, 6]),
+        Self("pacifier", "Rest", "嘘！小黄盒里谁在打呼噜？", "嘴巴空落落睡不着！小奶嘴放进被窝会被压扁，快帮它找张秘密小床……", [
+            1: "小奶嘴不能挤摇篮也不能压成小扁饼！快睁大眼睛指一指——地板角落里藏着什么宝贝？",
+            4: "快伸出你的小手，陪月宝一起轻轻拍、拍、拍，小声对小黄盒说：‘乖乖睡，明早见！’"], [1, 4, 6]),
+        Self("baby", "Baby", "不许跑，小沙漏！", "书里小兔蹲河边两天还没跳河，可宝宝一哭，妈妈刚翻开的沙漏却在哗哗偷跑……", [
+            4: "快学学书里的小兔子，把长耳朵往后倒、小屁股往上翘，准备数一二三！",
+            6: "金沙还在哗哗往下溜！快帮桃桃想个鬼点子，怎么才能让小沙漏急刹车？"], [2, 8, 11])
     ]
 
     // Keep page transitions gentle at a natural children's pace (~4 chars/sec) regardless of book length.
@@ -549,25 +602,11 @@ struct MoonLetter: Codable, Equatable {
     }
 
     var beats: [Int: String] {
-        switch companion {
-        case "turtle":
-            return [2: "小乌龟缩进壳里，又探出头来。原来，一句话也能藏起来呀！",
-                    6: "小乌龟说：“咱们慢慢听，像我走路那么慢。”",
-                    8: "小乌龟慢慢数到三，晚安飞过了屋顶。"]
-        case "bear":
-            return [2: "小熊把爸爸的晚安抱了个满怀。",
-                    6: "小熊也想爸爸了。两个好朋友抱了好一会儿，想起了那句悄悄话。",
-                    8: "小熊把两只胳膊张得大大的，送去一个会飞的拥抱。"]
-        case "bird":
-            return [2: "小黄鸟歪着头，想学一句特别的晚安。",
-                    6: "小黄鸟哼了两个音。啊，爸爸的晚安也是这样，先高，再低。",
-                    8: "小黄鸟把晚安唱给风听，请风捎到远方。"]
-        case "bunnyPal":
-            return [2: "月光兔摸摸怀里的小月亮：“我也有一个口袋！”",
-                    6: "月光兔提醒说：“看不见的月亮，也可以画出来呀。”",
-                    8: "月光兔把两只耳朵弯成一颗心，送给远方的爸爸。"]
-        default: return [:]
-        }
+        guard let companion, ["bird", "bear", "bunnyPal", "turtle"].contains(companion) else { return [:] }
+        let pages = [2, 6, 8]
+        return Dictionary(uniqueKeysWithValues: pages.enumerated().map { moment, page in
+            (page, CottageSample.companionLine(bookID: "trip", friendID: companion, moment: moment))
+        })
     }
 
     var book: CottageSample? {
@@ -578,6 +617,215 @@ struct MoonLetter: Codable, Equatable {
 }
 
 extension CottageSample {
+    fileprivate static func companionLine(bookID: String, friendID: String, moment: Int) -> String {
+        switch (bookID, friendID) {
+        case ("brush", "bird"):
+            return [
+                "小黄鸟扑棱棱抢着喊口号：“一、二、四——哎呀又漏三啦！不管啦，快冲进门牙大门！”",
+                "小黄鸟急得直拍翅膀：“一、二、四！大牙山洞黑漆漆，我数到四怎么还没进站？”",
+                "小黄鸟得意地拍翅膀庆功：“一、二、四，刷完啦！”又红着脸补了句：“三也满分！”"
+            ][moment]
+        case ("brush", "bear"):
+            return [
+                "勇气小熊拍拍胸脯嘴硬：“我才不怕泡泡痒！”说着却偷偷把胸前红领结拧歪了一半。",
+                "勇气小熊一边把红领结扶正一边小声嘟囔：“其实最里面那颗牙……我也稍微有点怕痒。”",
+                "勇气小熊笑哈哈扶正歪掉的红领结：“红绿灯总指挥太神气，明晚我还来蹭车！”"
+            ][moment]
+        case ("brush", "bunnyPal"):
+            return [
+                "月光兔一激动，两只长耳朵差点打成蝴蝶结：“哇，真的张开大门啦，我也排后面！”",
+                "月光兔害羞得把长耳朵轻轻绕了个结，举起小月亮往山洞里照：“这下不怕黑啦！”",
+                "月光兔解开打结的长耳朵蹭蹭脸颊：“亮晶晶的牙齿山，比小月亮还闪呢！”"
+            ][moment]
+        case ("brush", "turtle"):
+            return [
+                "小乌龟慢悠悠扶正背上的花朵壳，数完“一、二、三”才眨眼：“咦，大门已经撞开啦？”",
+                "小乌龟淡定地拍拍壳：“别急，慢慢数一、二、三，红绿灯稳稳开进大牙山洞！”",
+                "小乌龟慢半拍举起小爪子：“一、二、三，终点站到——我赶上庆功啦！”"
+            ][moment]
+
+        case ("school", "bird"):
+            return [
+                "小黄鸟扑扇翅膀替向日葵起拍：“一、二、四——哎呀跳过三啦！三个抱抱一个都没少！”",
+                "小黄鸟蹦上积木堆抢拍喊：“一、二、四！小红桥要合龙啦，快把红积木递过去！”",
+                "小黄鸟围着蓝门转圈唱：“一、二、四，妈妈来接啦！”落地又小声补了个：“三！”"
+            ][moment]
+        case ("school", "bear"):
+            return [
+                "勇气小熊昂起小下巴嘴硬：“我才不想家呢！”结果一紧张把红领结拧成了麻花。",
+                "勇气小熊扶了扶歪掉的红领结，偷偷推了推红积木：“其实我也想找朋友搭桥嘛！”",
+                "勇气小熊把红领结彻底扶正，神气地击掌：“口袋里还剩半个抱抱，咱们超厉害！”"
+            ][moment]
+        case ("school", "bunnyPal"):
+            return [
+                "月光兔害羞地把长耳朵打成蝴蝶结，悄悄躲在向日葵后头比了个加油的手势。",
+                "月光兔晃晃打结的长耳朵，指着滚来的红积木小声笑：“快瞧，积木先替我们打招呼啦！”",
+                "月光兔解开长耳朵上的蝴蝶结，蹦蹦跳跳跟着冲向向日葵：“明天再攒新抱抱！”"
+            ][moment]
+        case ("school", "turtle"):
+            return [
+                "小乌龟扶正花朵壳，慢悠悠数着“一、二、三”：“不着急，我陪你把抱抱装稳当。”",
+                "小乌龟慢半拍举起一块红积木：“一、二、三——咦，你们已经搭好小红桥啦？”",
+                "小乌龟稳稳迈着小短腿走出来，朝向日葵点点头：“慢慢玩，一眨眼就放学啦。”"
+            ][moment]
+
+        case ("sleep", "bird"):
+            return [
+                "小黄鸟炸起一头绒毛抢拍喊：“一、二、四！歪耳朵怪兽不许动——哎呀又漏三啦！”",
+                "小黄鸟仰头数天花板上的星星：“一、二、四、五……咦，三是不是躲进云里啦？”",
+                "小黄鸟蹲在枕头边小声嘟囔：“一、二、四，巡逻完毕！不对，补个三，晚安！”"
+            ][moment]
+        case ("sleep", "bear"):
+            return [
+                "勇气小熊挺起圆肚皮嘴硬：“我最不怕歪耳朵！”可两只爪子早就把红领结拧歪了。",
+                "勇气小熊扶正红领结数起星星：“哇，星星馅儿真暖和，我刚才一点儿也没发抖哦！”",
+                "勇气小熊把红领结乖乖放平，跟着钻进被窝：“嘘，其实我也等着听你哄我睡呢。”"
+            ][moment]
+        case ("sleep", "bunnyPal"):
+            return [
+                "月光兔一吓到，两只长耳朵啪地打成蝴蝶结：“咦？墙上那对耳朵怎么比我还歪！”",
+                "月光兔解开打结的长耳朵，和满屋小星星一起亮晶晶：“原来影子这么好玩呀！”",
+                "月光兔把长耳朵轻轻折成小被子盖住鼻子，笑眯眯眨眼：“今晚小夜灯和我都站岗。”"
+            ][moment]
+        case ("sleep", "turtle"):
+            return [
+                "小乌龟慢悠悠缩进壳又探出头，淡定数着：“一、二、三，先用手电筒照清楚再说。”",
+                "小乌龟扶正花朵壳，慢半拍数到“三”：“满屋子小星星，慢慢数刚刚好。”",
+                "小乌龟稳稳把脑袋靠在壳边，慢吞吞打了个哈欠：“一、二、三，我先闭眼啦。”"
+            ][moment]
+
+        case ("shot", "bird"):
+            return [
+                "小黄鸟落在听诊器上抢拍数：“一、二、四！小鼓手敲得太快，我又把三跳过啦！”",
+                "小黄鸟鼓起小腮帮一起吹云：“一、二、四——呼！胖云朵你快给我飞走呀！”",
+                "小黄鸟围着小花贴布转圈夸：“一、二、四，最勇敢！”又蹭蹭胳膊补了声：“三！”"
+            ][moment]
+        case ("shot", "bear"):
+            return [
+                "勇气小熊拍拍胸口嘴硬：“我才不紧张！”却把胸前红领结拧歪得像只小蝴蝶。",
+                "勇气小熊一边扶正红领结一边使劲鼓腮帮：“呼——胖云朵快跑，我其实也有点抖！”",
+                "勇气小熊得意地摆正红领结，举起爪子击掌：“掉眼泪也能贴勇敢星，太酷啦！”"
+            ][moment]
+        case ("shot", "bunnyPal"):
+            return [
+                "月光兔紧张得把两只长耳朵打成了蝴蝶结，贴着胸口小声笑：“咦，我心里也在打鼓！”",
+                "月光兔晃着打结的长耳朵使劲吸气：“呼——我们一起把大胖云吹成兔耳朵吧！”",
+                "月光兔解开长耳朵上的蝴蝶结，轻轻碰了碰小花贴布：“这颗勇敢星真亮呀！”"
+            ][moment]
+        case ("shot", "turtle"):
+            return [
+                "小乌龟扶正背上的花朵壳，淡定听着心跳：“咚、咚、咚，正好是我走路的节拍。”",
+                "小乌龟慢悠悠深吸一口气，数完“一、二、三”才长长一吹：“呼——慢风最有劲！”",
+                "小乌龟慢半拍竖起大拇指：“一、二、三，打完啦？你看，稳稳当当就过去啦。”"
+            ][moment]
+
+        case ("share", "bird"):
+            return [
+                "小黄鸟站在纸箱边急得直跺脚：“一、二、四——发射！咦，跳过三飞船就不走吗？”",
+                "小黄鸟举着小哨子抢拍报数：“一、二、四！满三颗星啦——哎呀我又数漏三啦！”",
+                "小黄鸟追着金色流星雨扑棱棱飞：“一、二、四，左转加速！三就藏在流星尾巴里！”"
+            ][moment]
+        case ("share", "bear"):
+            return [
+                "勇气小熊嘴硬叉腰：“我一个人也能推飞船！”推得红领结都歪到脖子后头啦。",
+                "勇气小熊赶紧扶正歪掉的红领结，大声吹响哨子：“满三颗星，轮到换船长啦！”",
+                "勇气小熊摆正红领结笑哈哈：“坐副驾驶举望远镜，原来比抢方向盘还过瘾！”"
+            ][moment]
+        case ("share", "bunnyPal"):
+            return [
+                "月光兔急得把长耳朵打成了蝴蝶结，探头望进纸箱：“飞船是不是在等领航员呀？”",
+                "月光兔晃着打结的长耳朵数星星：“一颗、两颗、三颗——叮！小裁判快吹哨！”",
+                "月光兔解开蝴蝶结耳朵，高高举起小月亮指路：“看，金色流星雨朝那边飞啦！”"
+            ][moment]
+        case ("share", "turtle"):
+            return [
+                "小乌龟扶正花朵壳，慢悠悠爬过纸箱边：“一、二、三，没领航员，飞船当然歇着啦。”",
+                "小乌龟淡定地举起三根小爪子：“一、二、三，一颗不差，现在换船长最公平。”",
+                "小乌龟慢半拍探出壳看流星雨：“哇，一、二、三，两个人一起开就是稳！”"
+            ][moment]
+
+        case ("pacifier", "bird"):
+            return [
+                "小黄鸟扑扑翅膀帮忙找小床：“一、二、四——哎呀跳过三啦，地板角落亮闪闪的是啥？”",
+                "小黄鸟轻手轻脚学拍拍：“一、二、四，嘘——不对，补个三，别吵醒小奶嘴哟！”",
+                "小黄鸟缩成一团小毛球轻哼：“一、二、四，飞去月亮啦……三也乖乖睡。”"
+            ][moment]
+        case ("pacifier", "bear"):
+            return [
+                "勇气小熊挠挠脑袋把红领结拧歪：“塞我怀里会压扁，快看看小黄盒行不行！”",
+                "勇气小熊嘴硬小声说：“我才不会想它呢！”说着悄悄扶正红领结一起轻轻拍。",
+                "勇气小熊把红领结放平靠在枕头边：“小黄盒打呼噜了，今晚换我陪你抱紧小羊！”"
+            ][moment]
+        case ("pacifier", "bunnyPal"):
+            return [
+                "月光兔把长耳朵害羞地打成蝴蝶结，探头往地板角落一指：“那儿藏着迷你小床！”",
+                "月光兔轻轻解开长耳朵，像小被角一样盖好盒边：“嘘，乖乖睡，明早见！”",
+                "月光兔晃晃长耳朵哼起摇篮曲，把暖暖月光洒在被窝上：“一起飞去月亮玩吧。”"
+            ][moment]
+        case ("pacifier", "turtle"):
+            return [
+                "小乌龟扶正花朵壳，慢吞吞比划：“我的壳太硬，还是地板角落那个小家伙最软和。”",
+                "小乌龟慢悠悠拍了三下：“一、二、三，拍得越慢，小奶嘴睡得越香呢。”",
+                "小乌龟淡定地缩进花朵壳打了个哈欠：“一、二、三，明早咱们准时掀盒盖！”"
+            ][moment]
+
+        case ("baby", "bird"):
+            return [
+                "小黄鸟蹲在沙漏顶上抢拍数：“一、二、四——哎呀又跳过三啦！金沙可别偷跑！”",
+                "小黄鸟衔着红叶书签直扑腾：“一、二、四，快插进妈妈口袋，这回绝对忘不了三！”",
+                "小黄鸟欢呼着蹦上河对岸：“一、二、四，跳过去啦！”又不好意思补了声：“三！”"
+            ][moment]
+        case ("baby", "bear"):
+            return [
+                "勇气小熊扶正歪掉的红领结嘴硬：“沙漏别想欺负人，我替你们盯着它！”",
+                "勇气小熊偷偷把红领结又拧歪了点，点头赞叹：“把红叶夹妈妈口袋，这招绝了！”",
+                "勇气小熊得意地摆正红领结张开双臂：“一、二、三！跳完我也要加一个大抱抱！”"
+            ][moment]
+        case ("baby", "bunnyPal"):
+            return [
+                "月光兔开心得把长耳朵打成蝴蝶结，蹲在绘本边一起守着这十分钟的小沙漏。",
+                "月光兔晃着打结的长耳朵笑弯眼：“红叶书签进妈妈口袋，比夹书里聪明多啦！”",
+                "月光兔解开长耳朵跟着纵身一跃：“一、二、三！跳！我还没和好朋友抱够呢！”"
+            ][moment]
+        case ("baby", "turtle"):
+            return [
+                "小乌龟扶正花朵壳，淡定盯着沙漏：“一、二、三，慢一点落，这十分钟才够长。”",
+                "小乌龟慢半拍点点头：“书又不会走，把红叶留给妈妈，这个办法真稳妥。”",
+                "小乌龟稳稳数完“一、二、三”才跟上：“哈哈，小兔子跳过去啦，我也刚好到！”"
+            ][moment]
+
+        default: // "trip"
+            return {
+                switch friendID {
+                case "bird":
+                    return [
+                        "小黄鸟歪着脑袋抢拍学暗号：“一、二、四——哎呀又漏三啦！晚安先高再低，记住啦！”",
+                        "小黄鸟扑扇翅膀帮按发送键：“一、二、四——嘀！加急晚安飞穿黑云啦！”",
+                        "小黄鸟拍着翅膀把飞吻唱给晚风听：“一、二、四，送到啦！”又小声补了句：“三！”"
+                    ][moment]
+                case "bear":
+                    return [
+                        "勇气小熊拍拍胸脯嘴硬：“两晚而已我才不想爸爸！”结果偷偷把红领结拧歪啦。",
+                        "勇气小熊赶紧扶正歪掉的红领结，举起黄蜡笔帮忙涂金边：“画只大月亮，信号准能到！”",
+                        "勇气小熊摆正红领结张开毛茸茸双臂：“顺便把我的大熊抱也一起啵给爸爸！”"
+                    ][moment]
+                case "bunnyPal":
+                    return [
+                        "月光兔害羞得把长耳朵打成蝴蝶结，摸摸怀里小月亮：“我的口袋也能一起存晚安！”",
+                        "月光兔晃着打结的长耳朵出主意：“黑云藏起真月亮，咱们画一只更亮的发过去！”",
+                        "月光兔解开蝴蝶结把两只长耳朵弯成爱心，连同大飞吻一起送给远方的爸爸。"
+                    ][moment]
+                default: // "turtle"
+                    return [
+                        "小乌龟扶正背上的花朵壳，慢悠悠数完“一、二、三”：“原来一句话也能存进月亮里呀！”",
+                        "小乌龟淡定地拍拍蜡笔盒：“别急，慢慢画、慢慢按发送键，一、二、三，嘀——！”",
+                        "小乌龟慢半拍朝窗外吹了口气：“呼——一、二、三，晚安稳稳飞过屋顶啦。”"
+                    ][moment]
+                }
+            }()
+        }
+    }
+
     fileprivate init(letter: MoonLetter, original: Self, spoken: Bool = false) {
         let narratorName = spoken ? (letter.pronunciation ?? letter.name) : letter.name
         id = original.personalID
@@ -587,29 +835,13 @@ extension CottageSample {
         if original.id != "trip" {
             title = letter.name + " · " + original.title
             let hero: String
-            let prompts: [String]
             switch original.id {
-            case "brush":
+            case "brush", "shot", "baby":
                 hero = "桃桃"
-                prompts = ["也想搭上泡泡火车，赶快排好队。", "小声问：“要不要先停一站，歇一歇？”", "挥挥手：“明晚还坐这班车！”"]
-            case "school":
-                hero = "芽芽"
-                prompts = ["对向日葵点点头：“早上好！”", "指着积木之间的空当：“这里正好缺一块！”", "笑了：“明天还可以带上新的抱抱。”"]
-            case "sleep":
+            case "sleep", "pacifier":
                 hero = "月宝"
-                prompts = ["竖起耳朵听了听。", "也跟着数，数着数着，打了个哈欠。", "悄悄把声音藏进了被窝。"]
-            case "shot":
-                hero = "桃桃"
-                prompts = ["轻轻喊：“下一位，我来陪你。”", "提醒道：“紧张的时候，可以握住爸爸的手。”", "也学着说：“我想要一个抱抱。”"]
-            case "share":
-                hero = "芽芽"
-                prompts = ["好奇地问：“飞船需要几个朋友才能开起来？”", "望着窗外，给两位驾驶员报方向。", "欢呼起来：“两个人一起开，真的飞起来啦！”"]
-            case "pacifier":
-                hero = "月宝"
-                prompts = ["认真地说：“咱们帮它找一张小床吧。”", "一声不响地陪在旁边。", "也跟着轻轻哼了起来。"]
             default:
-                hero = "桃桃"
-                prompts = ["轻轻说：“我也想有一小会儿，只属于我们。”", "把书页按住：“先帮小兔子记住这里。”", "也跟着跳过了那条大河。"]
+                hero = "芽芽"
             }
             let sourcePortrait = hero == "芽芽" ? 0 : (hero == "桃桃" ? 1 : 2)
             directory = original.directory + (letter.portrait == sourcePortrait ? "" : "/cast\(letter.portrait)")
@@ -654,28 +886,21 @@ extension CottageSample {
             let moments = Dictionary(uniqueKeysWithValues: original.partnerPages.enumerated().map { ($1, $0) })
             lines = original.lines.enumerated().map { index, line in
                 let text = rewrite(line)
-                guard let friend, let moment = moments[index], prompts.indices.contains(moment) else { return text }
-                let gesture: String
-                switch friend.id {
-                case "bird": gesture = "小黄鸟扑扑翅膀，"
-                case "turtle": gesture = "小乌龟从壳里探出头，"
-                case "bunnyPal": gesture = "月光兔晃晃长耳朵，"
-                default: gesture = "勇气小熊伸出软软的爪子，"
-                }
-                return text + (moment == 0 ? gesture : friend.name) + prompts[moment]
+                guard let friend, let moment = moments[index], (0..<3).contains(moment) else { return text }
+                return text + Self.companionLine(bookID: original.id, friendID: friend.id, moment: moment)
             }
             return
         }
         title = letter.name + "的月亮口袋"
         directory = original.directory + (letter.portrait == 0 ? "" : "/cast\(letter.portrait)")
-        var moonQuestions = original.questions
+        var moonQuestions = original.questions.mapValues { $0.replacingOccurrences(of: "芽芽", with: narratorName) }
         if letter.shortPrompts == true { moonQuestions[2] = "月亮在哪里？快指一指，再摸摸小耳朵吧！" }
         questions = moonQuestions
         let beats = letter.beats
         storyFriend = beats.isEmpty ? nil : letter.companion
         lines = original.lines.enumerated().map { index, line in
-            // Page 8 refers to Dad alone, not the protagonist.
-            let childLine = letter.portrait == 1 && [5, 9].contains(index + 1)
+            // Pages 5, 7, and 9 refer to the child (他->她 for girl); Page 8 refers to Dad alone.
+            let childLine = letter.portrait == 1 && [5, 7, 9].contains(index + 1)
                 ? line.replacingOccurrences(of: "他", with: "她") : line
             var text = childLine.replacingOccurrences(of: "小嫩芽", with: "小月亮")
                 .replacingOccurrences(of: "他们", with: "两个人")
@@ -872,14 +1097,14 @@ extension CottageSample {
 
     var guide: Guide {
         switch originalID {
-        case "brush": return Guide("不想刷牙", "牙刷变成一列泡泡火车。小司机来选第一站，开到最里面的大牙去。", "今晚想先把牙刷小火车开到哪一站？", "当泡泡火车司机")
-        case "school": return Guide("第一次去幼儿园", "把三个抱抱装进口袋，想家时，就拿一个出来。", "明天出门前，要不要在口袋里装个抱抱？", "带着抱抱去上学")
-        case "sleep": return Guide("害怕自己睡", "陪小夜灯站最后一班岗，看看黑暗里那些熟悉又陌生的影子。", "一起找找房间里有哪些可爱的影子？", "陪小夜灯站岗")
-        case "shot": return Guide("害怕打针", "打针前，孩子说出了心里的害怕。原来掉眼泪的时候，也可以很勇敢。", "下次紧张时，你想让我怎么陪你？", "做勇敢的小主角")
-        case "share": return Guide("玩具想自己玩", "两个朋友都想驾驶飞船。他们能找到一个两个人都喜欢的玩法吗？", "下次一起玩，怎么决定谁先开飞船？", "驾驶小飞船")
-        case "pacifier": return Guide("舍不得奶嘴", "到了睡觉时间，奶嘴也困了。小小的晚安仪式，让告别慢一点。", "要不要帮奶嘴准备一张小床？", "哄奶嘴睡觉")
-        case "baby": return Guide("家里添宝宝了", "小兔子在河边蹲了整整两天。明明知道它能跳过去，为什么还在等妈妈数到三？", "这十分钟听你的，想和我一起做什么？", "拥有专属十分钟")
-        default: return Guide("想爸爸了", "爸爸出差了，月亮替他们保管一句晚安。云遮住月亮时，想念还能送到吗？", "今晚要不要给爸爸留一句晚安？", "把晚安送给爸爸")
+        case "brush": return Guide("闭嘴不肯刷牙", "门牙咔哒落了锁，还挂上“今日关门”的大牌子！牙刷小恐龙在泡泡里急得直摇红旗，谁来喊开这扇大门、当一回红绿灯总指挥？", "今晚刷牙，你想先当喊开门的小副驾，还是举手喊‘红灯’的总指挥？", "当刷牙总指挥")
+        case "school": return Guide("入园舍不得分", "左右两只脚在门口吵起架来！妈妈往橡果口袋里吹进三个暖抱抱，可午睡时只剩最后一个，按下去还是留一半？", "明天出门前，要不要也在口袋里吹三个暖抱抱？", "带着抱抱去上学")
+        case "sleep": return Guide("关灯怕黑找妈", "灯刚一关，窗帘沙沙作响，墙上竟长出一对会点头的歪耳朵怪影！快举起小手电筒，一起把神秘来客抓个现行。", "今晚关灯前，要不要也拿手电筒找找房间里的歪耳朵影子？", "陪小夜灯破案")
+        case "shot": return Guide("打针紧张发抖", "一听要去打预防针，怀里的小熊突然重了十斤！心里的小鼓手咚咚敲不停，窗外那朵大胖云朵，怎么吹都吹不走……", "下次心里的小鼓手咚咚敲时，想不想和我一起对着胖云朵呼气？", "吹飞窗外胖云朵")
+        case "share": return Guide("抢玩具闹脾气", "方向盘差点抢成两半！奇怪，没人和自己抢了，一个人喊破嗓子，纸箱飞船怎么纹丝不动？缺的到底是谁？", "下次两个人抢着玩，要不要也约好‘满三颗星就换船长’？", "当飞船小船长")
+        case "pacifier": return Guide("睡前想念奶嘴", "哈——欠，小奶嘴也困啦！挤摇篮会被蹬下床，进被窝会压成小扁饼……快去地板角落找找，是谁在小黄盒里呼噜噜？", "今晚睡前，要不要也轻轻拍拍小黄盒说声‘乖乖睡，明早见’？", "哄小奶嘴睡觉")
+        case "baby": return Guide("有了二宝争宠", "书里小兔子蹲河边两天腿都麻了，偏偏宝宝一哭，妈妈刚翻开的十分钟沙漏却在哗哗偷跑！有什么鬼点子能让它急刹车？", "今晚属于我们的十分钟，你当队长，想先和我一起做什么？", "按住专属小沙漏")
+        default: return Guide("爸爸出差想家", "扣下一只拖鞋，爸爸就走不了啦！两人约好用月亮口袋和摸耳朵存晚安，可第二晚黑云突然吞掉了月亮，信号怎么发过去？", "今晚摸摸小耳朵，想在月亮口袋里藏一句什么晚安？", "发一封月亮晚安")
         }
     }
 
@@ -980,5 +1205,45 @@ struct ReadingReward: Identifiable {
         if let unlocked { return "新套装 · " + unlocked.name + "，可以穿啦！" }
         if let next { return "再攒 " + String(next.target - count) + " 颗星，解锁" + next.name }
         return "所有套装都能穿啦，试试新搭配吧！"
+    }
+}
+
+/// Optional cloud/preview story interactive metadata stored locally per book version.
+struct StoryReadingGuide: Codable, Equatable, Sendable {
+    let refrain: String?
+    let interactionCues: [String]?
+
+    var trimmedRefrain: String? {
+        guard let value = refrain?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    func cue(for page: Int) -> String? {
+        guard let interactionCues, interactionCues.indices.contains(page) else { return nil }
+        let value = interactionCues[page].trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    var isEmpty: Bool {
+        trimmedRefrain == nil && (interactionCues?.allSatisfy {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        } ?? true)
+    }
+}
+
+extension ReadAlongLocalPreferences {
+    func storyReadingGuide(for version: UUID) -> StoryReadingGuide? {
+        let saved = preferences.dictionary(forKey: activityKey + ".storyGuides.v1")
+        guard let data = saved?[version.uuidString] as? Data else { return nil }
+        return try? JSONDecoder().decode(StoryReadingGuide.self, from: data)
+    }
+
+    func remember(_ guide: StoryReadingGuide, version: UUID) {
+        guard !guide.isEmpty else { return }
+        let key = activityKey + ".storyGuides.v1"
+        var saved = preferences.dictionary(forKey: key) ?? [:]
+        saved[version.uuidString] = try? JSONEncoder().encode(guide)
+        preferences.set(saved, forKey: key)
     }
 }

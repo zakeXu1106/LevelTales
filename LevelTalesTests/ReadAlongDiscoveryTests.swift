@@ -558,7 +558,7 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(Set(book.lines).count, expected)
             XCTAssertEqual(book.paceLabel, expected <= 9 ? "轻快短篇" : "温情中篇")
             let han = book.lines.joined().unicodeScalars.filter { (0x4e00...0x9fff).contains($0.value) }.count
-            XCTAssertTrue((150...420).contains(han), "\(book.title): \(han)")
+            XCTAssertTrue((150...460).contains(han), "\(book.title): \(han)")
             XCTAssertEqual(book.questions.count, 2)
             XCTAssertEqual(book.lines.indices.dropLast().filter { book.question($0) != nil }.count, 2)
             XCTAssertEqual(book.partnerPages.count, 3)
@@ -845,7 +845,12 @@ extension ReadAlongDiscoveryTests {
             let coverPage = try XCTUnwrap(expectedCovers[source.id])
             for book in books {
                 XCTAssertEqual(book.lines.count, source.lines.count)
-                XCTAssertTrue(book.cover.hasSuffix("/\(coverPage).jpg"), book.cover)
+                let expectsCoverArt = source.id == "baby" || book.activePortrait == source.defaultPortrait
+                if expectsCoverArt {
+                    XCTAssertTrue(book.cover.hasSuffix("/cover.jpg"), book.cover)
+                } else {
+                    XCTAssertTrue(book.cover.hasSuffix("/\(coverPage).jpg"), book.cover)
+                }
                 XCTAssertNotNil(ReadAlongBook.media(book.cover), book.cover)
             }
             for page in source.lines.indices {
@@ -855,10 +860,12 @@ extension ReadAlongDiscoveryTests {
                 XCTAssertEqual(Set(variants).count, 3, "\(source.id) page \(page + 1)")
             }
             if source.id == "trip" {
-                // Page 5 and Page 9 refer to the child (他->她 for girl); Page 8 refers to Dad alone (must stay 他).
+                // Pages 5, 7, and 9 refer to the child (他->她 for girl); Page 8 refers to Dad alone (no 她).
                 XCTAssertTrue(books[1].lines[4].contains("她摸摸耳朵"))
-                XCTAssertTrue(books[1].lines[7].contains("他摸摸耳朵笑了"))
-                XCTAssertTrue(books[1].lines[8].contains("她朝窗外送个大飞吻"))
+                XCTAssertTrue(books[1].lines[6].contains("快帮她按发送键"))
+                XCTAssertTrue(books[1].lines[7].contains("爸爸忽然摸摸发烫的耳朵笑出声"))
+                XCTAssertFalse(books[1].lines[7].contains("她"))
+                XCTAssertTrue(books[1].lines[8].contains("她送去一个大飞吻"))
                 var child = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "乐乐", interests: [])
                 XCTAssertEqual(child.readingChoices, ["乐乐", "月月"])
                 child.pronunciation = "月月"
@@ -1143,10 +1150,10 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(source.narrationLabel, "AI 朗读")
         XCTAssertEqual(SampleReadingMode.selectableModes, [.listen, .parentRead])
         XCTAssertEqual(SampleReadingMode.playful.effective, .listen)
-        XCTAssertTrue(source.lines[0].contains("腿要蹲麻啦"))
+        XCTAssertTrue(source.lines[0].contains("腿都要蹲麻啦"))
         XCTAssertTrue(source.lines[8].contains("书又不会走呀"))
-        XCTAssertTrue(source.lines[10].hasSuffix("“二——”"))
-        XCTAssertTrue(source.lines[11].hasSuffix("“等一下，我还没抱够呢。”"))
+        XCTAssertTrue(source.lines[10].hasSuffix("“一——二——”"))
+        XCTAssertTrue(source.lines[11].hasSuffix("“等一下，我还没抱够呢！”"))
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .listen) != nil }, [4, 6])
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .parentRead) != nil }, [4, 6])
         XCTAssertEqual(source.partnerPages, [2, 8, 11])
@@ -1158,10 +1165,10 @@ extension ReadAlongDiscoveryTests {
             hero.pronunciation = "月月"
             let copy = source.personalized(hero)
             XCTAssertEqual(copy.lines.count, 12)
-            XCTAssertTrue(copy.cover.hasSuffix("/12.jpg"), copy.cover)
+            XCTAssertEqual(copy.cover, castCover)
             XCTAssertFalse(copy.cover.contains("TenMinutes"))
-            XCTAssertTrue(copy.lines[7].contains(cast == 1 ? "她笑着喊" : "他笑着喊"))
-            XCTAssertTrue(copy.lines[10].contains(cast == 1 ? "妈妈抱住了她" : "妈妈抱住了他"))
+            XCTAssertTrue(copy.lines[6].contains(cast == 1 ? "快帮她出主意" : "快帮他出主意"))
+            XCTAssertTrue(copy.lines[10].contains(cast == 1 ? "妈妈紧紧抱住她" : "妈妈紧紧抱住他"))
             XCTAssertTrue(copy.playfulLine(1).contains("乐乐"))
             XCTAssertTrue(copy.playfulLine(1, spoken: true).contains("月月"))
             let expectedPrefix = cast == 1 ? "Family/Baby/" : "Family/Baby/cast\(cast)/"
@@ -1385,6 +1392,281 @@ extension ReadAlongDiscoveryTests {
         XCTAssertTrue(nullFields.running)
         XCTAssertNil(nullFields.parentHook)
         XCTAssertNil(nullFields.refrain)
+        XCTAssertNil(nullFields.title)
+        XCTAssertNil(nullFields.twistStyle)
+        XCTAssertEqual(nullFields.displayTitle, "自己睡觉")
+    }
+
+    func testCottageSampleFeaturingSwitchesArtworkAndPreservesAudioPaths() throws {
+        let expectedDefaults: [String: Int] = [
+            "school": 0, "trip": 0, "share": 0,
+            "brush": 1, "shot": 1, "baby": 1,
+            "sleep": 2, "pacifier": 2
+        ]
+        let expectedCoverPages: [String: Int] = [
+            "brush": 4, "pacifier": 5, "share": 5, "shot": 3,
+            "school": 2, "sleep": 7, "trip": 2, "baby": 12
+        ]
+        let heroNames = ["芽芽", "桃桃", "月宝"]
+
+        for book in CottageSample.collection {
+            let defaultCast = try XCTUnwrap(expectedDefaults[book.id], book.id)
+            let fallbackPage = try XCTUnwrap(expectedCoverPages[book.id], book.id)
+            XCTAssertEqual(book.defaultPortrait, defaultCast, book.id)
+            XCTAssertEqual(book.activePortrait, defaultCast, book.id)
+            XCTAssertEqual(book.featuredHeroName, heroNames[defaultCast], book.id)
+            XCTAssertTrue(book.cover.hasSuffix("/cover.jpg"), book.cover)
+
+            // Out-of-range portrait returns self without altering featuredPortrait.
+            XCTAssertNil(book.featuring(-1).featuredPortrait)
+            XCTAssertNil(book.featuring(3).featuredPortrait)
+
+            for portrait in 0...2 {
+                let featured = book.featuring(portrait)
+                XCTAssertEqual(featured.activePortrait, portrait, "\(book.id)-\(portrait)")
+                XCTAssertEqual(featured.featuredHeroName, heroNames[portrait], "\(book.id)-\(portrait)")
+
+                // Audio always stays pinned to the base recorded directory (no /castN/).
+                XCTAssertTrue(featured.hasRecordedAudio, "\(book.id)-\(portrait)")
+                XCTAssertEqual(featured.audioPath(for: 0), book.audioPath(for: 0), "\(book.id)-\(portrait)")
+                XCTAssertFalse(featured.audioPath(for: 0).contains("/cast"), "\(book.id)-\(portrait)")
+                XCTAssertNotNil(featured.audioURL(for: 0), "\(book.id)-\(portrait)")
+
+                // Cover resolves to cast cover.jpg when present (default casts & Baby), else representative page.
+                XCTAssertNotNil(ReadAlongBook.media(featured.cover), featured.cover)
+                if portrait == defaultCast {
+                    XCTAssertEqual(featured.cover, book.cover, "\(book.id)-\(portrait)")
+                } else if book.id == "baby" {
+                    XCTAssertTrue(featured.cover.hasSuffix("/cast\(portrait)/cover.jpg"), featured.cover)
+                } else {
+                    XCTAssertTrue(featured.cover.hasSuffix("/cast\(portrait)/\(fallbackPage).jpg"), featured.cover)
+                }
+
+                // Every page artwork resolves to the featured cast and exists on disk.
+                for page in book.lines.indices {
+                    let imagePath = featured.image(page)
+                    XCTAssertNotNil(ReadAlongBook.media(imagePath), imagePath)
+                    if portrait == defaultCast {
+                        XCTAssertFalse(imagePath.contains("/cast"), imagePath)
+                    } else {
+                        XCTAssertTrue(imagePath.contains("/cast\(portrait)/"), imagePath)
+                    }
+                }
+            }
+
+            // Personalized copies ignore featuring(_:).
+            let custom = book.personalized(MoonLetter(look: CottageWardrobe(portrait: 2), nickname: "小糖", interests: []))
+            let ignored = custom.featuring(0)
+            XCTAssertEqual(ignored.activePortrait, 2)
+            XCTAssertEqual(ignored.featuredHeroName, "小糖")
+        }
+    }
+
+    func testCottageSampleRefrainsTitlesAndPlayfulPageAlignment() throws {
+        let expectedTitles: [String: String] = [
+            "brush": "小嘴巴，今日关门！",
+            "school": "口袋里的三个抱抱",
+            "sleep": "墙上长出歪耳朵！",
+            "shot": "十斤重的小熊去打针",
+            "trip": "爸爸把晚安藏在月亮里",
+            "share": "纸箱飞船熄火啦！",
+            "pacifier": "嘘！小黄盒里谁在打呼噜？",
+            "baby": "不许跑，小沙漏！"
+        ]
+        let expectedRefrains: [String: String] = [
+            "brush": "嘟嘟嘟，刷刷刷！",
+            "school": "一按口袋，噗——",
+            "sleep": "小夜灯，站好岗！",
+            "shot": "呼——飞走吧，胖云朵！",
+            "trip": "摸摸耳朵，收晚安",
+            "share": "三、二、一，发射！",
+            "pacifier": "乖乖睡，明早见！",
+            "baby": "一、二、三！跳！"
+        ]
+
+        XCTAssertEqual(CottageSample.collection.count, 8)
+        XCTAssertEqual(Set(CottageSample.collection.map(\.refrain)).count, 8)
+        for book in CottageSample.collection {
+            XCTAssertEqual(book.title, expectedTitles[book.id], book.id)
+            XCTAssertEqual(book.refrain, expectedRefrains[book.id], book.id)
+            XCTAssertFalse(book.refrain.isEmpty, book.id)
+            XCTAssertTrue(book.lines.joined().contains(book.refrain), "\(book.id) lines missing refrain")
+            XCTAssertTrue(book.hasPlayfulScript, book.id)
+        }
+    }
+
+    func testTripPersonalizationPronounsCoverPages5_7_9AndPreserveDadOnPage8() throws {
+        let trip = try XCTUnwrap(CottageSample.collection.first { $0.id == "trip" })
+        let girl = MoonLetter(look: CottageWardrobe(portrait: 1), nickname: "小糖", interests: [])
+        let personal = trip.personalized(girl)
+        XCTAssertTrue(personal.lines[4].contains("她摸摸耳朵"))
+        XCTAssertTrue(personal.lines[6].contains("快帮她按发送键"))
+        XCTAssertFalse(personal.lines[7].contains("她"))
+        XCTAssertTrue(personal.lines[7].contains("爸爸忽然摸摸发烫的耳朵笑出声"))
+        XCTAssertTrue(personal.lines[8].contains("她送去一个大飞吻"))
+        XCTAssertTrue(personal.question(6)?.contains("小糖") == true)
+    }
+
+    func testCompanionPersonalizationLinesAreDistinctAndAvoidPreachyCopy() {
+        let companions: [(id: String, name: String, signature: String)] = [
+            ("bird", "小黄鸟", "一、二、四"),
+            ("bear", "勇气小熊", "红领结"),
+            ("bunnyPal", "月光兔", "长耳朵"),
+            ("turtle", "小乌龟", "花朵壳")
+        ]
+        let banned = ["一声不响地陪在旁边", "提醒道：紧张的时候，可以握住爸爸的手"]
+
+        for book in CottageSample.collection {
+            var perCompanionJoined = Set<String>()
+            for companion in companions {
+                var look = CottageWardrobe(portrait: 0)
+                look.worn["伙伴"] = companion.id
+                let letter = MoonLetter(look: look, nickname: "豆豆", interests: [])
+                let copy = book.personalized(letter)
+                let companionText = copy.partnerPages.map { copy.lines[$0] }.joined()
+                XCTAssertTrue(companionText.contains(companion.name), "\(book.id)-\(companion.id)")
+                XCTAssertTrue(companionText.contains(companion.signature), "\(book.id)-\(companion.id)")
+                for phrase in banned {
+                    XCTAssertFalse(companionText.contains(phrase), "\(book.id)-\(companion.id) contains banned copy")
+                }
+                perCompanionJoined.insert(companionText)
+            }
+            XCTAssertEqual(perCompanionJoined.count, 4, book.id)
+        }
+    }
+
+    func testCloudOutlineAndStoryJobDecodeNewFieldsAndLegacyDefaults() throws {
+        // 1. Outline with top-level title & twistStyle
+        let outlineTopJSON = Data("""
+        {
+          "id": "plan-v2-1",
+          "title": "小嘴巴，今日关门！",
+          "twistStyle": "kid_boss",
+          "brief": {
+            "theme": "闭嘴不肯刷牙",
+            "language": "zh-Hans",
+            "pageCount": 8,
+            "title": "旧标题",
+            "twistStyle": "companion_oops"
+          },
+          "pages": ["第 1 页", "第 2 页"],
+          "edited": [false, false],
+          "state": "draft",
+          "parentHook": "让孩子当红绿灯总指挥。",
+          "refrain": "嘟嘟嘟，刷刷刷！"
+        }
+        """.utf8)
+        let outlineTop = try JSONDecoder().decode(ReadAlongOutline.self, from: outlineTopJSON)
+        XCTAssertEqual(outlineTop.title, "小嘴巴，今日关门！")
+        XCTAssertEqual(outlineTop.displayTitle, "小嘴巴，今日关门！")
+        XCTAssertEqual(outlineTop.twistStyle, "kid_boss")
+        XCTAssertEqual(outlineTop.resolvedTwistStyle, "kid_boss")
+
+        // 2. Outline falling back to brief.title & brief.twistStyle
+        let outlineBriefJSON = Data("""
+        {
+          "id": "plan-v2-2",
+          "brief": {
+            "theme": "抢玩具闹脾气",
+            "language": "zh-Hans",
+            "pageCount": 8,
+            "title": "纸箱飞船熄火啦！",
+            "twistStyle": "companion_oops"
+          },
+          "pages": ["第 1 页"],
+          "edited": [false],
+          "state": "draft"
+        }
+        """.utf8)
+        let outlineBrief = try JSONDecoder().decode(ReadAlongOutline.self, from: outlineBriefJSON)
+        XCTAssertNil(outlineBrief.title)
+        XCTAssertEqual(outlineBrief.displayTitle, "纸箱飞船熄火啦！")
+        XCTAssertEqual(outlineBrief.resolvedTwistStyle, "companion_oops")
+
+        // 3. StoryJob with top-level interactionCues & refrain
+        let storyTopJSON = Data("""
+        {
+          "id": "story-v2-1",
+          "state": "ready",
+          "title": "墙上长出歪耳朵！",
+          "brief": {
+            "theme": "关灯怕黑找妈",
+            "language": "zh-Hans",
+            "pageCount": 2,
+            "refrain": "旧口号",
+            "interactionCues": ["旧提示", ""]
+          },
+          "pages": ["第一页", "第二页"],
+          "art": [1, 2],
+          "interactionCues": ["拿小手电照照墙角！", ""],
+          "refrain": "小夜灯，站好岗！"
+        }
+        """.utf8)
+        let storyTop = try JSONDecoder().decode(ReadAlongStoryJob.self, from: storyTopJSON)
+        XCTAssertEqual(storyTop.resolvedRefrain, "小夜灯，站好岗！")
+        XCTAssertEqual(storyTop.resolvedInteractionCues, ["拿小手电照照墙角！", ""])
+
+        // 4. StoryJob falling back to brief & legacy StoryJob omitting both
+        let storyBriefJSON = Data("""
+        {
+          "id": "story-v2-2",
+          "state": "ready",
+          "title": "纸箱飞船熄火啦！",
+          "brief": {
+            "theme": "抢玩具闹脾气",
+            "language": "zh-Hans",
+            "pageCount": 2,
+            "refrain": "三、二、一，发射！",
+            "interactionCues": ["", "小裁判快吹哨！"]
+          },
+          "pages": ["第一页", "第二页"],
+          "art": [1, 2]
+        }
+        """.utf8)
+        let storyBrief = try JSONDecoder().decode(ReadAlongStoryJob.self, from: storyBriefJSON)
+        XCTAssertEqual(storyBrief.resolvedRefrain, "三、二、一，发射！")
+        XCTAssertEqual(storyBrief.resolvedInteractionCues, ["", "小裁判快吹哨！"])
+
+        let storyLegacyJSON = Data("""
+        {
+          "id": "story-legacy-1",
+          "state": "ready",
+          "title": "旧版故事",
+          "brief": {
+            "theme": "睡前故事",
+            "language": "zh-Hans",
+            "pageCount": 1
+          },
+          "pages": ["第一页"],
+          "art": [1]
+        }
+        """.utf8)
+        let storyLegacy = try JSONDecoder().decode(ReadAlongStoryJob.self, from: storyLegacyJSON)
+        XCTAssertNil(storyLegacy.resolvedRefrain)
+        XCTAssertNil(storyLegacy.resolvedInteractionCues)
+
+        // 5. StoryReadingGuide local persistence per book version
+        let prefs = ReadAlongLocalPreferences(profile: UUID())
+        defer { prefs.clear() }
+        let versionID = UUID()
+        let guide = StoryReadingGuide(refrain: storyTop.resolvedRefrain, interactionCues: storyTop.resolvedInteractionCues)
+        XCTAssertFalse(guide.isEmpty)
+        prefs.remember(guide, version: versionID)
+        let loaded = try XCTUnwrap(prefs.storyReadingGuide(for: versionID))
+        XCTAssertEqual(loaded, guide)
+        XCTAssertEqual(loaded.cue(for: 0), "拿小手电照照墙角！")
+        XCTAssertNil(loaded.cue(for: 1))
+        XCTAssertNil(loaded.cue(for: 99))
+        XCTAssertNil(prefs.storyReadingGuide(for: UUID()))
+
+        // 6. StoryPageSFXEngine procedural synthesis stays within 0.25-0.32s and gentle amplitude bounds
+        for kind in StoryPageSFXKind.allCases {
+            let samples = StoryPageSFXEngine.synthesizeSamples(for: kind, sampleRate: 44100, gain: 0.85)
+            let seconds = Double(samples.count) / 44100.0
+            XCTAssertTrue((0.25...0.32).contains(seconds), "\(kind.rawValue): \(seconds)")
+            XCTAssertTrue(samples.allSatisfy { $0.isFinite && abs($0) <= 0.25 }, kind.rawValue)
+            XCTAssertTrue(samples.contains { abs($0) > 0.005 }, kind.rawValue)
+        }
     }
 }
 

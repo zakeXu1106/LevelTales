@@ -33,6 +33,10 @@ struct ReadAlongStoryJob: Decodable, Identifiable {
         let episodeNo: Int?
         let moonEdition: Bool?
         let voiceRevisionId: String?
+        let title: String?
+        let twistStyle: String?
+        let refrain: String?
+        let interactionCues: [String]?
     }
 
     struct SegmentProgress: Decodable {
@@ -73,8 +77,29 @@ struct ReadAlongStoryJob: Decodable, Identifiable {
     let redrawsRemaining: Int?
     let segmentProgress: SegmentProgress?
     let segmentClips: [SegmentClip]?
+    let interactionCues: [String]?
+    let refrain: String?
 
     var running: Bool { ["queued_text", "writing", "queued_art", "drawing", "preparing_audio", "audio"].contains(state) }
+
+    var resolvedRefrain: String? {
+        for candidate in [refrain, brief.refrain] {
+            if let value = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
+    var resolvedInteractionCues: [String]? {
+        for candidate in [interactionCues, brief.interactionCues] {
+            if let list = candidate,
+               list.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                return list
+            }
+        }
+        return nil
+    }
 }
 
 struct ReadAlongOutline: Decodable, Identifiable, Sendable {
@@ -86,10 +111,30 @@ struct ReadAlongOutline: Decodable, Identifiable, Sendable {
     let error: String?
     let storyId: String?
     let history: [[String]]?
+    let title: String?
+    let twistStyle: String?
     let parentHook: String?
     let refrain: String?
 
     var running: Bool { ["queued", "running"].contains(state) }
+
+    var displayTitle: String {
+        for candidate in [title, brief.title] {
+            if let value = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+                return value
+            }
+        }
+        return brief.theme
+    }
+
+    var resolvedTwistStyle: String? {
+        for candidate in [twistStyle, brief.twistStyle] {
+            if let value = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
 }
 
 private struct ReadAlongSegmentJob: Decodable {
@@ -160,6 +205,7 @@ struct ReadAlongStudioView: View {
     @State private var allowance: ReadAlongAllowance?
     @State private var storyLook = CottageWardrobe()
     @State private var portraitID: String?
+    @State private var twistStyle: String?
     private static let route = "/read-along/stories"
     private static let planRoute = "/read-along/plans"
 
@@ -269,6 +315,7 @@ struct ReadAlongStudioView: View {
             edited = []
             theme = ""
             portraitID = nil
+            twistStyle = nil
             character = ""
             interests = []
             storyLook = CottageWardrobe()
@@ -327,7 +374,7 @@ struct ReadAlongStudioView: View {
                                 let hero = outlineHeroName(entry)
                                 let mismatch = portraitID == nil && (entry.brief.portraitID != nil || (entry.brief.portrait != nil && entry.brief.portrait != storyLook.portrait))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.state == "discarded" ? "\(entry.brief.theme)（已归档）" : entry.brief.theme)
+                                    Text(entry.state == "discarded" ? "\(entry.displayTitle)（已归档）" : entry.displayTitle)
                                     if let hero {
                                         Text(mismatch ? "原主角：\(hero)（与当前小屋主角不同）" : "主角：\(hero)")
                                             .font(.caption).foregroundStyle(.secondary)
@@ -365,10 +412,20 @@ struct ReadAlongStudioView: View {
         return nil
     }
 
+    private struct TwistBranch: Identifiable {
+        let id: String
+        let label: String
+    }
+
+    private static let twistBranches: [TwistBranch] = [
+        TwistBranch(id: "companion_oops", label: "🎭 让伙伴出个滑稽乌龙"),
+        TwistBranch(id: "kid_boss", label: "🚦 让宝贝反过来当指挥")
+    ]
+
     private func outlineScreen(_ entry: ReadAlongOutline) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(entry.brief.theme).font(.title2.bold())
+                Text(entry.displayTitle).font(.title2.bold())
                 StoryHookHighlightCard(parentHook: entry.parentHook, refrain: entry.refrain)
                 if entry.brief.moonEdition == true {
                     Text("\(entry.brief.pageCount) 页定稿 · 使用 \(FamilyLength.units(entry.brief.pageCount)) 个名额。先审首图，再制作其余插画。制作完成后整本确认一次。")
@@ -385,8 +442,47 @@ struct ReadAlongStudioView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if entry.state == "draft" && entry.brief.moonEdition != true {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("给故事加一点反转（可选）")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                        let activeStyle = twistStyle ?? entry.resolvedTwistStyle
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Self.twistBranches) { branch in
+                                    let selected = activeStyle == branch.id
+                                    Button {
+                                        let next = selected ? nil : branch.id
+                                        twistStyle = next
+                                        run {
+                                            showOutline(try await sendPlan("/" + entry.id + "/regenerate", [
+                                                "pages": outlinePages,
+                                                "twistStyle": next ?? ""
+                                            ]))
+                                        }
+                                    } label: {
+                                        Text(branch.label)
+                                            .font(.subheadline.weight(.semibold))
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .foregroundStyle(selected ? Color.white : SproutTheme.day.ink)
+                                            .background(selected ? SproutTheme.day.accent : SproutTheme.day.secondarySurface, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(operation != nil)
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
+                                }
+                            }
+                        }
+                    }
                     Button("换一个故事创意 · 免费") {
-                        run { showOutline(try await sendPlan("/" + entry.id + "/regenerate", ["pages": outlinePages])) }
+                        let style = twistStyle ?? entry.resolvedTwistStyle ?? ""
+                        run {
+                            showOutline(try await sendPlan("/" + entry.id + "/regenerate", [
+                                "pages": outlinePages,
+                                "twistStyle": style
+                            ]))
+                        }
                     }.disabled(operation != nil)
                 }
                 if !entry.running, let history = entry.history, !history.isEmpty {
@@ -495,11 +591,13 @@ struct ReadAlongStudioView: View {
         plan = entry
         outlinePages = entry.pages
         editingPage = nil
+        twistStyle = entry.resolvedTwistStyle
     }
 
     private func closeOutline() {
         plan = nil
         outlinePages = []
+        twistStyle = nil
         request = UUID()
     }
 
@@ -714,6 +812,7 @@ struct ReadAlongStudioView: View {
                     }
                     if let portraitID { input["portraitID"] = portraitID }
                     if !narrator.isEmpty { input["voiceRevisionId"] = narrator }
+                    if !moonProject, let style = twistStyle, !style.isEmpty { input["twistStyle"] = style }
                     showOutline(try await sendPlan("", input))
                 }
             }
@@ -911,6 +1010,14 @@ struct ReadAlongStudioView: View {
         artChoice(story, page: page)
         if story.pages.indices.contains(page - 1) {
             Text(story.pages[page - 1])
+            if let cues = story.resolvedInteractionCues, cues.indices.contains(page - 1) {
+                let cue = cues[page - 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cue.isEmpty {
+                    Label(cue, systemImage: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if !narrator.isEmpty && allowance?.paid == true {
                 revoiceMenu(story, page: page)
             }
@@ -1336,8 +1443,16 @@ struct ReadAlongStudioView: View {
                                   minAgeMonths: ages.0, maxAgeMonths: ages.1, pages: story.pages,
                                   topic: ReadAlongTopic(category: story.brief.theme), cloudOwner: owner,
                                   seriesId: story.brief.seriesId, episodeNo: story.brief.episodeNo)
+        let localPrefs = ReadAlongLocalPreferences(profile: profile)
         if let look = story.brief.snapshot {
-            ReadAlongLocalPreferences(profile: profile).remember(look, version: version)
+            localPrefs.remember(look, version: version)
+        }
+        let readingGuide = StoryReadingGuide(
+            refrain: fresh.resolvedRefrain ?? story.resolvedRefrain,
+            interactionCues: fresh.resolvedInteractionCues ?? story.resolvedInteractionCues
+        )
+        if !readingGuide.isEmpty {
+            localPrefs.remember(readingGuide, version: version)
         }
         client.bindReadAlongVersion(book: book, version: version, contentHash: hash)
         savedVersion = version
@@ -1801,6 +1916,16 @@ struct FamilyStoryShelf: View {
                             Button { sample = book } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     sampleArt(book.cover)
+                                        .overlay(alignment: .topTrailing) {
+                                            Text("✨ \(book.featuredHeroName)出演")
+                                                .font(.caption2.bold())
+                                                .foregroundStyle(SproutTheme.day.ink)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, 7)
+                                                .padding(.vertical, 3)
+                                                .background(SproutTheme.day.card.opacity(0.9), in: Capsule())
+                                                .padding(6)
+                                        }
                                     HStack(spacing: 6) {
                                         Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
                                         Spacer(minLength: 0)
@@ -2160,6 +2285,148 @@ final class BedtimeAmbienceEngine: ObservableObject {
     }
 }
 
+enum StoryPageSFXKind: String, CaseIterable, Sendable {
+    case chime
+    case whoosh
+    case pop
+}
+
+/// Zero-bundle-size procedural theater SFX synthesizer (.chime / .whoosh / .pop, 0.26–0.30 s)
+/// kept at gentle low volume and degrading silently on any audio engine failure.
+@MainActor
+final class StoryPageSFXEngine {
+    typealias Kind = StoryPageSFXKind
+
+    private var engine: AVAudioEngine?
+    private var playerNode: AVAudioPlayerNode?
+    private let sampleRate: Double = 44100
+
+    nonisolated static func synthesizeSamples(for kind: StoryPageSFXKind, sampleRate: Double = 44100, gain: Float = 1.0) -> [Float] {
+        let rate = max(8000, sampleRate)
+        let clampedGain = max(0, min(1, gain))
+        let duration: Double
+        switch kind {
+        case .chime: duration = 0.30
+        case .whoosh: duration = 0.30
+        case .pop: duration = 0.26
+        }
+        let count = Int((duration * rate).rounded())
+        guard count > 0 else { return [] }
+        var samples = [Float](repeating: 0, count: count)
+        let twoPi = Float.pi * 2
+        let invRate = Float(1.0 / rate)
+
+        switch kind {
+        case .chime:
+            let attackFrames = max(1, Int(rate * 0.010))
+            let f1: Float = 1046.50
+            let f2: Float = 1318.51
+            var p1: Float = 0
+            var p2: Float = 0
+            for i in 0..<count {
+                let t = Float(i) * invRate
+                let attack = i < attackFrames ? Float(i) / Float(attackFrames) : 1.0
+                let decay = expf(-t * 11.5)
+                let env = attack * decay
+                p1 += twoPi * f1 * invRate
+                p2 += twoPi * f2 * invRate
+                if p1 >= twoPi { p1 -= twoPi }
+                if p2 >= twoPi { p2 -= twoPi }
+                let secondNote: Float = t > 0.055 ? 0.55 * sinf(p2) : 0
+                let raw = (0.72 * sinf(p1) + secondNote) * env * 0.14 * clampedGain
+                samples[i] = max(-0.25, min(0.25, raw))
+            }
+
+        case .whoosh:
+            var rng: UInt64 = 0x9e3779b97f4a7c15
+            var lp1: Float = 0
+            var lp2: Float = 0
+            for i in 0..<count {
+                let progress = Float(i) / Float(max(1, count - 1))
+                let env = sinf(Float.pi * progress)
+                var x = rng
+                x ^= x << 13
+                x ^= x >> 7
+                x ^= x << 17
+                rng = x
+                let noise = (Float(x & 0x00ff_ffff) / Float(0x0080_0000)) - 1.0
+                let alpha: Float = 0.03 + 0.09 * env
+                lp1 += alpha * (noise - lp1)
+                lp2 += (alpha * 0.8) * (lp1 - lp2)
+                let raw = lp2 * env * 0.42 * clampedGain
+                samples[i] = max(-0.20, min(0.20, raw))
+            }
+
+        case .pop:
+            let attackFrames = max(1, Int(rate * 0.008))
+            var phase: Float = 0
+            for i in 0..<count {
+                let t = Float(i) * invRate
+                let progress = Float(i) / Float(max(1, count - 1))
+                let attack = i < attackFrames ? Float(i) / Float(attackFrames) : 1.0
+                let decay = expf(-t * 15.0)
+                let freq: Float = 260 + 520 * powf(progress, 0.7)
+                phase += twoPi * freq * invRate
+                if phase >= twoPi { phase -= twoPi }
+                let raw = sinf(phase) * attack * decay * 0.15 * clampedGain
+                samples[i] = max(-0.25, min(0.25, raw))
+            }
+        }
+        return samples
+    }
+
+    func play(_ kind: Kind, quiet: Bool = false) {
+        let gain: Float = quiet ? 0.35 : 0.85
+        let samples = Self.synthesizeSamples(for: kind, sampleRate: sampleRate, gain: gain)
+        guard !samples.isEmpty,
+              let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+        else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        if let channel = buffer.floatChannelData?[0] {
+            for i in 0..<samples.count { channel[i] = samples[i] }
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio)
+            try session.setActive(true)
+            let node = try prepareNodeIfNeeded(format: format)
+            node.stop()
+            node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+            node.play()
+        } catch {
+            stop()
+        }
+    }
+
+    func stop() {
+        playerNode?.stop()
+        if let engine {
+            engine.stop()
+            if let playerNode { engine.detach(playerNode) }
+            engine.reset()
+        }
+        playerNode = nil
+        engine = nil
+    }
+
+    private func prepareNodeIfNeeded(format: AVAudioFormat) throws -> AVAudioPlayerNode {
+        if let engine, let playerNode, engine.isRunning {
+            return playerNode
+        }
+        stop()
+        let newEngine = AVAudioEngine()
+        let node = AVAudioPlayerNode()
+        newEngine.attach(node)
+        newEngine.connect(node, to: newEngine.mainMixerNode, format: format)
+        newEngine.prepare()
+        try newEngine.start()
+        engine = newEngine
+        playerNode = node
+        return node
+    }
+}
+
 private struct SampleIllustrationView: View {
     let path: String
     let animate: Bool
@@ -2365,8 +2632,10 @@ struct SampleReader: View {
     @State private var paused = false
     @State private var errorText: String?
     @State private var finished = false
-    @State private var interactive = false
+    @State private var pauseOnQuestion = false
     @State private var waiting = false
+    @State private var sfxEngine = StoryPageSFXEngine()
+    @State private var lastSfxPage: Int? = nil
     @State private var readingMode: SampleReadingMode = .listen
     @State private var nightMode = SampleReaderDefaults.isDefaultNightReading()
     @State private var gentleMotionEnabled = true
@@ -2384,11 +2653,27 @@ struct SampleReader: View {
     }
     private var inviteCountPage: Int { max(0, book.lines.count - 2) }
 
+    private var pageSFXKind: StoryPageSFXEngine.Kind {
+        switch book.originalID {
+        case "brush", "school", "pacifier": return .pop
+        case "shot", "trip", "share": return .whoosh
+        default: return .chime
+        }
+    }
+
     private var pageText: String {
         guard book.lines.indices.contains(page) else { return "" }
         let line = book.lines[page]
         guard readingMode == .parentRead else { return line }
         return line.replacingOccurrences(of: "”“", with: "”\n“")
+    }
+
+    private var showsStarLine: Bool {
+        guard readingMode == .parentRead, !book.refrain.isEmpty else { return false }
+        if book.hasTenMinutes && page == inviteCountPage { return true }
+        if pageText.contains(book.refrain) { return true }
+        let core = book.refrain.trimmingCharacters(in: CharacterSet(charactersIn: "！!。，,？?—"))
+        return !core.isEmpty && pageText.contains(core)
     }
 
     @ViewBuilder private var starBanner: some View {
@@ -2456,14 +2741,38 @@ struct SampleReader: View {
                               systemImage: "person.2.fill")
                             .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
                     }
+                    if showsStarLine {
+                        Text("🌟 宝贝接话 · \(book.refrain)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(SproutTheme.hex(0x28251C))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(activeTheme.homeAction, in: Capsule())
+                            .accessibilityLabel("宝贝接话，\(book.refrain)")
+                    }
                     if book.lines.indices.contains(page) {
                         Text(pageText)
                             .font(readingMode == .parentRead ? .title2.weight(.medium) : .title3)
                             .lineSpacing(readingMode == .parentRead ? 9 : 6)
                     }
-                    if interactive, let question = book.question(page, mode: readingMode) {
-                        Label(question, systemImage: "bubble.left.and.bubble.right.fill")
-                            .padding(12).modifier(SproutCard())
+                    if let question = book.question(page, mode: readingMode) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("翻页小魔法", systemImage: "sparkles")
+                                .font(.caption.bold())
+                                .foregroundStyle(activeTheme.accent)
+                            Text(question)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(activeTheme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(activeTheme.cream.opacity(nightMode ? 0.16 : 0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(activeTheme.accent.opacity(0.28))
+                        )
+                        .accessibilityElement(children: .combine)
                     }
                     if readingMode != .parentRead {
                         Picker("本书语速", selection: $tellingStyle) {
@@ -2479,7 +2788,7 @@ struct SampleReader: View {
             if isLastPage && reward != nil && !isPlaying {
                 starBanner
             } else {
-                Toggle("亲子共读 · 提问时停一停", isOn: $interactive).font(.footnote)
+                Toggle("提问页自动停一停", isOn: $pauseOnQuestion).font(.footnote)
             }
             bottomBar
         }
@@ -2531,6 +2840,10 @@ struct SampleReader: View {
         .onChange(of: store?.family?.profileID) { dismiss() }
         .onChange(of: page) {
             if !finished { savePage(qualified: false) }
+            if readingMode != .parentRead, book.question(page, mode: readingMode) != nil, lastSfxPage != page {
+                lastSfxPage = page
+                sfxEngine.play(pageSFXKind, quiet: nightMode)
+            }
         }
         .task(id: "\(page)-\(readingMode.rawValue)-\(scenePhase)") {
             guard readingMode == .parentRead, scenePhase == .active else { return }
@@ -2551,11 +2864,13 @@ struct SampleReader: View {
                     stopNarration()
                 }
                 ambienceEngine.stop()
+                sfxEngine.stop()
             }
         }
         .onDisappear {
             stopNarration()
             ambienceEngine.stop()
+            sfxEngine.stop()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
@@ -2565,6 +2880,7 @@ struct SampleReader: View {
             Button("关闭") {
                 stopNarration()
                 ambienceEngine.stop()
+                sfxEngine.stop()
                 dismiss()
             }.frame(minHeight: 44)
             Spacer()
@@ -2727,6 +3043,7 @@ struct SampleReader: View {
                 Button {
                     stopNarration()
                     ambienceEngine.stop()
+                    sfxEngine.stop()
                     dismiss()
                     onCreateSameTopic(book.id)
                 } label: {
@@ -2794,6 +3111,7 @@ struct SampleReader: View {
         if offersOurTime {
             Button {
                 ambienceEngine.stop()
+                sfxEngine.stop()
                 showingOurTime = true
             } label: {
                 Label("开启我们的十分钟", systemImage: "hourglass")
@@ -2858,6 +3176,7 @@ struct SampleReader: View {
 
     private func replayFromStart() {
         playedOpening = false
+        lastSfxPage = nil
         ambienceEngine.cancelSleepTailKeepPlaying()
         if readingMode == .parentRead { readingMode = .listen }
         page = 0
@@ -2919,6 +3238,10 @@ struct SampleReader: View {
         guard readingMode != .parentRead else { return }
         started = true
         stopNarration()
+        if !single, page == 0, lastSfxPage != 0 {
+            lastSfxPage = 0
+            sfxEngine.play(.chime, quiet: nightMode)
+        }
         playback = Task { @MainActor in
             defer {
                 if !Task.isCancelled {
@@ -2951,7 +3274,7 @@ struct SampleReader: View {
                         await handleStoryFinished()
                         return
                     }
-                    if interactive && book.question(page, mode: readingMode) != nil { waiting = true; return }
+                    if pauseOnQuestion && book.question(page, mode: readingMode) != nil { waiting = true; return }
                     // Leave space for the child to call out “三” before turning the page.
                     let inviteCount = book.hasTenMinutes && page == inviteCountPage
                     try await Task.sleep(for: .milliseconds(inviteCount ? 2200 : 550))

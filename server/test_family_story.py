@@ -338,20 +338,20 @@ class FamilyTests(TestCase):
         pages = family_story.moon_pages(brief)
         self.assertEqual(len(family_story.MOON_BOARD), 10)
         self.assertEqual(len(pages), 10)
-        for page in (5, 9):
+        for page in (5, 7, 9):
             self.assertIn("她", pages[page - 1])
             self.assertNotIn("他", pages[page - 1])
-        self.assertIn("画只新月亮", pages[6])
-        self.assertIn("他摸摸耳朵", pages[7])
+        self.assertIn("金月亮", pages[6])
+        self.assertIn("收到加急晚安", pages[7])
         self.assertNotIn("她", pages[7])
-        self.assertIn("早安，爸爸", pages[9])
+        self.assertIn("早安，我的大树爸爸", pages[9])
         self.assertNotIn("芽芽", "".join(pages))
         self.assertNotIn("小嫩芽", "".join(pages))
         self.assertIn("Exact reference", family_story.appearance(brief)["attire"])
         boy_pages = family_story.moon_pages(dict(brief, portrait=2))
         self.assertIn("他摸摸耳朵", boy_pages[4])
-        self.assertIn("他摸摸耳朵", boy_pages[7])
-        self.assertIn("他朝窗外", boy_pages[8])
+        self.assertIn("快帮他按发送键", boy_pages[6])
+        self.assertIn("他送去一个大飞吻", boy_pages[8])
         for page in range(1, 11):
             scene = json.loads(family_story.scene(brief, page, pages))
             expected_plush = "required" if page in (1, 3, 5, 7, 10) else "none"
@@ -800,7 +800,8 @@ class StoryEngineUpgradeTests(TestCase):
                     sys_prompt = body["messages"][0]["content"]
                     self.assertIn(marker, sys_prompt)
                     self.assertIn("刷呀刷，转个圈", sys_prompt)
-                    self.assertIn("两只脚吵了一架", sys_prompt)
+                    self.assertIn("左脚要进幼儿园", sys_prompt)
+                    self.assertIn("cardboard rocket", sys_prompt)
                     self.assertIn("visualAction", sys_prompt)
                     self.assertIn("interactionCue", sys_prompt)
                     self.assertIn("10-20", sys_prompt)
@@ -1141,3 +1142,122 @@ class StoryEngineUpgradeTests(TestCase):
             self.assertEqual(published["state"], "ready")
             snap = credits.snapshot(self.db, self.family)
             self.assertEqual((snap["storiesUsed"], snap["storiesReserved"]), (expected_used, 0))
+
+    def test_v2_stories_and_ideas_non_preachy_titles_and_full_page_counts(self):
+        expected_pairs = {
+            "school": ("入园舍不得分", "口袋里的三个抱抱"),
+            "brush": ("闭嘴不肯刷牙", "小嘴巴，今日关门！"),
+            "sleep": ("关灯怕黑找妈", "墙上长出歪耳朵！"),
+            "shot": ("打针紧张发抖", "十斤重的小熊去打针"),
+            "trip": ("爸爸出差想家", "爸爸把晚安藏在月亮里"),
+            "share": ("抢玩具闹脾气", "纸箱飞船熄火啦！"),
+            "pacifier": ("睡前想念奶嘴", "嘘！小黄盒里谁在打呼噜？"),
+            "baby": ("有了二宝争宠", "不许跑，小沙漏！"),
+        }
+        banned_preachy = (
+            "第一次上幼儿园", "爱上刷牙", "自己睡觉", "勇敢打针",
+            "学会分享", "戒掉奶嘴", "迎接弟弟妹妹", "小火车下一站轮到谁", "奶嘴的小床",
+        )
+        stories_raw = json.loads((family_story.ROOT / "stories.json").read_text())
+        ideas_raw = json.loads((family_story.ROOT / "ideas.json").read_text())
+        self.assertEqual(len(stories_raw), 8)
+        self.assertEqual(len(ideas_raw), 16)
+        for item in stories_raw:
+            self.assertEqual((item["title"], item["zh"]), expected_pairs[item["id"]])
+            for field in ("chinese", "english", "extraChinese", "extraEnglish"):
+                self.assertEqual(len(item[field]), 8)
+        for item in ideas_raw:
+            self.assertEqual(item["title"], expected_pairs[item["id"]][0])
+            self.assertTrue(item["zh"] and item["en"])
+            for field in ("chinese", "english", "extraChinese", "extraEnglish"):
+                self.assertEqual(len(item[field]), 8)
+        combined_titles = " ".join(it["title"] + " " + it["zh"] for it in stories_raw + ideas_raw)
+        for old_title in banned_preachy:
+            self.assertNotIn(old_title, combined_titles)
+        # Share idea #1 aligns with cardboard rocket suspense rather than old train sharing.
+        self.assertIn("飞船", family_story.IDEAS["share"][0]["zh"])
+        self.assertIn("飞船", family_story.IDEAS["share"][1]["zh"])
+        self.assertIn("纸箱飞船", family_story.SCENE_HOOKS["share"]["parentHookZh"])
+        self.assertIn("沙漏", family_story.SCENE_HOOKS["baby"]["parentHookZh"])
+
+        # All 8 scenes x 5 page counts x bilingual pass validation and weave companion catchphrases on motif > 0.
+        for key in family_story.SCENES:
+            for lang in ("zh-Hans", "en"):
+                for count in (6, 8, 10, 12, 16):
+                    brief = family_story.configure(
+                        dict(pageCount=count, language=lang, ageBand="0-23",
+                             character="Alex" if lang == "en" else "小芽", motif=2),
+                        dict(template=key, portrait=0, idea=1, companion="bird", interests=["恐龙"]),
+                    )
+                    pages = family_story.outline(brief)
+                    self.assertEqual(len(pages), count)
+                    self.assertEqual(pages.title, family_story.selected_idea(brief)["en" if lang == "en" else "zh"])
+                    stories._plan_pages({"pages": pages}, brief)
+                    stories._validate_text(pages, brief, pages.title)
+                    catch = family_story.COMPANIONS["bird"]["catchphraseEn" if lang == "en" else "catchphraseZh"]
+                    self.assertIn(catch, pages[0])
+                    self.assertNotIn("安静陪在旁边", "\n".join(pages))
+
+    def test_v2_few_shot_and_dramatic_prompt_rules_and_twist_styles(self):
+        few_shot = story_provider.PLAYFUL_FEW_SHOT
+        self.assertNotIn("今天，", few_shot)
+        self.assertNotIn("今天……", few_shot)
+        self.assertNotIn("Today,", few_shot)
+        self.assertIn("Chinese Excerpt A", few_shot)
+        self.assertIn("Chinese Excerpt B", few_shot)
+        self.assertIn("English Excerpt C", few_shot)
+        self.assertIn("屏幕外的小朋友", few_shot)
+        self.assertIn("Psst—hey you!", few_shot)
+        self.assertIn("Page-Turn Magic", few_shot)
+
+        age_24 = story_provider.AGE_STYLE_MATRIX["24-47"]
+        self.assertIn("fourth wall", age_24.lower())
+        self.assertIn("faux pas", age_24.lower())
+        self.assertIn("Action -> Page-Turn Payoff", age_24)
+        for band in ("48-71", "72+"):
+            self.assertIn("Rule of 3", story_provider.AGE_STYLE_MATRIX[band])
+
+        for cls in (story_provider.DashScopeStoryProvider, story_provider.GPTStoryProvider):
+            engine = cls("unused")
+            for twist, marker in (
+                ("companion_oops", "Twist Style (companion_oops)"),
+                ("kid_boss", "Twist Style (kid_boss)"),
+                ("", ""),
+            ):
+                brief = family_story.configure(
+                    dict(pageCount=8, language="zh-Hans", ageBand="48-71"),
+                    dict(template="share", portrait=0, idea=0, companion="turtle"),
+                )
+                if twist:
+                    brief["twistStyle"] = twist
+                fake_outline = json.dumps({"choices": [{"message": {"content": json.dumps({
+                    "title": "纸箱飞船熄火啦！", "pages": ["第一页。"] * 8,
+                }, ensure_ascii=False)}}]})
+                with patch.object(engine, "_request", return_value=fake_outline) as req:
+                    engine.outline(brief)
+                    sys_prompt = req.call_args.kwargs["body"]["messages"][0]["content"]
+                    self.assertIn("Action -> Page-Turn Payoff", sys_prompt)
+                    self.assertIn("禁止一劝就秒乖", sys_prompt)
+                    self.assertIn("Rule of 3", sys_prompt)
+                    if marker:
+                        self.assertIn(marker, sys_prompt)
+                    else:
+                        self.assertNotIn("Twist Style (", sys_prompt)
+
+                fake_book = json.dumps({"choices": [{"message": {"content": json.dumps({
+                    "title": "纸箱飞船熄火啦！", "anchor": "小芽", "pages": ["第一页。"] * 8,
+                }, ensure_ascii=False)}}]})
+                with patch.object(engine, "_request", return_value=fake_book) as req:
+                    engine.write(dict(brief, title="纸箱飞船熄火啦！"))
+                    body = req.call_args.kwargs["body"]
+                    sys_prompt = body["messages"][0]["content"]
+                    user_data = json.loads(body["messages"][1]["content"])
+                    self.assertIn("Action -> Page-Turn Payoff", sys_prompt)
+                    self.assertIn("禁止一劝就秒乖", sys_prompt)
+                    self.assertEqual(user_data.get("title"), "纸箱飞船熄火啦！")
+                    if marker:
+                        self.assertIn(marker, sys_prompt)
+                        self.assertEqual(user_data.get("twistStyle"), twist)
+                    else:
+                        self.assertNotIn("Twist Style (", sys_prompt)
+                        self.assertNotIn("twistStyle", user_data)

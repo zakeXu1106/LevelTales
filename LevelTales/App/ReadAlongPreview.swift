@@ -214,52 +214,52 @@ struct PreviewStory {
         switch scenarioID {
         case "brush":
             return english
-                ? ("Turns brushing into a bubble-train ride where your child picks the first stop.",
-                   "Choo-choo! Bubble train, open wide!")
-                : ("把刷牙变成开泡泡火车，孩子自己选第一站，主动张嘴不再躲。",
-                   "呜呜呜，泡泡火车进站啦！")
+                ? ("Turns a tight-lipped brushing standoff into a bubble-train game where your child plays traffic-light boss for the back teeth.",
+                   "Toot-toot, swish-swish! Red light stop, green light go!")
+                : ("用“小嘴巴今日关门”接住不肯刷牙，让孩子当红绿灯总指挥开泡泡火车，轻松刷净最里面大牙。",
+                   "嘟嘟嘟，刷刷刷！红灯停，绿灯冲！")
         case "school":
             return english
-                ? ("Tucks three secret hugs into a pocket so goodbye feels warm and safe.",
-                   "Pat my pocket—hugs stay with me!")
-                : ("口袋里装满三个秘密抱抱，把分离焦虑化成孩子摸得着的安全感。",
-                   "摸摸口袋，抱抱一直在！")
+                ? ("Meets drop-off jitters with arguing feet and three secret pocket hugs; kids love patting their pocket with a loud poof.",
+                   "Pat the pocket—poof! A big hug pops out!")
+                : ("从左右脚吵架接住入园舍不得，往橡果口袋吹进三个暖抱抱，按一下噗一声把安全感带进教室。",
+                   "一按口袋，噗——抱抱变大啦！")
         case "sleep":
             return english
-                ? ("Befriends bedtime shadows with the nightlight, turning dark rooms cozy and calm.",
-                   "Nightlight on, sweet dreams knock!")
-                : ("和小夜灯一起认识房间里的影子，把怕黑的夜晚变成安心的巡逻。",
-                   "小夜灯亮着，好梦来敲门！")
+                ? ("Turns spooky crooked wall ears into a flashlight hunt for bunny slippers, then sets the night light on guard for calm sleep.",
+                   "Night light on guard—where did those crooked ears hide?")
+                : ("把关灯后墙上的歪耳朵怪影变成手电筒抓兔拖鞋破案游戏，再请小夜灯站好岗，笑完就能安心自己睡。",
+                   "小夜灯，站好岗！歪耳朵躲哪儿啦？")
         case "shot":
             return english
-                ? ("Validates tears and nerves while counting to three at your child's own brave pace.",
-                   "One, two, three—deep breath, I can!")
-                : ("接纳害怕也允许掉眼泪，陪孩子数到三，用自己的节奏完成勇敢。",
-                   "一二三，深呼吸，我可以！")
+                ? ("Skips 'don't cry' talks with a ten-pound plush bear clinic, then blows the plump window cloud away with slow breaths.",
+                   "Scared bears win stars—whoosh, fly away, plump cloud!")
+                : ("不催孩子别哭，先让十斤重的小熊开诊所，再深吸气吹飞窗外胖云朵，笑着陪孩子扛过那一秒。",
+                   "害怕也能得星星，呼——飞走吧，胖云朵！")
         case "trip":
             return english
-                ? ("Hides Dad's goodnight inside the moon so love still arrives from far away.",
-                   "Moon up high, goodnight flies by!")
-                : ("把思念藏进抬头就能看见的月亮里，爸爸不在身边也能每晚说晚安。",
-                   "月亮亮晶晶，晚安送给你！")
+                ? ("Opens with hiding Dad's slipper so he can't leave, then turns longing into a moon-pocket ear-touch code kids love.",
+                   "Touch a little ear—the moon sends good night!")
+                : ("从扣下一只拖鞋的真实小抗拒开场，把晚安藏进月亮口袋和摸耳朵暗号，乌云挡住也能发信号。",
+                   "摸摸耳朵，收晚安！")
         case "share":
             return english
-                ? ("Shifts a tug-of-war into a two-pilot spaceship so sharing feels genuinely fun.",
-                   "You steer, I boost—up we go!")
-                : ("从抢方向盘到一起开双人飞船，让孩子在合作里尝到分享的甜头。",
-                   "你掌舵，我点火，一起飞！")
+                ? ("Skips forced sharing by stalling the tugged cardboard rocket until both kids trade captain and co-pilot turns every three stars.",
+                   "Three, two, one, blast off—swap captains after three stars!")
+                : ("不硬劝快分享，让抢坏的纸箱飞船原地熄火，用“闯过三颗星换船长”让孩子主动邀伙伴领航。",
+                   "三、二、一，发射！满三颗，换船长啦！")
         case "pacifier":
             return english
-                ? ("Replaces a sudden goodbye with a gentle bedtime ritual that tucks the pacifier in.",
-                   "Pacifier tucked in, cozy dreams begin!")
-                : ("不硬抢、不催促，用帮奶嘴盖被子的晚安仪式，温柔完成成长告别。",
-                   "奶嘴盖好被，宝贝自己睡！")
+                ? ("Avoids grabbing Binky away by listening for tiny snores inside the little yellow box, soothing empty hands with a cozy cuddle.",
+                   "Shh—tiny snores in the yellow box, cuddle time for us.")
+                : ("不硬抢安抚奶嘴，请孩子凑近听小黄盒里谁在打呼噜，用温暖抱抱和歌声温柔接住空落落的小手。",
+                   "嘘——乖乖睡，明早见！")
         case "baby":
             return english
-                ? ("Flips a ten-minute hourglass to reassure your older child their special love never shrinks.",
-                   "Sand falls slow, our love stays whole!")
-                : ("沙漏一翻就是专属亲子十分钟，让大宝确信有了小宝宝爱也没变少。",
-                   "沙漏转一圈，爱不减一分！")
+                ? ("Honors an older sibling's frustration when Baby cries, letting your child lay the ten-minute hourglass flat to protect Mom time.",
+                   "One, two, three—jump! Freeze, little hourglass!")
+                : ("直面二宝哭闹打断的委屈，让孩子把十分钟小沙漏横着放倒按住时间，赢回只属于妈妈和老大的专属时光。",
+                   "一、二、三！跳！沙漏不许跑！")
         default:
             return english
                 ? ("Turns tonight's big feelings into a gentle adventure your child can navigate with you.",
@@ -875,7 +875,9 @@ struct PreviewStoryStudio: View {
                                       language: source.language, minAgeMonths: source.ageBand == "0–3" ? 0 : 36,
                                       maxAgeMonths: source.ageBand == "0–3" ? 35 : 71, pages: text,
                                       topic: ReadAlongTopic(category: source.category), seriesId: source.seriesId, episodeNo: source.episodeNo)
-            ReadAlongLocalPreferences(profile: profile).remember(dressed, version: scope.version)
+            let prefs = ReadAlongLocalPreferences(profile: profile)
+            prefs.remember(dressed, version: scope.version)
+            prefs.remember(StoryReadingGuide(refrain: draft.refrain, interactionCues: nil), version: scope.version)
             voices.select(narrator, for: scope.version)
             message = nil
             published = scope.version

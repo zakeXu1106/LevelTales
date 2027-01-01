@@ -456,14 +456,23 @@ struct ReadAlongHome<Parent: View>: View {
                                         Image(uiImage: image).resizable().scaledToFill()
                                     }
                                 }.clipped()
-                            VStack(spacing: 2) {
-                                Text(book.guide.situation).font(.subheadline.bold())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(book.guide.situation)
+                                    .font(.caption.bold())
+                                    .foregroundStyle(accent)
+                                    .lineLimit(1)
+                                Text(book.title)
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(ink)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
                                 Text("\(book.lines.count) 页 · \(book.featuredTime)")
                                     .font(.caption2)
                                     .foregroundStyle(muted)
+                                    .lineLimit(1)
                             }
-                            .padding(.horizontal, 6).padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
                         }.background(.white).clipShape(shape)
                         .overlay(shape.strokeBorder(selected ? accent : Color.clear, lineWidth: 3))
                         .overlay(alignment: .topTrailing) {
@@ -472,7 +481,9 @@ struct ReadAlongHome<Parent: View>: View {
                                     .foregroundStyle(accent, .white).padding(7)
                             }
                         }
-                    }.buttonStyle(.plain).accessibilityValue(selected ? "已选中" : "")
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("\(book.title)，\(book.guide.situation)")
+                        .accessibilityValue(selected ? "已选中" : "")
                 }
             }
         }
@@ -485,7 +496,7 @@ struct ReadAlongHome<Parent: View>: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         return VStack(alignment: .leading, spacing: 0) {
             Button { showOptions = true; activeSample = book } label: {
-                ZStack(alignment: .topLeading) {
+                ZStack(alignment: .top) {
                     Color.clear
                         .overlay {
                             if let url = ReadAlongBook.media(book.cover),
@@ -503,14 +514,23 @@ struct ReadAlongHome<Parent: View>: View {
                         Text(topicLabel)
                             .font(.caption.bold())
                             .foregroundStyle(accent)
+                            .lineLimit(1)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(SproutTheme.day.card.opacity(0.92), in: Capsule())
+                        Spacer(minLength: 4)
+                        Text("✨ \(book.featuredHeroName)出演")
+                            .font(.caption2.bold())
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(SproutTheme.day.card.opacity(0.9), in: Capsule())
                     }
                     .padding(10)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.accessibilityLabel(book.title + "，查看故事详情")
+            }.accessibilityLabel("\(book.title)，\(book.featuredHeroName)出演，查看故事详情")
             footerLayout {
                 Button { showOptions = true; activeSample = book } label: {
                     VStack(alignment: .leading, spacing: 3) {
@@ -526,7 +546,7 @@ struct ReadAlongHome<Parent: View>: View {
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text("\(book.lines.count) 页 · \(book.paceLabel) · \(book.featuredTime) · \(book.narrationLabel)")
+                        Text("\(book.lines.count) 页 · \(book.featuredTime) · \(book.narrationLabel)")
                             .font(.caption2)
                             .foregroundStyle(muted)
                             .lineLimit(1)

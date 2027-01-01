@@ -214,8 +214,10 @@ class StoryTests(TestCase):
             self.assertEqual(len(pages), 10)
             self.assertIn("小桃", pages[0])
             self.assertIn("她摸摸耳朵", pages[4])
-            self.assertIn("他摸摸耳朵", pages[7])
-            self.assertIn("她朝窗外", pages[8])
+            self.assertIn("快帮她按发送键", pages[6])
+            self.assertIn("收到加急晚安", pages[7])
+            self.assertNotIn("她", pages[7])
+            self.assertIn("她送去一个大飞吻", pages[8])
             self.assertIn("小桃", pages[9])
             started = self.call(self.parent, "POST", route + "/confirm", {"pages": pages})
             self.assertEqual(read_along_entitlements.snapshot(self.db, self.parent["familyId"])["storiesReserved"], 1)
@@ -592,25 +594,30 @@ class StoryTests(TestCase):
         self.assertTrue(read_along_story.plan_worker(self.db))
         draft = call("GET", "/" + queued["id"])
         self.assertEqual(draft["state"], "draft")
-        self.assertIn("泡泡小火车", draft["parentHook"])
-        self.assertIn("下一站", draft["refrain"])
+        self.assertEqual(draft["title"], "小嘴巴，今日关门！")
+        self.assertEqual(draft["brief"]["title"], "小嘴巴，今日关门！")
+        self.assertIn("小嘴巴今日关门", draft["parentHook"])
+        self.assertIn("红灯停", draft["refrain"])
         self.assertEqual(draft["brief"]["parentHook"], draft["parentHook"])
         self.assertEqual(draft["brief"]["refrain"], draft["refrain"])
         listed = call("GET")["items"]
+        self.assertEqual(listed[0]["title"], draft["title"])
         self.assertEqual(listed[0]["parentHook"], draft["parentHook"])
         self.assertEqual(listed[0]["refrain"], draft["refrain"])
         retried = call("POST", body=payload)
         self.assertEqual(retried["id"], queued["id"])
+        self.assertEqual(retried["title"], draft["title"])
         self.assertEqual(retried["parentHook"], draft["parentHook"])
 
-        # 2. Non-template / legacy plan without parentHook/refrain omits both fields cleanly.
+        # 2. Non-template / legacy plan without title/parentHook/refrain omits all three fields cleanly.
         legacy = call("POST", body={"theme": "A garden", "language": "en", "pageCount": 8, "requestId": core.new_id()})
         self.assertTrue(read_along_story.plan_worker(self.db))
         legacy_draft = call("GET", "/" + legacy["id"])
+        self.assertNotIn("title", legacy_draft)
         self.assertNotIn("parentHook", legacy_draft)
         self.assertNotIn("refrain", legacy_draft)
 
-        # 3. Dict-returning custom provider also passes through parentHook & refrain safely.
+        # 3. Dict-returning custom provider also passes through title, parentHook & refrain safely.
         class DictOutlineProvider(MockStoryProvider):
             def outline(self, brief):
                 return {
@@ -624,6 +631,8 @@ class StoryTests(TestCase):
                                     "pageCount": 8, "requestId": core.new_id()})
         self.assertTrue(read_along_story.plan_worker(self.db, provider=DictOutlineProvider()))
         custom_draft = call("GET", "/" + custom["id"])
+        self.assertEqual(custom_draft["title"], "拖鞋失踪案")
+        self.assertEqual(custom_draft["brief"]["title"], "拖鞋失踪案")
         self.assertEqual(custom_draft["parentHook"], "用一只藏起来的拖鞋化解离别小情绪，孩子最爱对着月亮传悄悄话。")
         self.assertEqual(custom_draft["refrain"], "捂住小耳朵——月亮传晚安！")
 
@@ -695,3 +704,205 @@ class StoryTests(TestCase):
             summaries = app.dispatch(self.db, "GET", "/v1/read-along/archive/summary/0", {},
                                      bearer=self.parent["token"])[1]["items"]
             self.assertEqual([item["pageCount"] for item in summaries], [10, 10, 6])
+
+    def test_outline_title_safety_and_reuse_during_story_writing(self):
+        route = "/v1/read-along/plans"
+
+        def plan_call(method, path="", body=None):
+            return app.dispatch(self.db, method, route + path, body or {}, bearer=self.parent["token"])[1]
+
+        # 1. Unsafe outline title is rejected before saving draft.
+        class UnsafeTitleProvider(MockStoryProvider):
+            def outline(self, brief):
+                return {
+                    "title": "再哭妈妈就不要你了",
+                    "pages": [f"第{i}页，月亮眨眨眼。" for i in range(1, 9)],
+                }
+
+        bad = plan_call("POST", body={"template": "sleep", "portrait": 0, "theme": "sleep",
+                                      "language": "zh-Hans", "pageCount": 8, "requestId": core.new_id()})
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=UnsafeTitleProvider()))
+        failed = plan_call("GET", "/" + bad["id"])
+        self.assertEqual(failed["state"], "failed")
+        self.assertEqual(failed["error"], "content_safety_rejected")
+        self.assertNotIn("title", failed)
+
+        # 2. Confirmed outline suspense title is reused when write() returns blank or stiff theme name.
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)", ("paid", self.parent["familyId"]))
+
+        class SuspenseOutlineAndGenericWriteProvider(MockStoryProvider):
+            def __init__(self, returned_title):
+                self.returned_title = returned_title
+
+            def outline(self, brief):
+                return {
+                    "title": "拖鞋藏进纸箱飞船啦！",
+                    "parentHook": "把不肯收拾变成纸箱飞船大搜救，孩子最爱抢着喊发射。",
+                    "refrain": "三、二、一，发射！",
+                    "pages": [f"第{i}页，飞船亮起小灯。" for i in range(1, 9)],
+                }
+
+            def write(self, brief):
+                return {
+                    "title": self.returned_title,
+                    "anchor": "小芽",
+                    "pages": brief["outline"],
+                }
+
+        with patch.dict("os.environ", {"LEVELTALES_PAID_STORIES": "5"}):
+            for stiff_title in ("", "闭嘴不肯刷牙", "brush"):
+                provider = SuspenseOutlineAndGenericWriteProvider(stiff_title)
+                req_id = core.new_id()
+                body = {"template": "brush", "portrait": 0, "theme": "brush",
+                        "language": "zh-Hans", "pageCount": 8, "requestId": req_id}
+                plan = plan_call("POST", body=body)
+                self.assertTrue(read_along_story.plan_worker(self.db, provider=provider))
+                draft = plan_call("GET", "/" + plan["id"])
+                self.assertEqual(draft["title"], "拖鞋藏进纸箱飞船啦！")
+                # POST retry with same requestId stays idempotent even after brief["title"] is stored.
+                retried = plan_call("POST", body=body)
+                self.assertEqual(retried["id"], plan["id"])
+                self.assertEqual(retried["title"], "拖鞋藏进纸箱飞船啦！")
+                confirmed = plan_call("POST", "/" + plan["id"] + "/confirm", {"pages": draft["pages"]})
+                story_path = "/" + confirmed["storyId"]
+                self.assertTrue(read_along_story.worker(self.db, provider=provider))
+                story = self.request("GET", story_path)
+                self.assertEqual(story["title"], "拖鞋藏进纸箱飞船啦！")
+                self.assertEqual(story["refrain"], "三、二、一，发射！")
+                self.db.execute("UPDATE read_along_story SET state='removed' WHERE id=?", (confirmed["storyId"],))
+                self.db.commit()
+
+    def test_twist_style_whitelist_on_create_and_regenerate(self):
+        route = "/v1/read-along/plans"
+
+        def plan_call(method, path="", body=None):
+            return app.dispatch(self.db, method, route + path, body or {}, bearer=self.parent["token"])[1]
+
+        base = {"template": "share", "portrait": 0, "theme": "share", "language": "zh-Hans", "pageCount": 8}
+        for bad_twist in ("chaotic", "admin", 123, True):
+            with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
+                plan_call("POST", body={**base, "twistStyle": bad_twist, "requestId": core.new_id()})
+
+        seen_twists = []
+
+        class CaptureTwistProvider(MockStoryProvider):
+            def outline(self, brief):
+                seen_twists.append(brief.get("twistStyle"))
+                return super().outline(brief)
+
+        req_id = core.new_id()
+        create_body = {**base, "twistStyle": "companion_oops", "requestId": req_id}
+        created = plan_call("POST", body=create_body)
+        self.assertEqual(created["brief"]["twistStyle"], "companion_oops")
+        # Idempotent retry with matching twistStyle succeeds; mismatched twistStyle conflicts.
+        self.assertEqual(plan_call("POST", body=create_body)["id"], created["id"])
+        with self.assertRaisesRegex(core.APIError, "idempotency_conflict"):
+            plan_call("POST", body={**base, "twistStyle": "kid_boss", "requestId": req_id})
+
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=CaptureTwistProvider()))
+        self.assertEqual(seen_twists[-1], "companion_oops")
+
+        # Regenerate rejects invalid twistStyle, accepts kid_boss, and allows clearing via "".
+        with self.assertRaisesRegex(core.APIError, "invalid_story_format"):
+            plan_call("POST", "/" + created["id"] + "/regenerate", {"twistStyle": "unknown"})
+        regen = plan_call("POST", "/" + created["id"] + "/regenerate", {"twistStyle": "kid_boss"})
+        self.assertEqual(regen["brief"]["twistStyle"], "kid_boss")
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=CaptureTwistProvider()))
+        self.assertEqual(seen_twists[-1], "kid_boss")
+
+        cleared = plan_call("POST", "/" + created["id"] + "/regenerate", {"twistStyle": ""})
+        self.assertNotIn("twistStyle", cleared["brief"])
+        self.assertTrue(read_along_story.plan_worker(self.db, provider=CaptureTwistProvider()))
+        self.assertIsNone(seen_twists[-1])
+
+    def test_published_story_persists_and_exposes_interaction_cues_and_refrain_compatibly(self):
+        with self.db:
+            self.db.execute("INSERT INTO read_along_storekit VALUES (?,?,0,0)", ("paid", self.parent["familyId"]))
+
+        cues = [f"第{i}页动作：快和孩子一起吹一口气！" for i in range(1, 9)]
+        refrain = "三、二、一，发射！飞过三颗星就换船长！"
+
+        class InteractiveProvider(MockStoryProvider):
+            def write(self, brief):
+                return {
+                    "title": "纸箱飞船熄火啦！",
+                    "anchor": "小芽与小乌龟",
+                    "refrain": refrain,
+                    "pages": [
+                        {
+                            "text": f"第{i}页，纸箱飞船准备起飞！" if i < 8 else "第8页，两人画好了西瓜星！",
+                            "visualAction": f"中景镜头，第{i}页小芽坐在纸箱飞船里挥手",
+                            "interactionCue": cues[i - 1],
+                        }
+                        for i in range(1, 9)
+                    ],
+                }
+
+        with patch.dict("os.environ", {"LEVELTALES_PAID_STORIES": "5"}):
+            # 1. Story with interactionCues & refrain retains and exposes them after publish (even with scene update).
+            plan = app.dispatch(self.db, "POST", "/v1/read-along/plans", {
+                "template": "share", "portrait": 0, "theme": "share", "language": "zh-Hans",
+                "pageCount": 8, "requestId": core.new_id(),
+            }, bearer=self.parent["token"])[1]
+            self.assertTrue(read_along_story.plan_worker(self.db))
+            draft = app.dispatch(self.db, "GET", "/v1/read-along/plans/" + plan["id"], {},
+                                 bearer=self.parent["token"])[1]
+            confirmed = app.dispatch(self.db, "POST", "/v1/read-along/plans/" + plan["id"] + "/confirm",
+                                     {"pages": draft["pages"]}, bearer=self.parent["token"])[1]
+            story_path = "/" + confirmed["storyId"]
+            provider = InteractiveProvider()
+            for _ in range(3):
+                if not read_along_story.worker(self.db, provider=provider):
+                    break
+            sample = self.request("GET", story_path)
+            self.assertEqual(sample["state"], "sample")
+            self.request("POST", story_path + "/approve", {"reviewKey": sample["reviewKey"]})
+            self.drain(provider)
+            reviewed = self.request("GET", story_path)
+            published = self.request("POST", story_path + "/publish", {
+                "reviewKey": reviewed["reviewKey"], "confirm": True, "scene": "bedtime",
+            })
+            self.assertEqual(published["state"], "ready")
+            self.assertEqual(published["pages"], [f"第{i}页，纸箱飞船准备起飞！" if i < 8 else "第8页，两人画好了西瓜星！" for i in range(1, 9)])
+            self.assertEqual(published["interactionCues"], cues)
+            self.assertEqual(published["refrain"], refrain)
+            self.assertEqual(published["brief"]["interactionCues"], cues)
+            self.assertEqual(published["brief"]["refrain"], refrain)
+
+            detail = self.request("GET", story_path)
+            self.assertEqual(detail["interactionCues"], cues)
+            self.assertEqual(detail["refrain"], refrain)
+            listed = self.request("GET")["items"]
+            self.assertEqual(listed[0]["interactionCues"], cues)
+            self.assertEqual(listed[0]["refrain"], refrain)
+            archived = app.dispatch(self.db, "GET", "/v1/read-along/archive/0", {},
+                                    bearer=self.parent["token"])[1]["items"]
+            self.assertEqual(archived[0]["interactionCues"], cues)
+            self.assertEqual(archived[0]["refrain"], refrain)
+
+            # 2. Legacy story without interactionCues or refrain omits both top-level keys cleanly.
+            legacy_path = self.reviewed_story()
+            legacy_pub = self.request("POST", legacy_path + "/publish",
+                                      {**self.review(legacy_path), "confirm": True})
+            self.assertNotIn("interactionCues", legacy_pub)
+            self.assertNotIn("refrain", legacy_pub)
+            legacy_detail = self.request("GET", legacy_path)
+            self.assertNotIn("interactionCues", legacy_detail)
+            self.assertNotIn("refrain", legacy_detail)
+
+            # 3. Unsafe interactionCue is rejected before saving.
+            class UnsafeCueProvider(MockStoryProvider):
+                def write(self, brief):
+                    book = super().write(brief)
+                    book["pages"] = [
+                        {"text": text, "interactionCue": "再哭妈妈就不要你了！" if idx == 0 else ""}
+                        for idx, text in enumerate(book["pages"])
+                    ]
+                    return book
+
+            unsafe_path = "/" + self.create("zh-Hans")["id"]
+            self.drain(UnsafeCueProvider())
+            failed = self.request("GET", unsafe_path)
+            self.assertEqual(failed["state"], "failed")
+            self.assertEqual(failed["error"], "content_safety_rejected")

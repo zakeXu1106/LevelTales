@@ -86,6 +86,18 @@ def _check_review(row, body):
 
 
 
+TWIST_STYLES = {"", "companion_oops", "kid_boss"}
+
+
+def _parse_twist_style(body):
+    if "twistStyle" not in body or body.get("twistStyle") is None:
+        return None
+    value = body.get("twistStyle")
+    if not isinstance(value, str) or value not in TWIST_STYLES:
+        raise core.APIError(422, "invalid_story_format")
+    return value
+
+
 def _brief(body):
     theme = core._string(body, "theme", 160)
     name = core._string(body, "character", 28, optional=True)
@@ -101,8 +113,12 @@ def _brief(body):
     age_band = body.get("ageBand", "24-47")
     if not isinstance(age_band, str) or age_band not in core.AGE_BANDS:
         raise core.APIError(422, "invalid_story_format")
-    return family_story.configure({"ageBand": age_band, "theme": theme, "character": name,
-                                   "pageCount": pages, "language": language}, body)
+    twist_style = _parse_twist_style(body)
+    options = {"ageBand": age_band, "theme": theme, "character": name,
+               "pageCount": pages, "language": language}
+    if twist_style:
+        options["twistStyle"] = twist_style
+    return family_story.configure(options, body)
 
 
 def _check_family_language(pages):
@@ -123,7 +139,7 @@ def _validate_text(rows, brief, title):
     return checked["title"], texts
 
 
-_GENERATED_META_KEYS = ("visualActions", "interactionCues", "refrain", "parentHook")
+_GENERATED_META_KEYS = ("title", "visualActions", "interactionCues", "refrain", "parentHook")
 
 
 def _strip_generated_meta(brief_json):
@@ -143,6 +159,8 @@ def _extract_story_meta(raw, page_count):
                 text = item.strip()[:limit] if isinstance(item, str) else ""
                 if text:
                     core._safety(text)
+                    if field == "interactionCues":
+                        _check_family_language([text])
                 cleaned.append(text)
             if any(cleaned):
                 meta[field] = cleaned
@@ -150,6 +168,7 @@ def _extract_story_meta(raw, page_count):
     if isinstance(refrain, str) and refrain.strip():
         clean_refrain = refrain.strip()[:120]
         core._safety(clean_refrain)
+        _check_family_language([clean_refrain])
         meta["refrain"] = clean_refrain
     return meta
 
@@ -158,14 +177,37 @@ def _extract_outline_meta(raw):
     if not isinstance(raw, dict):
         return {}
     meta = {}
-    for field, limit in (("parentHook", 180), ("refrain", 120)):
+    for field, limit in (("title", 80), ("parentHook", 180), ("refrain", 120)):
         value = raw.get(field)
         if isinstance(value, str) and value.strip():
-            clean = value.strip()[:limit]
+            clean = (" ".join(value.splitlines()).strip()[:limit]
+                     if field == "title" else value.strip()[:limit])
+            if not clean:
+                continue
             core._safety(clean)
             _check_family_language([clean])
             meta[field] = clean
     return meta
+
+
+def _choose_story_title(raw_title, brief):
+    outline_title = brief.get("title") if isinstance(brief, dict) else None
+    outline_title = outline_title.strip() if isinstance(outline_title, str) else ""
+    candidate = raw_title.strip() if isinstance(raw_title, str) else ""
+    if not candidate:
+        return outline_title or raw_title
+    if outline_title:
+        template = brief.get("template")
+        scene_title = family_story.SCENES.get(template, {}).get("title", "") if template else ""
+        generic = {
+            str(brief.get("theme") or "").strip().lower(),
+            str(template or "").strip().lower(),
+            str(scene_title or "").strip().lower(),
+        }
+        generic.discard("")
+        if candidate.lower() in generic and outline_title.lower() not in generic:
+            return outline_title
+    return candidate
 
 
 def _owned(db, actor, identifier):
@@ -235,16 +277,25 @@ def _status(db, row):
     reviews = {r["page"]: r["note"] for r in db.execute(
         "SELECT page,note FROM story_art_review WHERE story=? AND candidate=0", (row["id"],))}
     notes = {str(n): reviews.get(n, "manual") for n in art if reviews.get(n, "manual")}
-    return {"reviewNotes": notes, "focusPages": sorted(map(int, notes)),
-            "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
-            "scene": brief.get("scene", scene), "emotion": emotion,
-            "canRedraw": remaining > 0,
-            "redrawsRemaining": remaining if "template" in brief else None,
-            "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
-            "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": json.loads(row["brief"]),
-            "pages": json.loads(row["pages"]) if row["pages"] else [], "art": art, "error": error,
-            "bookId": row["book"], "versionId": row["version"], "contentHash": row["hash"],
-            "editionId": row["edition"], "audioJobId": row["audio_job"], "segmentProgress": segment_progress, "segmentClips": clips, "restartsRemaining": max(0, 3 - restarts)}
+    pages_list = json.loads(row["pages"]) if row["pages"] else []
+    result = {"reviewNotes": notes, "focusPages": sorted(map(int, notes)),
+              "aiReviewed": row["provider"] != "fixture" and all(n in reviews for n in art) and bool(art),
+              "scene": brief.get("scene", scene), "emotion": emotion,
+              "canRedraw": remaining > 0,
+              "redrawsRemaining": remaining if "template" in brief else None,
+              "reviewKey": row["review_key"], "candidatePage": pending["page"] if pending else None,
+              "id": row["id"], "state": state, "systemNarration": row["state"] == "system_audio", "title": row["title"], "brief": brief,
+              "pages": pages_list, "art": art, "error": error,
+              "bookId": row["book"], "versionId": row["version"], "contentHash": row["hash"],
+              "editionId": row["edition"], "audioJobId": row["audio_job"], "segmentProgress": segment_progress, "segmentClips": clips, "restartsRemaining": max(0, 3 - restarts)}
+    cues = brief.get("interactionCues")
+    if (isinstance(cues, list) and pages_list and len(cues) == len(pages_list)
+            and all(isinstance(item, str) for item in cues) and any(item.strip() for item in cues)):
+        result["interactionCues"] = [item.strip() for item in cues]
+    refrain = brief.get("refrain")
+    if isinstance(refrain, str) and refrain.strip():
+        result["refrain"] = refrain.strip()
+    return result
 
 
 def _publish(db, actor, row, body):
@@ -315,7 +366,8 @@ def _publish(db, actor, row, body):
         if body["scene"] not in voice_roles.SCENES:
             raise core.APIError(422, "invalid_story_format")
         brief["scene"] = body["scene"]
-        db.execute("UPDATE read_along_story SET brief=? WHERE id=?", (json.dumps(brief), row["id"]))
+        db.execute("UPDATE read_along_story SET brief=? WHERE id=?",
+                   (json.dumps(brief, ensure_ascii=False, sort_keys=True), row["id"]))
     system = edition is None and read_along_system_story.enabled()
     if system:
         read_along_system_story.enqueue(db, row, body.get("voiceVariant"))
@@ -335,7 +387,7 @@ def _plan_json(row):
     result = {"id": row["id"], "state": row["state"], "brief": brief,
               "pages": pages, "edited": [a != b for a, b in zip(pages, initial)],
               "error": row["error"], "storyId": row["story"], "history": json.loads(row["history"])}
-    for key in ("parentHook", "refrain"):
+    for key in ("title", "parentHook", "refrain"):
         value = brief.get(key)
         if isinstance(value, str) and value.strip():
             result[key] = value.strip()
@@ -470,11 +522,18 @@ def _plan_route(db, actor, method, match, body):
         db.execute("UPDATE read_along_plan SET state='draft',archived_at=NULL WHERE id=?", (identifier,))
     elif (action == "retry" and state == "failed") or (action == "regenerate" and state == "draft"):
         history = json.loads(row["history"])
+        brief = json.loads(row["brief"])
         if action == "regenerate":
-            current = _plan_pages(body if "pages" in body else {"pages": json.loads(row["pages"])}, json.loads(row["brief"]))
+            current = _plan_pages(body if "pages" in body else {"pages": json.loads(row["pages"])}, brief)
             history = [current] + [old for old in history if old != current][:4]
-        db.execute("UPDATE read_along_plan SET state='queued',history=?,error=NULL WHERE id=?",
-                   (json.dumps(history), identifier))
+            twist = _parse_twist_style(body)
+            if twist is not None:
+                if twist:
+                    brief["twistStyle"] = twist
+                else:
+                    brief.pop("twistStyle", None)
+        db.execute("UPDATE read_along_plan SET state='queued',brief=?,history=?,error=NULL WHERE id=?",
+                   (json.dumps(brief, ensure_ascii=False, sort_keys=True), json.dumps(history), identifier))
     else:
         raise core.APIError(409, "story_state_conflict")
     return 200, _plan_json(_find_plan(db, actor, identifier))
@@ -516,7 +575,10 @@ def plan_worker(db, provider=None):
                         break
         if brief.get("moonEdition"):
             lines = family_story.moon_pages(brief)
-            outline_meta = _extract_outline_meta(family_story.outline_meta(brief))
+            outline_meta = _extract_outline_meta({
+                "title": family_story.MOON_TITLE,
+                **family_story.outline_meta(brief),
+            })
         else:
             raw_outline = engine.outline(context)
             if isinstance(raw_outline, dict):
@@ -525,6 +587,7 @@ def plan_worker(db, provider=None):
             elif isinstance(raw_outline, family_story.OutlinePages):
                 lines = raw_outline
                 outline_meta = _extract_outline_meta({
+                    "title": raw_outline.title,
                     "parentHook": raw_outline.parent_hook,
                     "refrain": raw_outline.refrain,
                 })
@@ -532,7 +595,11 @@ def plan_worker(db, provider=None):
                 lines = raw_outline
                 outline_meta = {}
             if "template" in brief and not outline_meta and row["provider"] == "fixture":
-                outline_meta = _extract_outline_meta(family_story.outline_meta(brief))
+                lang_key = "en" if brief["language"] == "en" else "zh"
+                outline_meta = _extract_outline_meta({
+                    "title": family_story.selected_idea(context)[lang_key],
+                    **family_story.outline_meta(brief),
+                })
         if "template" in brief and lines in previous:
             raise core.APIError(422, "outline_duplicate")
         pages = json.dumps(_plan_pages({"pages": lines}, brief), ensure_ascii=False)
@@ -1151,10 +1218,18 @@ def worker(db, provider=None):
             if not isinstance(raw, dict):
                 raise core.APIError(422, "invalid_story_format")
             raw = normalize_written_story(raw)
-            title, texts = _validate_text(raw.get("pages"), brief, raw.get("title"))
+            chosen_title = _choose_story_title(raw.get("title"), brief)
+            title, texts = _validate_text(raw.get("pages"), brief, chosen_title)
             anchor = core._string(raw, "anchor", 280)
             core._safety(anchor)
             story_meta = _extract_story_meta(raw, len(texts))
+            if "refrain" not in story_meta:
+                outline_refrain = brief.get("refrain")
+                if isinstance(outline_refrain, str) and outline_refrain.strip():
+                    clean_refrain = outline_refrain.strip()[:120]
+                    core._safety(clean_refrain)
+                    _check_family_language([clean_refrain])
+                    story_meta["refrain"] = clean_refrain
             updated_brief = _strip_generated_meta(brief)
             updated_brief.update(story_meta)
         elif index is not None:

@@ -357,6 +357,11 @@ struct LibraryReaderView: View {
         }
     }
 
+    private var storyReadingGuide: StoryReadingGuide? {
+        guard scope == nil, let profile = store.family?.profileID else { return nil }
+        return ReadAlongLocalPreferences(profile: profile).storyReadingGuide(for: book.versionID)
+    }
+
     private var readerPage: some View {
         VStack(spacing: 14) {
             if readAlong && sleepMode {
@@ -368,6 +373,41 @@ struct LibraryReaderView: View {
                                  versionID: book.versionID, page: page, fallbackStyle: book.art)
                 if readAlong { sentenceDisplay } else {
                     Text(book.pages[page]).font(.system(.title2, design: .serif))
+                }
+                if readAlong, let guide = storyReadingGuide {
+                    let pageCue = guide.cue(for: page)
+                    let pageRefrain = guide.trimmedRefrain
+                    if pageCue != nil || pageRefrain != nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let pageCue {
+                                Label {
+                                    Text(pageCue)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(readerTheme.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                } icon: {
+                                    Image(systemName: "sparkles")
+                                        .foregroundStyle(readerTheme.accent)
+                                }
+                            }
+                            if let pageRefrain {
+                                Text("🌟 互动口号 · \(pageRefrain)")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(SproutTheme.hex(0x28251C))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(readerTheme.homeAction.opacity(0.92), in: Capsule())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(readerTheme.cream.opacity(sleepMode ? 0.16 : 0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(readerTheme.outline)
+                        )
+                        .accessibilityElement(children: .combine)
+                    }
                 }
                 if (store.ageMonths ?? book.minAgeMonths) < 24 {
                     Text("家长可以放下屏幕，抱着宝宝轻声讲这一页。").font(.callout).foregroundStyle(.secondary)
