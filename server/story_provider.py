@@ -149,6 +149,10 @@ READ_ALOUD = (
     "with a changed meaning. Respect fear or tears. No false promises, labels or moral at the end. "
     "Avoid frequent exclamations. No screen directions or pretending the listener has acted. "
     "Limit participation to at most two optional cues outside narration. "
+    "For children under six, tell one visible action or feeling per page in 1-3 short spoken sentences. "
+    "Aim for 15-35 Chinese characters or 6-16 English words per page, fewer for toddlers. "
+    "Use familiar words. Make the speaker and cause of each change clear. Leave decorative details "
+    "in visualAction. Do not interrupt an emotional moment with an unrelated prop or joke. "
 )
 
 

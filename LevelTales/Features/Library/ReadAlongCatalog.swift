@@ -258,6 +258,31 @@ struct CottageSample: Identifiable {
     }
     var hasTenMinutes: Bool { originalID == "baby" && !lines.isEmpty }
     var preferredMode: SampleReadingMode { .listen }
+    private static let simpleScripts: [String: [String]] = {
+        guard let url = ReadAlongBook.media("Family/simple.json"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: [String]].self, from: data)) ?? [:]
+    }()
+
+    // Keep saved personal editions and their commissioned narration intact.
+    var offersSimpleEdition: Bool {
+        personalHero == nil && !lines.isEmpty && Self.simpleScripts[originalID]?.count == lines.count
+    }
+
+    func simpleLine(_ index: Int) -> String {
+        guard lines.indices.contains(index) else { return "" }
+        guard offersSimpleEdition, let script = Self.simpleScripts[originalID] else { return lines[index] }
+        return Self.render(script[index], portrait: activePortrait, name: featuredHeroName)
+    }
+
+    var editionLabel: String { offersSimpleEdition ? "简短版 · 本机朗读" : narrationLabel }
+    var editionTime: String {
+        guard offersSimpleEdition else { return listeningTime }
+        let chars = lines.indices.reduce(0) { $0 + simpleLine($1).count }
+        let seconds = Int((Double(chars) / 4 + Double(lines.count) * 0.55) / 10 + 0.5) * 10
+        return seconds == 60 ? "约 1 分钟" : "约 \(seconds) 秒"
+    }
+
     var featuredVoice: String { narrationLabel }
     var featuredTime: String { listeningTime }
 
@@ -372,9 +397,9 @@ struct CottageSample: Identifiable {
             1: "你想把抱抱装在哪儿？", 6: "用两根手指走过桥，来碰一碰我的手指吧。"], [2, 5, 8]),
         Self("sleep", "Sleep", "歪耳朵，今晚留下来好吗？", "小脑袋不动了，墙上的长耳朵影子怎么还在动？", [
             1: "哪一只耳朵歪了？", 7: "你想给脚步声留多宽的门缝？用手比一比。"], [1, 5, 8]),
-        Self("shot", "Shot", "小熊怎么变重了？", "刚听到要打针，小熊就重了十斤。谁能抱动它？", [
-            1: "你找到蓝围巾了吗？", 5: "要不要和我慢慢吹口气？"], [2, 5, 7]),
-        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差两晚，一人往月亮口袋里存了一句晚安。可第二晚，月亮不见了……", [
+        Self("shot", "Shot", "小熊怎么变重了？", "一听要打针，小熊就变重了。谁能抱动它？", [
+            1: "你找到蓝围巾了吗？", 5: "要不要也握握我的手？"], [2, 5, 7]),
+        Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差了。月亮不见了，晚安怎么送给他？", [
             2: "只用一个声音，你会怎么说晚安？", 6: "你想把月亮画在哪里？"], [2, 6, 8]),
         Self("share", "Share", "船长，往哪儿开？", "飞船有两位船长，却只有一个方向盘。", [
             3: "我们也来拍三下吧。", 5: "两位船长正在交换什么宝贝呀？"], [1, 4, 6]),

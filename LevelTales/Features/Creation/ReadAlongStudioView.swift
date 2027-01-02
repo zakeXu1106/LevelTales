@@ -1947,13 +1947,13 @@ struct FamilyStoryShelf: View {
                                     HStack(spacing: 6) {
                                         Text(book.topic).font(.caption.bold()).foregroundStyle(SproutTheme.day.accent)
                                         Spacer(minLength: 0)
-                                        Text("\(book.lines.count) 页 · \(book.featuredTime)")
+                                        Text("\(book.lines.count) 页 · \(book.editionTime)")
                                             .font(.caption2)
                                             .foregroundStyle(SproutTheme.day.secondary)
                                     }
                                     Text(book.title).font(.subheadline.bold())
                                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                                    Text(book.narrationLabel)
+                                    Text(book.editionLabel)
                                         .font(.caption2.bold())
                                         .foregroundStyle(book.hasRecordedAudio ? SproutTheme.day.accent : SproutTheme.day.secondary)
                                 }.frame(width: 184, alignment: .leading).padding(10).modifier(SproutCard())
@@ -1978,8 +1978,8 @@ struct FamilyStoryShelf: View {
             }
             if !shortBooks.isEmpty {
                 shelfRow(
-                    title: "2 分钟趣味快读",
-                    subtitle: "刷牙、分享、出门前，边演边读不磨蹭",
+                    title: "趣味小故事",
+                    subtitle: "刷牙、轮流玩、打针和哄奶嘴睡觉",
                     items: shortBooks
                 )
             }
@@ -2679,9 +2679,13 @@ struct SampleReader: View {
         }
     }
 
+    @State private var showingSettings = false
+    @State private var prefersSimple = true
+    private var simple: Bool { prefersSimple && book.offersSimpleEdition }
+
     private var pageText: String {
         guard book.lines.indices.contains(page) else { return "" }
-        let line = book.lines[page]
+        let line = simple ? book.simpleLine(page) : book.lines[page]
         guard readingMode == .parentRead else { return line }
         return line.replacingOccurrences(of: "”“", with: "”\n“")
     }
@@ -2728,86 +2732,74 @@ struct SampleReader: View {
         return "play.fill"
     }
 
+    private func storyPage(imageHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if readingMode.effective == .listen { voiceProgress }
+            SampleIllustrationView(path: book.image(page, mode: readingMode), animate: gentleMotionEnabled)
+                .frame(maxWidth: .infinity, maxHeight: imageHeight)
+                .accessibilityHidden(true)
+            if let friend = book.storyFriend, book.partnerPages.contains(page),
+               let item = CottageItem.all.first(where: { $0.id == friend }) {
+                HStack {
+                    sampleArt("Cottage/" + friend + ".png").frame(width: 46, height: 46)
+                    Text(item.name + "来啦").font(.subheadline.bold())
+                }
+            }
+            if readingMode == .parentRead && book.hasTenMinutes && page == inviteCountPage {
+                Label("停一停，把“三”留给宝贝",
+                      systemImage: "person.2.fill")
+                    .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
+            }
+            if showsStarLine && !book.hasTenMinutes {
+                Text("🌟 宝贝接话 · \(book.refrain)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(SproutTheme.hex(0x28251C))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(activeTheme.homeAction, in: Capsule())
+                    .accessibilityLabel("宝贝接话，\(book.refrain)")
+            }
+            if book.lines.indices.contains(page) {
+                Text(pageText)
+                    .font(readingMode == .parentRead ? .title2.weight(.medium) : .title3)
+                    .lineSpacing(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let question = book.question(page, mode: readingMode) {
+                Label(question, systemImage: "sparkles")
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(activeTheme.secondarySurface, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if isLastPage && (finished || bookmark.complete) && !isPlaying {
+                completionCard
+            }
+            if let errorText { Text(errorText).font(.footnote) }
+        }
+        .frame(maxWidth: 650, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             topBar
             ProgressView(value: Double(page + 1), total: Double(max(1, book.lines.count)))
-            controlsStrip
-            if ambienceEngine.isSleepTailActive {
-                sleepTailBanner
+            if ambienceEngine.isSleepTailActive { sleepTailBanner }
+            GeometryReader { area in
+                ViewThatFits(in: .vertical) {
+                    storyPage(imageHeight: area.size.height * 0.65)
+                    storyPage(imageHeight: area.size.height * 0.42)
+                    ScrollView {
+                        storyPage(imageHeight: max(150, area.size.height * 0.5))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(page)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        if let hero = book.personalHero {
-                            CottagePortrait(portrait: hero.portrait, size: 44, hat: hero.hat)
-                        }
-                        Text(book.title).font(SproutTheme.bookTitle)
-                    }
-                    if readingMode.effective == .listen { voiceProgress }
-                    SampleIllustrationView(path: book.image(page, mode: readingMode), animate: gentleMotionEnabled)
-                        .accessibilityHidden(true)
-                    if let friend = book.storyFriend, book.partnerPages.contains(page),
-                       let item = CottageItem.all.first(where: { $0.id == friend }) {
-                        HStack {
-                            sampleArt("Cottage/" + friend + ".png").frame(width: 46, height: 46)
-                            Text(item.name + "来啦").font(.subheadline.bold())
-                        }
-                    }
-                    if readingMode == .parentRead {
-                        Label(book.hasTenMinutes && page == inviteCountPage ? "停一停，把“三”留给宝贝" : "爸妈亲读 · 静音大字，你来讲宝贝来接话",
-                              systemImage: "person.2.fill")
-                            .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
-                    }
-                    if showsStarLine {
-                        Text("🌟 宝贝接话 · \(book.refrain)")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(SproutTheme.hex(0x28251C))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(activeTheme.homeAction, in: Capsule())
-                            .accessibilityLabel("宝贝接话，\(book.refrain)")
-                    }
-                    if book.lines.indices.contains(page) {
-                        Text(pageText)
-                            .font(readingMode == .parentRead ? .title2.weight(.medium) : .title3)
-                            .lineSpacing(readingMode == .parentRead ? 9 : 6)
-                    }
-                    if let question = book.question(page, mode: readingMode) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("翻页小魔法", systemImage: "sparkles")
-                                .font(.caption.bold())
-                                .foregroundStyle(activeTheme.accent)
-                            Text(question)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(activeTheme.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(activeTheme.cream.opacity(nightMode ? 0.16 : 0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(activeTheme.accent.opacity(0.28))
-                        )
-                        .accessibilityElement(children: .combine)
-                    }
-                    if readingMode != .parentRead {
-                        Picker("本书语速", selection: $tellingStyle) {
-                            ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
-                        }.pickerStyle(.segmented).disabled(playback != nil)
-                    }
-                    if isLastPage && (finished || bookmark.complete) && !isPlaying {
-                        completionCard
-                    }
-                    if let errorText { Text(errorText).font(.footnote) }
-                }.frame(maxWidth: 650, alignment: .leading)
-            }.id(page)
-            if isLastPage && reward != nil && !isPlaying {
-                starBanner
-            } else {
-                Toggle("提问页自动停一停", isOn: $pauseOnQuestion).font(.footnote)
-            }
+            if isLastPage && reward != nil && !isPlaying { starBanner }
             bottomBar
         }
         .padding(.horizontal, 18)
@@ -2846,6 +2838,11 @@ struct SampleReader: View {
                 started = true
                 play()
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            readerSettings
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingOurTime) {
             FamilyTimeView(theme: activeTheme)
@@ -2901,36 +2898,77 @@ struct SampleReader: View {
                 sfxEngine.stop()
                 dismiss()
             }.frame(minHeight: 44)
-            Spacer()
-            Button {
-                nightMode.toggle()
-            } label: {
-                Label(nightMode ? "护眼夜读" : "日间纸感",
-                      systemImage: nightMode ? "moon.stars.fill" : "sun.max.fill")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(activeTheme.secondarySurface, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
-            if readingMode == .parentRead {
-                Image(systemName: "person.2.fill").accessibilityLabel("爸妈亲读")
-            } else if book.hasRecordedAudio || customVoice {
-                Menu {
-                    Button(customVoice ? "专属童声" : "AI 朗读") { useRecording = true }
-                    Button("本机朗读") { useRecording = false }
-                } label: {
-                    Label(useRecording ? (customVoice ? "专属童声" : "AI 朗读") : "本机朗读", systemImage: "waveform")
-                        .font(.caption.bold())
-                }.disabled(playback != nil)
-            } else {
-                Text("本机朗读").font(.caption.bold()).foregroundStyle(activeTheme.secondary)
-            }
+            Text(book.title)
+                .font(.headline).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(page + 1) / \(book.lines.count)")
-                .font(.subheadline.bold())
-                .monospacedDigit()
+                .font(.subheadline.bold()).monospacedDigit().fixedSize()
+            Button {
+                if playback != nil { stopNarration() }
+                showingSettings = true
+            } label: {
+                Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("阅读设置")
         }
+    }
+
+    private var readerSettings: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("阅读设置").font(.headline)
+                Spacer()
+                Button("完成") { showingSettings = false }.frame(minHeight: 44)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if book.offersSimpleEdition {
+                        Picker("故事版本", selection: $prefersSimple) {
+                            Text("简短版").tag(true)
+                            Text("原版").tag(false)
+                        }.pickerStyle(.segmented)
+                    }
+                    controlsStrip
+                    if readingMode != .parentRead {
+                        Picker("本书语速", selection: $tellingStyle) {
+                            ForEach(["慢速", "自然", "轻快"], id: \.self) { Text($0) }
+                        }.pickerStyle(.segmented)
+                        Toggle("提问页自动停一停", isOn: $pauseOnQuestion)
+                    }
+                    HStack {
+                        Button {
+                            nightMode.toggle()
+                        } label: {
+                            Label(nightMode ? "护眼夜读" : "日间纸感",
+                                  systemImage: nightMode ? "moon.stars.fill" : "sun.max.fill")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(activeTheme.secondarySurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(nightMode ? "切回日间纸感" : "开启护眼夜读")
+                        if simple {
+                            Text("简短版使用本机朗读").font(.footnote)
+                        } else if book.hasRecordedAudio || customVoice {
+                            Menu {
+                                Button(customVoice ? "专属童声" : "云夏朗读") { useRecording = true }
+                                Button("本机朗读") { useRecording = false }
+                            } label: {
+                                Label(useRecording ? (customVoice ? "专属童声" : "云夏朗读") : "本机朗读", systemImage: "waveform")
+                                    .font(.caption.bold())
+                            }.disabled(playback != nil)
+                        } else {
+                            Text("本机朗读").font(.caption.bold()).foregroundStyle(activeTheme.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(activeTheme.background.ignoresSafeArea())
+        .foregroundStyle(activeTheme.ink)
+        .tint(activeTheme.accent)
     }
 
     private var controlsStrip: some View {
@@ -2944,7 +2982,7 @@ struct SampleReader: View {
                             stopNarration()
                             readingMode = mode
                             savePage(qualified: false)
-                            if mode != .parentRead { play() }
+                            if mode != .parentRead { showingSettings = false; play() }
                         } label: {
                             Text(mode.title)
                                 .font(.subheadline.bold())
@@ -3224,7 +3262,7 @@ struct SampleReader: View {
     }
 
     private func playPage(at index: Int, voice: String?, rate: inout Float, total: Int) async throws {
-        if readingMode.effective == .listen, useRecording, let audioURL = plan?.audio(index) ?? book.audioURL(for: index) {
+        if !simple, readingMode.effective == .listen, useRecording, let audioURL = plan?.audio(index) ?? book.audioURL(for: index) {
             playingRecordedAudio = true
             do {
                 try await audioPlayer.play(url: audioURL, speed: speed)
@@ -3243,7 +3281,7 @@ struct SampleReader: View {
             playingRecordedAudio = false
         }
         try Task.checkCancellation()
-        let line = plan?.lines[index] ?? book.lines[index]
+        let line = simple ? book.simpleLine(index) : (plan?.lines[index] ?? book.lines[index])
         let start = ProcessInfo.processInfo.systemUptime
         try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
         try Task.checkCancellation()
@@ -3281,7 +3319,7 @@ struct SampleReader: View {
                 }
                 let voice = ReadAlongDeviceAudio.temporaryVoice(locale: "zh-CN")
                 var rate: Float = tellingStyle == "慢速" ? 0.35 : (tellingStyle == "轻快" ? 0.45 : 0.39)
-                let total = (plan?.lines ?? book.lines).joined().count
+                let total = simple ? book.lines.indices.reduce(0) { $0 + book.simpleLine($1).count } : (plan?.lines ?? book.lines).joined().count
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(100))
                     try await playPage(at: page, voice: voice, rate: &rate, total: total)

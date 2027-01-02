@@ -539,6 +539,29 @@ extension ReadAlongDiscoveryTests {
 }
 
 extension ReadAlongDiscoveryTests {
+    func testSimplePagesForAllThreeCasts() {
+        for source in CottageSample.collection {
+            for portrait in 0...2 {
+                let book = source.featuring(portrait)
+                XCTAssertTrue(book.offersSimpleEdition)
+                let pages = book.lines.indices.map { book.simpleLine($0) }
+                XCTAssertTrue(pages.joined().contains(book.featuredHeroName))
+                XCTAssertTrue(pages.allSatisfy { !$0.isEmpty && $0.count <= 36 && !$0.contains("{") })
+                if book.id == "shot" {
+                    XCTAssertFalse(pages.joined().contains("胖云"))
+                    XCTAssertTrue(pages[5...7].allSatisfy { $0.contains("手") })
+                }
+                if book.id == "share" {
+                    XCTAssertTrue(pages[2].hasPrefix(portrait == 1 ? "芽芽" : "桃桃"))
+                }
+                let copy = book.personalized(MoonLetter(look: CottageWardrobe(portrait: portrait),
+                                                        nickname: "小米", interests: []))
+                XCTAssertFalse(copy.offersSimpleEdition)
+                XCTAssertEqual(copy.simpleLine(0), copy.lines[0])
+            }
+        }
+    }
+
     func testFamilyCollectionAndLocalPacing() throws {
         let expectedCounts: [String: Int] = [
             "brush": 9, "pacifier": 8, "share": 8, "shot": 9,

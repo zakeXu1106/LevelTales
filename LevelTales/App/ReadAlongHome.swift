@@ -409,8 +409,8 @@ struct ReadAlongHome<Parent: View>: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if !shortStories.isEmpty {
                         storyPickerSection(
-                            title: "2 分钟趣味快读",
-                            subtitle: "刷牙、分享、出门前，边演边读不磨蹭",
+                            title: "趣味小故事",
+                            subtitle: "刷牙、轮流玩、打针和哄奶嘴睡觉",
                             books: shortStories,
                             selection: selection
                         )
@@ -466,7 +466,7 @@ struct ReadAlongHome<Parent: View>: View {
                                     .foregroundStyle(ink)
                                     .multilineTextAlignment(.leading)
                                     .lineLimit(2)
-                                Text("\(book.lines.count) 页 · \(book.featuredTime)")
+                                Text("\(book.lines.count) 页 · \(book.editionTime)")
                                     .font(.caption2)
                                     .foregroundStyle(muted)
                                     .lineLimit(1)
@@ -546,7 +546,7 @@ struct ReadAlongHome<Parent: View>: View {
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text("\(book.lines.count) 页 · \(book.featuredTime) · \(book.narrationLabel)")
+                        Text("\(book.lines.count) 页 · \(book.editionTime) · \(book.editionLabel)")
                             .font(.caption2)
                             .foregroundStyle(muted)
                             .lineLimit(1)
@@ -1170,7 +1170,7 @@ struct FamilyListenRow: View {
                             .frame(maxWidth: 88)
                     }
                 } else {
-                    Text(mark == nil ? "\(book.lines.count) 页 · \(book.paceLabel) · \(book.narrationLabel)" : "已读完 · 再听一次").font(.caption)
+                    Text(mark == nil ? "\(book.lines.count) 页 · \(book.paceLabel) · \(book.editionLabel)" : "已读完 · 再听一次").font(.caption)
                 }
             }
             Spacer(minLength: 0)
@@ -1208,11 +1208,12 @@ struct FamilyStoryEntry: View {
                         Text(book.title).font(SproutTheme.bookTitle)
                         let prefs = ReadAlongLocalPreferences(profile: profile)
                         let saved = prefs.personalization(for: book.id)
-                        Text("\(book.paceLabel) · \(ageSummary) · \(book.lines.count) 页 · \(book.featuredTime)")
+                        Text("\(book.paceLabel) · \(ageSummary) · \(book.lines.count) 页 · \(book.editionTime)")
                             .font(.subheadline).foregroundStyle(SproutTheme.day.secondary)
                         Text("适合这样的宝贝 · " + book.guide.situation).font(.headline)
                         Text(book.guide.summary).font(.body)
-                        if let opening = book.lines.first, !opening.isEmpty {
+                        let opening = book.simpleLine(0)
+                        if !opening.isEmpty {
                             Text(opening)
                                 .font(.body).lineSpacing(4)
                                 .padding(14).background(SproutTheme.day.cream, in: RoundedRectangle(cornerRadius: 16))
@@ -1231,7 +1232,7 @@ struct FamilyStoryEntry: View {
                             entryMode = .listen
                             reading = true
                         } label: {
-                            Label("听故事 · \(book.narrationLabel)", systemImage: "headphones").frame(maxWidth: .infinity)
+                            Label("听故事 · \(book.editionLabel)", systemImage: "headphones").frame(maxWidth: .infinity)
                         }.buttonStyle(ReadAlongJelly(tone: saved == nil ? .honey : .green))
                         Button {
                             entryMode = .parentRead

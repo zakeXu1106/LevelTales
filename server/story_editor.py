@@ -18,6 +18,9 @@ unclear speakers/referents (such as ungrounded phrases like "打鼓的在我这�
 readAloud: natural dialogue with clear speakers, breathing room, and instant single-read clarity
 so a child and parent understand on the first read-aloud; avoid nonstop exclamations and narrator commands.
 ageFit: concrete vocabulary and spoken sentence length appropriate for the requested age in months.
+For listeners under six, prefer a single clear beat in 1-3 short sentences per page (usually
+15-35 Chinese characters or 6-16 English words). Simplify crowded dialogue and flag abrupt
+topic changes or props that distract from what the child feels. Preserve necessary transitions.
 artAlignment: visible action or expression supports the text, no contradictory imagery.
 interaction: at most two optional, non-redundant invitations in interactionCue, no assumed response.
 payoff: the ending rewards the opening question with a discovery or emotional callback, not a lecture.
