@@ -1102,7 +1102,7 @@ def _illustrate(db, row, engine, brief, pages, index, redraw, lease):
                                   "scene continuity, no repeated panels, no text, and safety.",
                         "lockedAppearance": family_story.appearance(brief),
                         "plushPresence": "required" if any(p["plushPresence"] == "required" for p in panels) else "none",
-                        "panels": [{k: p[k] for k in ("page", "requiredScene", "plushPresence", "cast", "shot", "avoid", "setting", "continuity") if k in p} for p in panels],
+                        "panels": [{k: p[k] for k in ("page", "requiredScene", "storyText", "interactionCue", "plushPresence", "cast", "shot", "avoid", "setting", "continuity") if k in p} for p in panels],
                     }, ensure_ascii=False)
                     with voice.write_transaction(db):
                         family_story.reserve_estimate(db, row, "inspection", 0)

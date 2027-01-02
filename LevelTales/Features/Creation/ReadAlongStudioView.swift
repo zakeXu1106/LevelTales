@@ -2745,11 +2745,6 @@ struct SampleReader: View {
                     Text(item.name + "来啦").font(.subheadline.bold())
                 }
             }
-            if readingMode == .parentRead && book.hasTenMinutes && page == inviteCountPage {
-                Label("停一停，把“三”留给宝贝",
-                      systemImage: "person.2.fill")
-                    .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
-            }
             if showsStarLine && !book.hasTenMinutes {
                 Text("🌟 宝贝接话 · \(book.refrain)")
                     .font(.subheadline.bold())
@@ -2765,6 +2760,11 @@ struct SampleReader: View {
                     .lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if readingMode == .parentRead && book.hasTenMinutes && page == inviteCountPage {
+                Label("停一停，把“三”留给宝贝",
+                      systemImage: "person.2.fill")
+                    .font(.caption.weight(.medium)).foregroundStyle(activeTheme.secondary)
             }
             if let question = book.question(page, mode: readingMode) {
                 Label(question, systemImage: "sparkles")
@@ -3281,7 +3281,7 @@ struct SampleReader: View {
             playingRecordedAudio = false
         }
         try Task.checkCancellation()
-        let line = simple ? book.simpleLine(index) : (plan?.lines[index] ?? book.lines[index])
+        let line = simple ? book.readerLine(index, simple: true) : (plan?.lines[index] ?? book.readerLine(index, simple: false))
         let start = ProcessInfo.processInfo.systemUptime
         try await speaker.speak(line, language: "zh-CN", voiceID: voice, rate: rate)
         try Task.checkCancellation()

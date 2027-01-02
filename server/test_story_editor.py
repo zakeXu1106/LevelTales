@@ -195,3 +195,35 @@ class EditorTests(TestCase):
                         story_editor.assess(engine, {"language": "en"}, "Test", [safe], {}, False),
                         [],
                     )
+
+
+class PreschoolReviewTests(TestCase):
+    def test_every_editorial_gate_is_required(self):
+        for key in ("speakerClarity", "pageTransitions", "sceneEvidence", "naturalCues"):
+            with self.subTest(key=key):
+                self.assertIn(key + ":", story_editor.INSTRUCTION)
+                engine = story_provider.MockStoryProvider()
+                result = report()
+                result["checks"][key] = False
+                with patch.object(engine, "editor_review", create=True, return_value=result):
+                    with self.assertRaises(core.APIError):
+                        story_editor.assess(engine, {}, "书", ["小熊走了。"], {}, False)
+                    del result["checks"][key]
+                    with self.assertRaises(core.APIError):
+                        story_editor.assess(engine, {}, "书", ["小熊走了。"], {}, False)
+
+    def test_repeated_prompts_and_ambiguous_counts_block_even_after_pass(self):
+        engine = story_provider.MockStoryProvider()
+        with patch.object(engine, "editor_review", create=True, return_value=report()):
+            for line, cues in [("妈妈数：“二——”", ["", ""]), ("小熊走了。", ["找找看。", "找找看。"])]:
+                with self.assertRaises(core.APIError):
+                    story_editor.assess(engine, {}, "书", [line, "再见。"], {"interactionCues": cues}, True)
+
+    def test_visual_inspection_has_the_right_page_prompt(self):
+        from . import family_story
+        brief = {"template": "brush", "portrait": 1, "interactionCues": ["", "谁举手了？"]}
+        pages = ["说好啦。", "桃桃一举手，爸爸就停了。"]
+        self.assertNotIn("interactionCue", json.loads(family_story.scene(brief, 1, pages)))
+        scene = json.loads(family_story.scene(brief, 2, pages, visual_action="桃桃举起手。"))
+        self.assertEqual(scene["storyText"], pages[1])
+        self.assertEqual(scene["interactionCue"], "谁举手了？")

@@ -616,6 +616,9 @@ def scene(brief, page, pages, visual_action=None):
         "rule": rule.strip(),
         "previousContextOnly": previous_text,
     }
+    cues = brief.get("interactionCues")
+    if isinstance(cues, list) and len(cues) >= page and isinstance(cues[page - 1], str) and cues[page - 1].strip():
+        payload["interactionCue"] = cues[page - 1].strip()
     if resolved_action:
         payload["storyText"] = current_text
     if brief.get("moonEdition"):

@@ -3,7 +3,8 @@ import re
 from . import core
 
 CHECKS = ("childAgency", "emotionalSafety", "continuity", "readAloud",
-          "ageFit", "artAlignment", "interaction", "payoff")
+          "ageFit", "artAlignment", "interaction", "payoff",
+          "speakerClarity", "pageTransitions", "sceneEvidence", "naturalCues")
 
 INSTRUCTION = """You are a children's picture-book editor independent of the author.
 Read the entire manuscript aloud mentally in order, comparing it with the confirmed outline.
@@ -23,12 +24,23 @@ For listeners under six, prefer a single clear beat in 1-3 short sentences per p
 numerals followed by horizontal dashes, topic changes or props that distract from what the child feels. Preserve necessary transitions.
 artAlignment: visible action or expression supports the text, no contradictory imagery.
 interaction: at most two optional, non-redundant invitations in interactionCue, no assumed response.
+speakerClarity: listen without pictures. For each turn a preschool listener must know
+who speaks, to whom and who receives an object. Anchor ambiguous turns with an action or name.
+pageTransitions: compare each adjacent pair. Introduce the signal before the response,
+bridge location and elapsed time, and track handoffs. A newly flipped hourglass cannot
+immediately run out. Check the ending against earlier promises.
+sceneEvidence: compare each page to its visualAction. The central gesture, actor, prop
+and visible result must be drawable together. A child raising a stop hand cannot be
+depicted with both hands down. Do not depict imagined or remembered people as present.
+naturalCues: read each interactionCue after its page. One optional, easy, age-appropriate
+invitation tied to that moment. Do not quiz, repeat the text, spoil the next page,
+require unseen objects for pointing/counting or depend on an answer to continue.
 payoff: the ending rewards the opening question with a discovery or emotional callback, not a lecture.
 Use decision "pass" with revisions [] only if every check passes. For fixable issues choose
 "revise", mark the relevant checks false, and return only affected pages in revisions as
 {"page":1,"text":"complete replacement narration","visualAction":"concrete matching scene",
 "interactionCue":""}. Pages are numbered from 1. Use the requested language and correct terminal
-punctuation for text (suspenseful turn-the-page endings with ……, ——, ..., or — are allowed).
+punctuation for text (…… or ... for suspense). Never stretch a spoken number with a dash.
 Keep title, identity, page count and the confirmed outline unchanged.
 Choose "reject" if unsafe or unfixable. Never return commentary, scores or additional pages.
 If locked, only evaluate: no revisions. Report "reject" if it cannot pass."""
@@ -65,7 +77,9 @@ def assess(engine, brief, title, pages, meta, locked):
     if verdict == "pass":
         if fixes or not all(checks.values()):
             raise invalid()
-        if (sum(bool(c) for c in meta.get("interactionCues", [])) > 2
+        cues = [c.strip() for c in meta.get("interactionCues", []) if c.strip()]
+        if (len(cues) > 2 or len(set(cues)) != len(cues)
+                or any(re.search(r"[零一二三四五六七八九十0-9]\s*(?:—|--)", p) for p in pages)
                 or any(HARD_REJECT.search(p) for p in pages)):
             raise core.APIError(422, "editor_review_failed")
         return []

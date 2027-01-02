@@ -556,12 +556,18 @@ extension ReadAlongDiscoveryTests {
                 if book.id == "baby" {
                     XCTAssertTrue(pages[3].contains("轻轻数：“一！”"))
                     XCTAssertTrue(pages[4].contains("接着数：“二！”"))
-                    XCTAssertTrue(pages[10].contains("数到二啦"))
+                    XCTAssertTrue(pages[10].contains(book.featuredHeroName + "答：“二！”"))
                     XCTAssertTrue(pages[11].hasPrefix("“三！”"))
                 }
                 if book.id == "shot" {
                     XCTAssertFalse(pages.joined().contains("胖云"))
-                    XCTAssertTrue(pages[5...7].allSatisfy { $0.contains("手") })
+                    XCTAssertTrue(pages[7].contains("小熊胸前的星星"))
+                    XCTAssertTrue(pages[5...6].allSatisfy { $0.contains("手") })
+                }
+                if book.id == "brush" {
+                    XCTAssertTrue(pages[5].contains("红灯"))
+                    XCTAssertTrue(pages[6].contains(book.featuredHeroName + "一举手"))
+                    XCTAssertTrue(pages[7].contains("绿灯"))
                 }
                 if book.id == "share" {
                     XCTAssertTrue(pages[2].hasPrefix(portrait == 1 ? "芽芽" : "桃桃"))
