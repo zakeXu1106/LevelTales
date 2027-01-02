@@ -2685,7 +2685,7 @@ struct SampleReader: View {
 
     private var pageText: String {
         guard book.lines.indices.contains(page) else { return "" }
-        let line = simple ? book.simpleLine(page) : book.lines[page]
+        let line = book.readerLine(page, simple: simple)
         guard readingMode == .parentRead else { return line }
         return line.replacingOccurrences(of: "”“", with: "”\n“")
     }

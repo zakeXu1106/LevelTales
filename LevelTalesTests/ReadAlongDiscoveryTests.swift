@@ -547,6 +547,18 @@ extension ReadAlongDiscoveryTests {
                 let pages = book.lines.indices.map { book.simpleLine($0) }
                 XCTAssertTrue(pages.joined().contains(book.featuredHeroName))
                 XCTAssertTrue(pages.allSatisfy { !$0.isEmpty && $0.count <= 36 && !$0.contains("{") })
+                XCTAssertFalse(pages.joined().contains("——"))
+                for i in pages.indices {
+                    XCTAssertEqual(book.readerLine(i, simple: true), pages[i])
+                    XCTAssertFalse(book.readerLine(i, simple: false).contains("一——"))
+                    XCTAssertFalse(book.readerLine(i, simple: false).contains("二——"))
+                }
+                if book.id == "baby" {
+                    XCTAssertTrue(pages[3].contains("轻轻数：“一！”"))
+                    XCTAssertTrue(pages[4].contains("接着数：“二！”"))
+                    XCTAssertTrue(pages[10].contains("数到二啦"))
+                    XCTAssertTrue(pages[11].hasPrefix("“三！”"))
+                }
                 if book.id == "shot" {
                     XCTAssertFalse(pages.joined().contains("胖云"))
                     XCTAssertTrue(pages[5...7].allSatisfy { $0.contains("手") })
@@ -1175,7 +1187,7 @@ extension ReadAlongDiscoveryTests {
         XCTAssertEqual(SampleReadingMode.playful.effective, .listen)
         XCTAssertTrue(source.lines[0].contains("腿要蹲麻啦"))
         XCTAssertTrue(source.lines[8].contains("书又不会走"))
-        XCTAssertTrue(source.lines[10].hasSuffix("“二——”"))
+        XCTAssertTrue(source.readerLine(10, simple: false).hasSuffix("“二！”"))
         XCTAssertTrue(source.lines[11].hasSuffix("“我还没抱够呢。”"))
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .listen) != nil }, [4, 6])
         XCTAssertEqual(source.lines.indices.filter { source.question($0, mode: .parentRead) != nil }, [4, 6])
@@ -1302,10 +1314,10 @@ extension ReadAlongDiscoveryTests {
         XCTAssertTrue(bear.pages[4].text.contains("红领结"))
         XCTAssertTrue(bear.pages[7].text.contains("击了个掌"))
 
-        XCTAssertTrue(bird.pages[0].text.contains("一、二、四"))
-        XCTAssertTrue(bird.pages[0].text.contains("跳过三"))
-        XCTAssertTrue(bird.pages[4].text.contains("跳过三"))
-        XCTAssertTrue(bird.pages[7].text.contains("一、二、四"))
+        XCTAssertTrue(bird.pages[0].text.contains("啾"))
+        XCTAssertTrue(bird.pages[0].text.contains("翅膀"))
+        XCTAssertTrue(bird.pages[4].text.contains("翅膀"))
+        XCTAssertTrue(bird.pages[7].text.contains("啾"))
 
         let openings = Set([bunny, turtle, bear, bird].map { $0.pages[0].text })
         XCTAssertEqual(openings.count, 4)
@@ -1317,17 +1329,17 @@ extension ReadAlongDiscoveryTests {
             XCTAssertEqual(altStory.pages.count, count)
             XCTAssertEqual(altStory.source.title, altIdea.zh)
             XCTAssertTrue(altStory.pages[1].text.contains("魔法棒"))
-            XCTAssertTrue(altStory.pages[count / 2].text.contains("跳过三"))
-            XCTAssertTrue(altStory.pages[count - 1].text.contains("一、二、四"))
+            XCTAssertTrue(altStory.pages[count / 2].text.contains("翅膀"))
+            XCTAssertTrue(altStory.pages[count - 1].text.contains("啾"))
             XCTAssertFalse(altStory.pages.contains { $0.text.contains("贴纸") })
 
             let enStory = PreviewStory(scenario: school, english: true, portrait: 2, count: count, companionID: "bird", interests: ["恐龙"])
             XCTAssertEqual(enStory.pages.count, count)
             XCTAssertEqual(enStory.source.language, "en-US")
-            XCTAssertTrue(enStory.pages[0].text.contains("skipped three"))
+            XCTAssertTrue(enStory.pages[0].text.contains("chirp"))
             XCTAssertTrue(enStory.pages[1].text.contains("dinosaur toy"))
-            XCTAssertTrue(enStory.pages[count / 2].text.contains("you've got this"))
-            XCTAssertTrue(enStory.pages[count - 1].text.contains("hooray"))
+            XCTAssertTrue(enStory.pages[count / 2].text.contains("flapped its wings"))
+            XCTAssertTrue(enStory.pages[count - 1].text.contains("chirped softly"))
             XCTAssertFalse(enStory.pages.contains { $0.text.lowercased().contains("sticker") })
         }
         #endif
@@ -1663,7 +1675,7 @@ extension ReadAlongDiscoveryTests {
 
     func testCompanionPersonalizationLinesAreDistinctAndAvoidPreachyCopy() {
         let companions: [(id: String, name: String, signature: String)] = [
-            ("bird", "小黄鸟", "一、二、四"),
+            ("bird", "小黄鸟", "啾"),
             ("bear", "勇气小熊", "红领结"),
             ("bunnyPal", "月光兔", "长耳朵"),
             ("turtle", "小乌龟", "花朵壳")

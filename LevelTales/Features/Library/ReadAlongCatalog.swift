@@ -269,6 +269,18 @@ struct CottageSample: Identifiable {
         personalHero == nil && !lines.isEmpty && Self.simpleScripts[originalID]?.count == lines.count
     }
 
+    // Keep original recording keys intact, including their punctuation.
+    func readerLine(_ index: Int, simple: Bool) -> String {
+        guard lines.indices.contains(index) else { return "" }
+        if simple { return simpleLine(index) }
+        return Self.readableCounts(lines[index])
+    }
+
+    static func readableCounts(_ text: String) -> String {
+        text.replacingOccurrences(of: "一——", with: "一！")
+            .replacingOccurrences(of: "二——", with: "二！")
+    }
+
     func simpleLine(_ index: Int) -> String {
         guard lines.indices.contains(index) else { return "" }
         guard offersSimpleEdition, let script = Self.simpleScripts[originalID] else { return lines[index] }
@@ -392,7 +404,7 @@ struct CottageSample: Identifiable {
     // Question keys and partnerPages use the reader's zero-based page index.
     static let collection = [
         Self("brush", "Train", "谁把火车停住了？", "最里面那颗牙好痒。张着嘴巴，怎么喊停呢？", [
-            3: "猜猜看，还有哪一站没叮呀？", 5: "试试举起手，看我能不能马上停住。"], [2, 4, 7]),
+            3: "指一指，最里面的牙在哪儿？", 5: "试试举起手，看我能不能马上停住。"], [2, 4, 7]),
         Self("school", "School", "口袋里的三个抱抱", "两只脚在门口吵起了架。小口袋里装得下妈妈吗？", [
             1: "你想把抱抱装在哪儿？", 6: "用两根手指走过桥，来碰一碰我的手指吧。"], [2, 5, 8]),
         Self("sleep", "Sleep", "歪耳朵，今晚留下来好吗？", "小脑袋不动了，墙上的长耳朵影子怎么还在动？", [
@@ -402,10 +414,10 @@ struct CottageSample: Identifiable {
         Self("trip", "Trip", "爸爸把晚安藏在月亮里", "爸爸出差了。月亮不见了，晚安怎么送给他？", [
             2: "只用一个声音，你会怎么说晚安？", 6: "你想把月亮画在哪里？"], [2, 6, 8]),
         Self("share", "Share", "船长，往哪儿开？", "飞船有两位船长，却只有一个方向盘。", [
-            3: "我们也来拍三下吧。", 5: "两位船长正在交换什么宝贝呀？"], [1, 4, 6]),
+            3: "我们也来拍三下吧。", 5: "现在谁开飞船，谁用望远镜看路？"], [1, 4, 6]),
         Self("pacifier", "Rest", "奶嘴今晚睡哪儿？", "小羊的床很暖和，可摇篮已经被占得满满当当，小奶嘴今晚睡哪儿呢？", [
             1: "你看看小摇篮，还能挤下小奶嘴吗？", 4: "一起轻轻拍三下，听听盒子里谁打起了呼噜。"], [1, 4, 6]),
-        Self("baby", "Baby", "妈妈，数到三再走", "小兔子在河边蹲了两天。妈妈怎么还没数到三？", [
+        Self("baby", "Baby", "妈妈，数到三再走", "数到三，小兔子就跳过河。妈妈怎么总数不到三？", [
             4: "找找看，谁也学着小兔子蹲起来了？", 6: "怎么让沙子也等一等呢？"], [2, 5, 8])
     ]
 
@@ -650,7 +662,7 @@ extension CottageSample {
         let lines: [String]
         switch (bookID, friendID) {
         case ("brush", "bird"):
-            lines = ["小黄鸟跟着叮了一声。", "小黄鸟凑近地图数小牙站：“一、二、四——咦，最里面那站藏哪儿啦！”", "小黄鸟急忙收住翅膀，也跟着当起了小木头人。"]
+            lines = ["小黄鸟跟着叮了一声。", "小黄鸟啾了一声：“还有最里面那颗牙！”", "小黄鸟急忙收住翅膀，也跟着当起了小木头人。"]
         case ("brush", "bear"):
             lines = ["勇气小熊拿红领结当车票。", "勇气小熊咬着票，含含糊糊地说：“停！”", "勇气小熊的两只脚还停在半空呢。"]
         case ("brush", "bunnyPal"):
@@ -658,7 +670,7 @@ extension CottageSample {
         case ("brush", "turtle"):
             lines = ["小乌龟背着花朵壳，上车啦。", "小乌龟把小爪子伸了出来。", "小乌龟停在原地，只有眼睛眨了一下。"]
         case ("school", "bird"):
-            lines = ["小黄鸟也朝大黄脸点了点头。", "小黄鸟替桥量长短。“一、二、四……哎，漏了一块！”", "小黄鸟扑棱棱，飞得还没有两只脚快。"]
+            lines = ["小黄鸟也朝大黄脸点了点头。", "小黄鸟站在桥头，啾啾叫着给大家加油。", "小黄鸟扑棱棱，飞得还没有两只脚快。"]
         case ("school", "bear"):
             lines = ["勇气小熊把红领结系成一朵小花。", "勇气小熊蹲下来，扶住了桥脚。", "勇气小熊跑得红领结都飘起来了。"]
         case ("school", "bunnyPal"):
@@ -666,7 +678,7 @@ extension CottageSample {
         case ("school", "turtle"):
             lines = ["小乌龟背上的花朵壳，也有一张小黄脸。", "小乌龟钻到桥底下，试了试高矮。", "小乌龟还在门口，四只脚已经跑得飞快。"]
         case ("sleep", "bird"):
-            lines = ["小黄鸟歪着头瞧：“咦，墙上那只歪耳朵怎么还在点头？”", "小黄鸟仰头数屋顶的星星：“一、二、四——咦，怎么少了一颗呀？”", "小黄鸟把小嘴藏进翅膀里。"]
+            lines = ["小黄鸟歪着头瞧：“咦，墙上那只歪耳朵怎么还在点头？”", "小黄鸟啾了一声：“耳朵藏哪儿啦？”", "小黄鸟把小嘴藏进翅膀里。"]
         case ("sleep", "bear"):
             lines = ["勇气小熊悄悄攥住红领结。", "勇气小熊翻了翻枕头。耳朵也没躲在下面。", "勇气小熊往被窝里缩了缩，只露出两只耳朵。"]
         case ("sleep", "bunnyPal"):
@@ -674,7 +686,7 @@ extension CottageSample {
         case ("sleep", "turtle"):
             lines = ["小乌龟只从花朵壳里露出一只眼。", "小乌龟背上，也有一颗星星。", "小乌龟把脑袋搁在被角上听。"]
         case ("shot", "bird"):
-            lines = ["小黄鸟跟着打拍子。“一、二、四……哎呀，太快啦。”", "小黄鸟也鼓起了腮帮子。", "小黄鸟用翅膀轻轻碰了碰那颗星星。"]
+            lines = ["小黄鸟跟着心跳打拍子，啾啾啾！", "小黄鸟也鼓起了腮帮子。", "小黄鸟用翅膀轻轻碰了碰那颗星星。"]
         case ("shot", "bear"):
             lines = ["勇气小熊的红领结也跟着一跳一跳。", "勇气小熊悄悄吸了一大口气。", "勇气小熊整了整红领结，骄傲地凑近那颗黄星星。"]
         case ("shot", "bunnyPal"):
@@ -682,7 +694,7 @@ extension CottageSample {
         case ("shot", "turtle"):
             lines = ["小乌龟把听诊器贴在花朵壳上。咚，咚。", "小乌龟伸长脖子，朝窗外吹气。", "小乌龟亮了亮背上的花朵壳，替这颗星星奖轻轻鼓掌。"]
         case ("trip", "bird"):
-            lines = ["小黄鸟差点唱出声，赶快合上嘴。", "小黄鸟数着蜡笔。“一、二、四……黄的在这儿！”", "小黄鸟扇了扇翅膀，送那一声晚安一程。"]
+            lines = ["小黄鸟差点唱出声，赶快合上嘴。", "小黄鸟啾了一声，指了指黄蜡笔。", "小黄鸟扇了扇翅膀，送那一声晚安一程。"]
         case ("trip", "bear"):
             lines = ["勇气小熊把秘密藏进了红领结。", "勇气小熊用爪子压住纸角。", "勇气小熊双手一松，秘密也飞走了。"]
         case ("trip", "bunnyPal"):
@@ -690,7 +702,7 @@ extension CottageSample {
         case ("trip", "turtle"):
             lines = ["小乌龟把秘密藏进花朵壳。", "小乌龟趴在纸角，帮忙压一压。", "小乌龟伸出头，也朝月牙亲了一下。"]
         case ("share", "bird"):
-            lines = ["小黄鸟坐在后排，等得打了个哈欠。", "小黄鸟数着拍子：“一、二、四……多了一下？”", "小黄鸟张开翅膀，接住了金雨。"]
+            lines = ["小黄鸟坐在后排，等得打了个哈欠。", "小黄鸟跟着拍了三下翅膀。啾啾啾！", "小黄鸟张开翅膀，接住了金雨。"]
         case ("share", "bear"):
             lines = ["勇气小熊把红领结系成了安全带。", "勇气小熊的两只熊掌也拍在了一起。", "勇气小熊的红领结变成了金色。"]
         case ("share", "bunnyPal"):
@@ -698,7 +710,7 @@ extension CottageSample {
         case ("share", "turtle"):
             lines = ["小乌龟从花朵壳里探头看了看。", "小乌龟在壳上敲了第三下。", "小乌龟的壳上开出了一朵金花。"]
         case ("pacifier", "bird"):
-            lines = ["小黄鸟歪头数了数：“一、二、四——摇篮满满当当，连根羽毛都挤不进去啦！”", "小黄鸟也踮着脚尖，把翅膀收得静悄悄的。", "小黄鸟轻轻跟着哼。"]
+            lines = ["小黄鸟收起翅膀：“啾，连我也挤不下啦！”", "小黄鸟也踮着脚尖，把翅膀收得静悄悄的。", "小黄鸟轻轻跟着哼。"]
         case ("pacifier", "bear"):
             lines = ["勇气小熊赶紧把红领结挪开。", "勇气小熊替小奶嘴掖好被角。", "勇气小熊也在歌声里打了个哈欠。"]
         case ("pacifier", "bunnyPal"):
@@ -706,7 +718,7 @@ extension CottageSample {
         case ("pacifier", "turtle"):
             lines = ["小乌龟往花朵壳里缩了缩，给小羊腾地方。", "小乌龟也轻轻打起了呼噜。", "小乌龟在被子底下摇起了小船。"]
         case ("baby", "bird"):
-            lines = ["小黄鸟把翅膀也收好，等着听。", "小黄鸟小声数：“一、二、四……”把三空下了。", "小黄鸟替红叶子扇了扇风。"]
+            lines = ["小黄鸟把翅膀也收好，等着听。", "小黄鸟轻轻啾了一声，陪着坐了下来。", "小黄鸟替红叶子扇了扇风。"]
         case ("baby", "bear"):
             lines = ["勇气小熊解下红领结，铺成小坐垫。", "勇气小熊也一屁股坐回了垫子上。", "勇气小熊摸了摸自己胸前的小口袋。"]
         case ("baby", "bunnyPal"):

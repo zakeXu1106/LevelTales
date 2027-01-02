@@ -151,6 +151,7 @@ READ_ALOUD = (
     "Limit participation to at most two optional cues outside narration. "
     "For children under six, tell one visible action or feeling per page in 1-3 short spoken sentences. "
     "Aim for 15-35 Chinese characters or 6-16 English words per page, fewer for toddlers. "
+    "When counting, name the speaker and use ordinary punctuation, never a dash after a numeral. "
     "Use familiar words. Make the speaker and cause of each change clear. Leave decorative details "
     "in visualAction. Do not interrupt an emotional moment with an unrelated prop or joke. "
 )

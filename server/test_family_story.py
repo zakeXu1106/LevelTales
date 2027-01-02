@@ -734,7 +734,7 @@ class StoryEngineUpgradeTests(TestCase):
             "bunnyPal": ("打结", "knot"),
             "turtle": ("花朵壳", "shell"),
             "bear": ("红领结", "red bow"),
-            "bird": ("漏了三", "four"),
+            "bird": ("啾", "chirp"),
         }
         for comp_id, (zh_marker, en_marker) in quirk_markers.items():
             for lang, marker in (("zh-Hans", zh_marker), ("en", en_marker)):

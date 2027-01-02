@@ -41,8 +41,8 @@ struct PreviewStory {
                     : "勇气小熊先偷偷扶正胸前的红领结，轻轻靠到@身边，给@一个暖暖的小拥抱。"
             case "bird":
                 return english
-                    ? "Little Chick tucked its wings beside @ and whispered the beat: 'One, two, four—oops, skipped three again! Shh, nice and quiet.' "
-                    : "小黄鸟收起翅膀轻轻落在@枕边，压低声音数拍子：“一、二、四——哎呀又跳过三啦，今晚轻轻的。”"
+                    ? "Little Chick whispered a soft chirp beside @. "
+                    : "小黄鸟落在@枕边，轻轻拍了拍翅膀。啾！"
             default:
                 return english ? enOpening : zhOpening
             }
@@ -65,8 +65,8 @@ struct PreviewStory {
                     : "勇气小熊悄悄扶正红领结，轻轻拍拍@身旁的被角：“慢慢来，我就在这儿陪着你。”"
             case "bird":
                 return english
-                    ? " Little Chick perched quietly and whispered, 'One, two, four—oops, skipped three again, right here with you, @.'"
-                    : "小黄鸟收拢翅膀蹲在床边，轻轻数着：“一、二、四——又跳过三啦，今晚静静陪着@。”"
+                    ? " Little Chick folded its wings and chirped softly."
+                    : "小黄鸟收起翅膀，轻轻啾了一声。"
             default:
                 return english ? enMiddle : zhMiddle
             }
@@ -89,8 +89,8 @@ struct PreviewStory {
                     : "勇气小熊把红领结轻轻折好放在枕边，朝@小声说：“今晚真安心，晚安。”"
             case "bird":
                 return english
-                    ? " Little Chick hummed a tiny lullaby—'One, two, four...'—then brushed @'s cheek and whispered, 'Three, good night.'"
-                    : "小黄鸟收拢翅膀轻轻哼完摇篮曲：“一、二、四……”它蹭蹭@的脸颊，小声补了一句：“三，晚安。”"
+                    ? " Little Chick whispered good night."
+                    : "小黄鸟轻轻蹭了蹭@的脸颊。“啾，晚安。”"
             default:
                 return english ? enClosing : zhClosing
             }
@@ -127,12 +127,12 @@ struct PreviewStory {
         ),
         Companion(
             id: "bird", zhName: "小黄鸟", enName: "Little Chick",
-            zhOpening: "小黄鸟扑棱着翅膀抢先落在@肩头，急急忙忙起拍：“一、二、四——哎呀又跳过三啦！不管啦，加油出发！”",
-            zhMiddle: "小黄鸟在半空转了个圈，抢拍喊起口号：“一、二、四，@别害怕，跳过三也能稳稳向前！”",
-            zhClosing: "小黄鸟拍着翅膀唱完庆功歌：“一、二、四，耶！”它不好意思地蹭蹭@的脸颊，小声补了一句：“三！”",
-            enOpening: "Little Chick fluttered onto @'s shoulder and jumped the beat: 'One, two, four—oops, skipped three again! Let's go!' ",
-            enMiddle: " Little Chick twirled in the air and chirped ahead of the beat: 'One, two, four—you've got this, @!'",
-            enClosing: " Little Chick cheered 'One, two, four, hooray!' then blushed, brushed @'s cheek, and whispered, 'Three!'"
+            zhOpening: "小黄鸟拍拍翅膀，落在@肩上。“啾！”",
+            zhMiddle: "小黄鸟拍了拍翅膀，啾啾叫了两声。",
+            zhClosing: "小黄鸟贴着@的脸颊，轻轻啾了一声。",
+            enOpening: "Little Chick landed on @'s shoulder with a chirp. ",
+            enMiddle: " Little Chick flapped its wings and chirped twice.",
+            enClosing: " Little Chick chirped softly against @'s cheek."
         )
     ]
 
@@ -410,6 +410,7 @@ struct PreviewStory {
 
         if !english, !isAlternativeIdea, let rawScript = Self.playfulScripts[scenario.id], !rawScript.isEmpty {
             let picked = Self.playfulLines(from: rawScript, hero: hero, portrait: portrait, count: count)
+                .map { CottageSample.readableCounts($0) }
             let outlines = picked.map(Self.outlineSummary(for:))
             var texts = picked
             if let motif = interests.first, texts.indices.contains(1) {
